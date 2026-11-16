@@ -85,3 +85,6 @@ SYSEX_START = 0xF0
 LIVE_CAPTURE = "captures/live.pcap"    # tcpdump -U -w target
 LIVE_CUT_STATE = "captures/live.cut"   # timestamp of the previous cut
 LIVE_MAX_HOST_LINES = 40                # host->unit lines printed per cut; unit->host lines are never capped
+DCMD_KIND_FADER_POS = 0x01             # unit->host, 10-bit position = hi << 2 | lo
+DCMD_KIND_FADER_MOTOR = 0x03           # host->unit motor target, same encoding
+DCMD_FADER_LEN = 6

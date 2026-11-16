@@ -42,6 +42,7 @@ local f = {
     rec_delta = ProtoField.int8("dcmd.rec.delta", "Encoder delta?", base.DEC),
     rec_ring = ProtoField.uint32("dcmd.rec.ring", "LED ring bitmask?", base.HEX),
     rec_7seg = ProtoField.string("dcmd.rec.sevenseg", "7-segment glyphs?"),
+    rec_fader = ProtoField.uint16("dcmd.rec.fader", "Fader position (10-bit)", base.DEC),
 }
 p.fields = f
 
@@ -56,6 +57,9 @@ local ENCODER_LEN = 5
 local ENCODER_BIAS = 0x40
 local KIND_RING = 0x04      -- len 8: u32 one-hot ring bitmask
 local RING_LEN = 8
+local KIND_FADER_POS = 0x01   -- unit->host
+local KIND_FADER_MOTOR = 0x03 -- host->unit
+local FADER_LEN = 6           -- [kind][len][strip][00][lo 2 bits][hi 8 bits]
 local SEVENSEG_LEN = 13     -- kind 0x02 host->unit: [a][b] then glyph bytes
 local SEVENSEG_FIRST = 5
 
@@ -97,6 +101,10 @@ local function dissect_records(body, tree, count)
             local glyphs = decode_7seg(r(SEVENSEG_FIRST))
             rt:add(f.rec_7seg, r(SEVENSEG_FIRST), glyphs)
             rt:append_text(string.format(' 7seg "%s"', glyphs))
+        elseif (kind == KIND_FADER_POS or kind == KIND_FADER_MOTOR) and rlen == FADER_LEN then
+            local pos = r(5, 1):uint() * 4 + r(4, 1):uint()
+            rt:add(f.rec_fader, r(4, 2), pos)
+            rt:append_text(string.format(" %s %d/1023", kind == KIND_FADER_POS and "fader" or "motor", pos))
         elseif kind == KIND_RING and rlen == RING_LEN then
             rt:add(f.rec_ring, r(4, 4))
         end

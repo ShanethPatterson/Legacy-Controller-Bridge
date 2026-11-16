@@ -6,7 +6,7 @@ from collections.abc import Iterator
 
 from constants import (
     DCMD_ANNOUNCE_NAME_OFFSET, DCMD_ANNOUNCE_TYPES, DCMD_ENCODER_BIAS, DCMD_ENCODER_LEN,
-    DCMD_HEADER_LEN, DCMD_KIND_ENCODER, DCMD_KIND_TEXT, DCMD_TYPE_ACK, DCMD_TYPE_DATA, SYSEX_START,
+    DCMD_FADER_LEN, DCMD_HEADER_LEN, DCMD_KIND_ENCODER, DCMD_KIND_FADER_MOTOR, DCMD_KIND_FADER_POS, DCMD_KIND_TEXT, DCMD_TYPE_ACK, DCMD_TYPE_DATA, SYSEX_START,
 )
 
 
@@ -20,6 +20,9 @@ def records(payload: bytes) -> Iterator[bytes]:
 def format_record(r: bytes) -> str:
     if r[0] == DCMD_KIND_TEXT and len(r) > 5:
         return f'text {r[2]:02x}/{r[3]:02x} "{r[5:].decode("latin1")}"'
+    if r[0] in (DCMD_KIND_FADER_POS, DCMD_KIND_FADER_MOTOR) and len(r) == DCMD_FADER_LEN:
+        label = "fader" if r[0] == DCMD_KIND_FADER_POS else "motor"
+        return f"{label} {r[2]:02x} {(r[5] << 2) | r[4]}/1023"
     if r[0] == DCMD_KIND_ENCODER and len(r) == DCMD_ENCODER_LEN:
         return f"enc  {r[2]:02x}/{r[3]:02x} {r[4] - DCMD_ENCODER_BIAS:+d}"
     if len(r) >= 4:
