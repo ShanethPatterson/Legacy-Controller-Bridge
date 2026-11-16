@@ -241,9 +241,9 @@ So a switch survey needs no capture: read `rgn`/`id` off the display. LEDs share
 | Address | Switch | Notes |
 |---------|--------|-------|
 | `18/03` `18/04` `18/05` `18/06` `18/07` | Rewind, FF, Stop, Play, Record | CONFIRMED |
-| `18/1d` | Back & Play | CONFIRMED |
+| `18/11` | Back & Play | CONFIRMED (switch test mode rgn 24 id 17; corrects a narration-timing match to `18/1d`) |
 | `18/0e` `18/0f` | "all the way left / right" (RTZ / End) | CONFIRMED by press order |
-| `18/11` | pressed 15:33:55, not named | unknown |
+| `18/1d` | pressed 15:33:43, not named | unknown |
 | `10/3b` … `10/40` | Global auto Write, Trim, Touch, Read, Latch, Off | CONFIRMED by press order |
 | `10/1f` `10/20` | Do to Selected, Do to All | CONFIRMED |
 | `10/2e` | Solo Clear | CONFIRMED |
