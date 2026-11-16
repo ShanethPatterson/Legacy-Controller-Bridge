@@ -114,7 +114,7 @@ Message shapes decoded so far:
 | Lead | Layout | Meaning | Status |
 |------|--------|---------|--------|
 | `00` | `00 [grp] [idx] [sub] [u32 value]` | Small state records (e.g. `00 13 xx 00 0000000v`, `00 06 nn 01 …`) | framing CONFIRMED; meaning unknown |
-| `03` / `04` / `23` | 4 bytes | `03` = heartbeat on the 2nd connection | `03` CONFIRMED (E1); others unknown |
+| `03` / `04` / `23` | 4 bytes | `03` = heartbeat on the 2nd connection. **`23 00 00 00` = surface goodbye**: the last message of every captured iPad session (sent when the app closes). Replaying it makes EuControl close the connection within ~0.5 s | `03` CONFIRMED (E1); `23` CONFIRMED (Phase 4 automated bisection: a 316-message prefix kept the connection, 317 = +goodbye closed it); `04` unknown |
 | `0a` / `0b` | 80 B | Client hello struct / surface reply (`0b` has len@4 = 80) | CONFIRMED (E1, E2) |
 | `0d` | len@4 | Surface → EuControl, contains the name `Avid Control-E6F3` (1028 B) | HYPOTHESIS: device descriptor |
 | `80` | `80 [sub] 00 00 [u32 len] [u32 strlen] [string]` | String message (`2026.4.0.23`, `Connected`, `Pro Tools 26Mac`) | CONFIRMED |

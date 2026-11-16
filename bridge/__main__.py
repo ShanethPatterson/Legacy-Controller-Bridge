@@ -1,9 +1,11 @@
-"""The bridge: D-Command <-> emulated Avid Control <-> EuControl <-> Pro Tools. Phase 4 scope: faders.
+"""The bridge: D-Command <-> emulated Avid Control <-> EuControl <-> Pro Tools.
 
 usage: python -m bridge --capture captures/ipadctl__app_launch_connect__pt_quit__run2.pcap
 
   D-Command fader touch + move  -> EUCON touch (param 12) + fader value (param 9) for that strip's track
   EuControl fader value         -> D-Command motor, unless that fader is being touched
+  Mute / Solo / Select switches -> EUCON taps; EuControl's mute/solo/select state -> the switch LEDs
+  EuControl track names         -> bottom scribble cell (6-char abbreviation)
 Close the Avid Control app first (EuControl accepts one Avid Control). Pro Tools must be in EUCON mode.
 """
 
@@ -14,14 +16,22 @@ import asyncio
 import logging
 import signal
 
-from bridge.constants import EUCON_PORT, PARAM_FADER, PARAM_FADER_TOUCH, STRIP_TRACKS, UNIT_STRIPS
+from bridge.constants import (
+    CONTROL_FLAGS_TAP, EUCON_PORT, NAME_CELL, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT_CMD,
+    PARAM_SELECT_STATE, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT,
+    SWITCH_SOLO, UNIT_STRIPS,
+)
 from bridge.dcmd.surface import FaderMove, Switch, is_fader_touch
 from bridge.dcmd.worker import ConsoleWorker
 from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
+from bridge.text import abbreviate
 
 log = logging.getLogger("bridge")
+
+SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT_CMD}
+STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT_STATE: SWITCH_SELECT}
 
 
 def strip_of(track: int) -> tuple[str, int] | None:
@@ -36,8 +46,10 @@ class Bridge:
         self.loop = loop
         self.surface = surface
         self.touched: set[tuple[str, int]] = set()
+        self.names: dict[int, str] = {}               # object -> track name (may arrive before its track number)
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         surface.on_control = self.from_eucon
+        surface.on_text = self.text_from_eucon
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
@@ -49,6 +61,10 @@ class Bridge:
             (self.touched.add if event.pressed else self.touched.discard)(key)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
+        elif isinstance(event, Switch) and event.pressed and event.b in SWITCH_TO_PARAM and event.a < UNIT_STRIPS[event.unit]:
+            obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
+            if obj is not None and self.surface.ready.is_set():
+                await self.surface.send_control(obj, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
         elif isinstance(event, FaderMove):
             obj = self.object_for(event.unit, event.strip)
             if obj is not None and self.surface.ready.is_set():
@@ -58,19 +74,32 @@ class Bridge:
         return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip)
 
     # --- EUCON -> D-Command ---
-    def from_eucon(self, obj: int, param: int, value: int) -> None:
-        if param != PARAM_FADER:
-            return
+    def strip_for(self, obj: int) -> tuple[str, int] | None:
         track = next((t for t, o in self.surface.track_objects.items() if o == obj), None)
-        where = strip_of(track) if track else None
-        if where and where not in self.touched:
-            unit, strip = where
+        return strip_of(track) if track else None
+
+    def from_eucon(self, obj: int, param: int, value: int) -> None:
+        where = self.strip_for(obj)
+        if where is None:
+            return
+        unit, strip = where
+        if param == PARAM_FADER and where not in self.touched:
             self.worker.command(unit, lambda st: st.set_fader(strip, eucon_to_dcmd(value)))
+        elif param in STATE_TO_SWITCH:
+            self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
+
+    def text_from_eucon(self, obj: int, param: int, text: str) -> None:
+        if param == PARAM_TRACK_NAME:
+            self.names[obj] = text
+        where = self.strip_for(obj)
+        if where and obj in self.names and param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER):
+            unit, strip, name = *where, abbreviate(self.names[obj])
+            self.worker.command(unit, lambda st: st.set_text(strip, NAME_CELL, name))
 
 
 async def main_async(args) -> None:
     loop = asyncio.get_running_loop()
-    surface = Surface(surface_script.load(args.capture), replay_tail=True)
+    surface = Surface(surface_script.load(args.capture, drop_binding=args.no_binding), replay_tail=True)
     bridge = Bridge(loop, surface)
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
@@ -89,6 +118,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--capture", required=True, help="iPad connect capture to replay the surface handshake from")
     parser.add_argument("--port", type=int, default=EUCON_PORT)
+    parser.add_argument("--no-binding", action="store_true", help="don't replay the recorded strip-binding messages")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:

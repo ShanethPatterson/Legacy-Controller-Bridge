@@ -7,6 +7,7 @@ The bytes come from the user's own capture at runtime (captures/ is not committe
 from __future__ import annotations
 
 import socket
+import struct
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -14,10 +15,15 @@ from pathlib import Path
 import dpkt
 from dpkt.utils import inet_to_str
 
-from bridge.constants import GREETING_LEN, INIT_WINDOW_S, IPAD_LMAC, SURFACE_NAME_PREFIX
+from bridge.constants import (
+    GREETING_LEN, INIT_WINDOW_S, IPAD_LMAC, SURFACE_GOODBYE, SURFACE_NAME_PREFIX, USER_ACTION_KNOB_KINDS,
+    USER_ACTION_PARAMS,
+)
 from bridge.eucon.framing import iter_messages
 
 GREETING_LEAD = bytes.fromhex("00031c")
+CONTROL_LEAD = 0x82
+KNOB_LEAD = 0x8D
 HELLO_REPLY_LEAD = 0x0B
 
 
@@ -64,7 +70,16 @@ def _surface_streams(path: Path) -> list[tuple[str, list[tuple[float, bytes]]]]:
     return out
 
 
-def load(path: str | Path) -> SurfaceScript:
+def is_user_action(msg: bytes) -> bool:
+    """True for things a person did on the recorded surface; those must not be replayed."""
+    if msg == SURFACE_GOODBYE:          # replaying the app's goodbye makes EuControl drop the connection
+        return True
+    if msg[0] == CONTROL_LEAD:
+        return struct.unpack_from("!I", msg, 8)[0] in USER_ACTION_PARAMS
+    return msg[0] == KNOB_LEAD and msg[1] in USER_ACTION_KNOB_KINDS
+
+
+def load(path: str | Path, drop_binding: bool = False) -> SurfaceScript:
     streams = _surface_streams(Path(path))
     if not streams:
         raise ValueError(f"{path}: no surface data connection with a greeting (needs the SYN)")
@@ -76,6 +91,9 @@ def load(path: str | Path) -> SurfaceScript:
     ts_of = lambda off: max(t for o, t in starts if o <= off)
     messages = [(ts_of(off), msg) for off, msg in iter_messages(data)]
     reply_ts, reply = next((t, m) for t, m in messages if m[0] == HELLO_REPLY_LEAD)
+    messages = [(t, m) for t, m in messages if not is_user_action(m)]
+    if drop_binding:     # strip-binding 0x82s name objects of the recorded connection; ids differ per connection
+        messages = [(t, m) for t, m in messages if m[0] != CONTROL_LEAD]
     init = [m for t, m in messages if reply_ts < t <= reply_ts + INIT_WINDOW_S]
     tail = [m for t, m in messages if t > reply_ts + INIT_WINDOW_S]
     return SurfaceScript(data[:GREETING_LEN], reply, init, tail, IPAD_LMAC, socket.inet_aton(surface_ip))

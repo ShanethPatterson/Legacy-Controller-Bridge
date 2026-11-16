@@ -37,6 +37,7 @@ STATS_INTERVAL_S = 5.0
 TAIL_DELAY_S = 0.5                       # experiment: replay the iPad's post-init messages
 
 ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
+TextHandler = Callable[[int, int, str], None]         # (object, param, text)
 
 
 class Surface:
@@ -47,6 +48,7 @@ class Surface:
         self.replay_tail = replay_tail
         self.focus = focus or []                      # strip-binding burst (iPad on PT focus), replayed last
         self.on_control = on_control or (lambda *_: None)
+        self.on_text: TextHandler = lambda *_: None
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
@@ -118,6 +120,7 @@ class Surface:
             text = msg[20:20 + strlen].decode("latin1").strip()
             if param == PARAM_TRACK_NUMBER and text.isdigit():
                 self.track_objects[int(text)] = obj
+            self.on_text(obj, param, text)
         elif msg[0] == CONTROL_LEAD:
             _, _, obj, param, value = CONTROL.unpack(msg)
             if self.state.get((obj, param)) != value:
@@ -139,10 +142,10 @@ class Surface:
         while await reader.read(READ_SIZE):
             pass
 
-    async def send_control(self, obj: int, param: int, value: int) -> None:
+    async def send_control(self, obj: int, param: int, value: int, flags: bytes = CONTROL_FLAGS_SURFACE) -> None:
         if self.data_writer is None or not self.ready.is_set():
             raise ConnectionError("EuControl not connected")
-        self.data_writer.write(CONTROL.pack(CONTROL_LEAD, CONTROL_FLAGS_SURFACE, obj, param, value))
+        self.data_writer.write(CONTROL.pack(CONTROL_LEAD, flags, obj, param, value))
         await self.data_writer.drain()
 
 
@@ -152,6 +155,9 @@ async def advertise(port: int) -> asyncio.subprocess.Process:
     lmac = "-".join(f"{b:02X}" for b in BRIDGE_LMAC)
     txt = ["d=1", "hbs=1", f"lmac={lmac}", f"Port={port}", f"version={EUCON_VERSION_TXT}"]
     instance = f"Avid Control ({name}) {name[-4:]}"
+    # A killed bridge can leave its dns-sd child running; a duplicate registration stops EuControl reconnecting.
+    stale = await asyncio.create_subprocess_exec("pkill", "-f", f"dns-sd -R {instance}")
+    await stale.wait()
     log.info("advertising %r on %s port %d", instance, EUCON_SERVICE, port)
     return await asyncio.create_subprocess_exec(
         "dns-sd", "-R", instance, EUCON_SERVICE, "local", str(port), *txt,

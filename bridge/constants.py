@@ -105,3 +105,24 @@ TAPER_ANCHORS = (
 # --- Strip -> track mapping (S6: F strips 0-15 = faders 1-16, M strips 0-7 = faders 17-24) ---
 STRIP_TRACKS = {"D-CMD-F": 1, "D-CMD-M": 17}   # unit -> track number of its strip 0
 UNIT_STRIPS = {"D-CMD-F": 16, "D-CMD-M": 8}
+
+# --- EUCON channel params (docs/protocol-eucon.md parameter table) ---
+PARAM_TRACK_NAME = 8                   # 0x86 text (29-track iPad session: obj 27 = "Click 1.cm")
+PARAM_MUTE = 13                        # surface: tap = value 1; EuControl: state 1/0
+PARAM_SOLO = 14
+PARAM_SELECT_CMD = 18                  # surface command
+PARAM_SELECT_STATE = 17                # EuControl state
+CONTROL_FLAGS_TAP = {PARAM_MUTE: bytes.fromhex("000001"), PARAM_SOLO: bytes.fromhex("000000"),
+                     PARAM_SELECT_CMD: bytes.fromhex("000003")}   # flags the iPad used (E5)
+SELECT_TAP_VALUE = {PARAM_SELECT_CMD: 0}                          # iPad sent select with value 0
+# Surface messages that are user actions, stripped from replayed captures (fader, touch, mute, solo,
+# select, pan, pan touch, reset) and 0x8d knob kinds (touch, push, value, select, in).
+USER_ACTION_PARAMS = {9, 12, 13, 14, 18, 44, 46, 89}
+USER_ACTION_KNOB_KINDS = {0x00, 0x01, 0x02, 0x08, 0x09}
+SURFACE_GOODBYE = bytes.fromhex("23000000")   # surface -> EuControl when the app closes (bisected, Phase 4)
+
+# --- D-Command strip switches/LEDs (same address; docs/protocol-dcommand.md) ---
+SWITCH_MUTE = 0x45                     # CONFIRMED (S8)
+SWITCH_SOLO = 0x44                     # HYPOTHESIS: yellow switch (echo test photo)
+SWITCH_SELECT = 0x43                   # CONFIRMED (S8)
+NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
