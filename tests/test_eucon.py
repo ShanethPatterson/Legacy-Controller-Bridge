@@ -21,6 +21,10 @@ CONNECTED = bytes.fromhex("80040000" "00000015" "00000009") + b"Connected"      
 PAN_TEXT = bytes.fromhex("86000000" "00000001" "0000000b" "0000001c" "00000008") + b"  1.3 dB"  # E4
 BOOL = bytes.fromhex("96000000" "00000005" "00000011" "00000001" "01")           # E3: header + 1 byte
 HEARTBEAT = bytes.fromhex("03000000")
+COUNTER = bytes.fromhex("0c03a035")                                             # Phase 4 dump: 4-byte 0x0c
+FOCUS = bytes.fromhex("9900ff05000501000000" "0397")                             # fixed 12 B, not a container
+X93 = bytes.fromhex("93000000" "0005c900" "00000002")                            # E2: 12 B
+RECORD = bytes.fromhex("0003110100000001")
 
 
 class Framing(unittest.TestCase):
@@ -31,6 +35,11 @@ class Framing(unittest.TestCase):
     def test_back_to_back_stream(self):
         stream = FADER + CONNECTED + HEARTBEAT + PAN_TEXT + BOOL
         self.assertEqual([m for _, m in iter_messages(stream)], [FADER, CONNECTED, HEARTBEAT, PAN_TEXT, BOOL])
+
+    def test_corrected_fixed_sizes(self):
+        # Wrong sizes here once caused invisible 4-byte misalignments absorbed by 8-byte 0x00 records.
+        stream = X93 + RECORD + COUNTER + FOCUS + RECORD + FADER
+        self.assertEqual([m for _, m in iter_messages(stream)], [X93, RECORD, COUNTER, FOCUS, RECORD, FADER])
 
     def test_unknown_lead_stops_walk(self):
         self.assertEqual(len(list(iter_messages(FADER + b"\x7f\x00\x00\x00"))), 1)

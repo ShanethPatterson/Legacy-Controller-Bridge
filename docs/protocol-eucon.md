@@ -98,14 +98,16 @@ Note the asymmetry: Select is **commanded** with param 18 and **reported** as pa
 
 ## Framing (E1–E5)
 
+**Correction (Phase 4, bridge dumps):** three earlier rules were wrong: `0c` is a 4-byte message (carries the per-session counter seen in the handshake diff), `93` is 12 bytes, `99` is fixed 12 bytes. The wrong sizes produced 4-byte misalignments that 8-byte `00` records absorbed invisibly. Validation is now 370,606 messages over all captures and bridge dumps, with zero misaligned `00` records (group byte 0).
+
 Each TCP stream is a back-to-back sequence of messages with **no outer envelope**. The first byte (lead) decides how the size is found. All multi-byte integers are big-endian. CONFIRMED: `analysis/eucon.py` frames **every** byte of all 16 reassembled streams in E1–E5 (≈2.8 MB, 24 lead types). The only exceptions are the points where tcpdump missed segments, which is a capture gap, not a framing failure. The table lives in `analysis/constants.py` (`EUCON_*`).
 
 | Size rule | Leads |
 |-----------|-------|
-| Fixed | `00`=8, `03`=4, `04`=4, `23`=4, `0a`=80, `82`=16, `83`=12, `8d`=20, `90`=52, `93`=8 |
+| Fixed | `00`=8, `03`=4, `04`=4, `0c`=4, `23`=4, `0a`=80, `82`=16, `83`=12, `8d`=20, `90`=52, `93`=12, `99`=12 |
 | u32 total length at offset 4 | `80 84 88 89 8a 8b 95 9a 0b 0d` |
 | u32 total length at offset 12 / 16 / 20 | `86` / `8e` / `8f` |
-| header + u32 payload length | `96`: 16 + len@12; `99`: 12 + len@8 (container whose payload is itself a message sequence) |
+| header + u32 payload length | `96`: 16 + len@12 |
 
 Message shapes decoded so far:
 
@@ -122,7 +124,7 @@ Message shapes decoded so far:
 | `89` | len@4, icon name + binary | Icon/image data | HYPOTHESIS |
 | `95` | `95 000000 [u32 len] [u32 count] [count × 4 B]` | Channel list (24 entries for the 24-track session) | HYPOTHESIS |
 | `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB**: CONFIRMED (E6: ch1 Signal Generator −20 dB → `-1999` = −19.99 dB; silent channels `-14400` = −144.00). **Which tap point is HYPOTHESIS**: in E8 this record stayed at −19.99 while the gate was cutting 20 dB and the iPad signal meter showed nothing, so it is probably pre-insert/input, not post-fader. Resolve: same tone with no plugin, fader at −10 dB. Bytes 16–19 = `00000000` when silent, `00 ab ab ab` (with a few variants) when signal is present: meaning unknown. Bytes 8–11 always `08 00 30 0f` |
-| `99` | container, 12 + len@8 | Wraps a message sequence (seen at a PT focus change) | CONFIRMED framing |
+| `99` | fixed 12 B `99 00 ff 05 00 05 01 00 00 00 03 97` | Sent at a PT focus change, followed by ordinary messages. Bytes 8–11 are **not** a length: two instances carry the same value but are followed by different amounts of data | CONFIRMED |
 
 ## Meter container records (E8)
 

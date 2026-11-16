@@ -88,3 +88,6 @@ EUCON_HEARTBEAT_S = 5.0
 CONTROL_FLAGS_SURFACE = bytes.fromhex("000003")   # flags the iPad used on fader 0x82 (E3)
 PARAM_FADER = 9
 PARAM_FADER_TOUCH = 12
+PARAM_TRACK_NUMBER = 30                # 0x86 text: track number of an object (object ids are per connection)
+TEXT_LEAD = 0x86
+TRACK_MAP_TIMEOUT_S = 15.0

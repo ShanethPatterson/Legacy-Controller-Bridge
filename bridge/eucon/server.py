@@ -22,7 +22,8 @@ from collections.abc import Callable
 
 from bridge.constants import (
     BRIDGE_LMAC, CONTROL_FLAGS_SURFACE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
-    EUCON_VERSION_TXT, INIT_DELAY_S, PARAM_FADER, PARAM_FADER_TOUCH,
+    EUCON_VERSION_TXT, INIT_DELAY_S, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
+    TRACK_MAP_TIMEOUT_S,
 )
 from bridge.eucon import script as surface_script
 from bridge.eucon.framing import is_known_lead, message_length
@@ -50,6 +51,7 @@ class Surface:
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
         self.state: dict[tuple[int, int], int] = {}   # (object, param) -> last value from EuControl
+        self.track_objects: dict[int, int] = {}       # track number -> object id (assigned per connection)
         self._connections = 0
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -111,6 +113,11 @@ class Surface:
                 writer.write(b"".join(patched))
                 await writer.drain()
                 log.info("replayed %d focus messages (strip binding)", len(patched))
+        elif msg[0] == TEXT_LEAD:
+            obj, param, _, strlen = struct.unpack_from("!IIII", msg, 4)
+            text = msg[20:20 + strlen].decode("latin1").strip()
+            if param == PARAM_TRACK_NUMBER and text.isdigit():
+                self.track_objects[int(text)] = obj
         elif msg[0] == CONTROL_LEAD:
             _, _, obj, param, value = CONTROL.unpack(msg)
             if self.state.get((obj, param)) != value:
@@ -151,11 +158,21 @@ async def advertise(port: int) -> asyncio.subprocess.Process:
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
 
 
-async def fader_test(surface: Surface, obj: int = 1) -> None:
-    """Touch, sweep fader `obj` down and back to unity (750), release."""
+async def object_for_track(surface: Surface, track: int) -> int:
+    deadline = asyncio.get_running_loop().time() + TRACK_MAP_TIMEOUT_S
+    while track not in surface.track_objects:
+        if asyncio.get_running_loop().time() > deadline:
+            raise TimeoutError(f"EuControl never labelled track {track}")
+        await asyncio.sleep(0.1)
+    return surface.track_objects[track]
+
+
+async def fader_test(surface: Surface, track: int = 1) -> None:
+    """Touch, sweep track's fader down and back to unity (750), release."""
     await surface.ready.wait()
     await asyncio.sleep(3)
-    log.info("fader test on object %d", obj)
+    obj = await object_for_track(surface, track)
+    log.info("fader test on track %d (object %d)", track, obj)
     await surface.send_control(obj, PARAM_FADER_TOUCH, 1)
     for value in [*range(750, 399, -25), *range(400, 751, 25)]:
         await surface.send_control(obj, PARAM_FADER, value)
@@ -173,7 +190,8 @@ async def main_async(args) -> None:
                                            datetime.fromisoformat(end).timestamp())
         log.info("loaded %d focus messages", len(focus))
     surface = Surface(script, lambda o, p, v: log.info("EuControl: obj %d param %d = %d", o, p, v)
-                      if o == args.watch_object else None, replay_tail=args.replay_tail, dump_path=args.dump, focus=focus)
+                      if surface.track_objects.get(args.watch_track) == o and p in (PARAM_FADER, PARAM_FADER_TOUCH)
+                      else None, replay_tail=args.replay_tail, dump_path=args.dump, focus=focus)
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     tasks = [asyncio.create_task(fader_test(surface))] if args.fader_test else []
@@ -198,7 +216,7 @@ def main() -> None:
     parser.add_argument("--replay-tail", action="store_true", help="also replay the iPad's post-init messages")
     parser.add_argument("--focus-window", help="PCAP[,PCAP...],SURFACE_IP,START,END (ISO times): replay that window")
     parser.add_argument("--dump", help="append every byte EuControl sends on the data connection to this file")
-    parser.add_argument("--watch-object", type=int, default=1, help="log EuControl state changes for this object")
+    parser.add_argument("--watch-track", type=int, default=1, help="log EuControl fader/touch changes for this track")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
