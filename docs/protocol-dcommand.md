@@ -120,6 +120,12 @@ All are `[kind][len=5][addr_a][addr_b][value]`.
 
 Encoder sequence seen every time: `00 05 aa bb 01` (touch) → `02 05 aa bb Δ`… → `00 05 aa bb 00` (release).
 
+## Phase 3 echo test (driver-claimed, no PT init)
+
+- **Input flows after a bare 0xE2 claim**: no PT setup burst is needed. CONFIRMED (live echo run 12:10:57–12:12:57: 107 encoder turns, fader moves/touches, switches on both units).
+- Strip knob rows: `addr_b 0x0c` (upper) and `0x0d` (lower) on strip `a`. Encoder deltas ±1–3 per message at normal turning speed.
+- Strip switches identified by lit LED on camera (each LED shares its switch's address): `0x45` red (Mute), `0x44` yellow (Solo?), `0x43` green (Select), `0x4e` upper-right green, `0x42` lower-right red (Rec?). Names other than Mute/Select are HYPOTHESIS by colour/position.
+
 ## Faders (S5–S7)
 
 | Record | Dir | Layout | Meaning | Status |
@@ -157,7 +163,7 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 | Kind/len | Example | Meaning | Status |
 |----------|---------|---------|--------|
 | 0x00/5 | `00 05 10 39 01` | LED at (a,b) on/off. **The address is the same as the switch it belongs to**: host writes `10 39` within 25 ms of each press of switch `10 39` | HYPOTHESIS (strong) |
-| 0x04/8 | `04 08 1a 29 00800000` | LED ring as a u32 BE **one-hot bitmask**, at the same address as its encoder | HYPOTHESIS (strong): one bit set per update; bit index falls monotonically as the displayed value rises (+17.25 dB→bit 19 … −2.25 dB→bit 25) |
+| 0x04/8 | `04 08 1a 29 00800000` | LED ring as a u32 BE **one-hot bitmask**, at the same address as its encoder. **Ring = 15 LEDs on bits 31 (full CCW) … 17 (full CW), center = bit 24**: across every capture PT only lit bits 17–31, and pan center is bit 24 on every strip (`0d` rings). Clockwise = lower bit | HYPOTHESIS (strong): one bit set per update; bit index falls monotonically as the displayed value rises (+17.25 dB→bit 19 … −2.25 dB→bit 25) |
 | 0x05/11 | `05 0b 1a 00 01 "4.50dB"` | 6-char text cell; byte 4 = flag (always 01 for non-blank) | HYPOTHESIS |
 | 0x02/13 | `02 0d 14 00 14 79 30 5f 7e 7e 7e 00 00` | 7-segment display, a=0x14. Bytes match standard abcdefg glyphs (0x7e '0', 0x30 '1', 0x79 '3', 0x5f '6', 0x6d '2', 0x33 '4', 0x7b '9', 0x5b '5'); changes while transport runs | HYPOTHESIS: counter display. Digit order and format unresolved |
 | 0x09/5, 0x12/5 | `09 05 00 00 00`, `12 05 18 1b 00` | Sent on presses of switches `18 05`/`18 06` | unknown |

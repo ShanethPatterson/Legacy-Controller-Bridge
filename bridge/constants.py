@@ -57,5 +57,7 @@ ENCODER_RECORD_LEN = 5
 SWITCH_RECORD_LEN = 5
 FADER_RECORD_LEN = 6
 FADER_TOUCH_B = 0x00                   # switch b=0x00 at a=strip is the fader touch sensor
-RING_LEDS = 32                         # ring bitmask width (u32); exact LED count per ring unverified
+RING_CCW_BIT = 31                      # fully counter-clockwise LED; PT only ever lit bits 17..31
+RING_LEDS = 15                         # bits 31 (CCW) down to 17 (CW); bit 24 = center (pan center)
+ENCODER_COUNTS_PER_LED = 4             # encoder counts per ring step; 1 felt far too fast on hardware
 FADER_MAX = 1023
