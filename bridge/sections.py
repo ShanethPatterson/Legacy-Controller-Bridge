@@ -12,7 +12,7 @@ import struct
 from collections.abc import Callable
 
 from bridge.constants import (
-    DYN_KNOBS, DYN_SECTION, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_KNOBS, EQ_SECTION,
+    DYN_KNOBS, DYN_SECTION, ENCODER_ACCEL, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_KNOBS, EQ_SECTION,
     KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_POSITION, KNOB_KIND_SELECT, KNOB_KIND_TOUCH,
     KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME, LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ,
     PAGE_GROUP, KNOB_KIND_PUSH, RING_CCW_BIT, RING_LEDS,
@@ -64,6 +64,8 @@ class Sections:
 
     def on_knob(self, kind: int, group: int, idx: int, value: int) -> None:
         if kind == KNOB_KIND_POSITION and group == KNOB_GROUP:
+            if idx in self.touched.values():
+                return          # EuControl's reports lag our own target while the knob is being turned
             self.positions[idx] = value
             for section, addr_b in self.controls_for_slot(idx):
                 self.ring(section, addr_b, ring_bit(value))
@@ -154,6 +156,8 @@ class Sections:
         slot = self.touched.get((section, addr_b))
         if slot is None:
             return
-        target = self.positions.get(slot, KNOB_MAX // 2) + delta * ENCODER_STEP
-        self.positions[slot] = max(0, min(KNOB_MAX, target))
+        step = delta * ENCODER_STEP * (abs(delta) if ENCODER_ACCEL else 1)
+        target = max(0, min(KNOB_MAX, self.positions.get(slot, KNOB_MAX // 2) + step))
+        self.positions[slot] = target
         await self.send(knob_msg(KNOB_KIND_VALUE, KNOB_GROUP, slot, target))
+        self.ring(section, addr_b, ring_bit(target))
