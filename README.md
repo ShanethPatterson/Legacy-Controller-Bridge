@@ -1,0 +1,28 @@
+# dcommand-bridge
+
+A native Apple Silicon bridge that lets a Digidesign D-Command drive Pro Tools by emulating
+EUCON Artist Series surfaces. All protocol work is clean-room and wire-level only, built from
+captures of owned hardware. No Avid binaries are disassembled, decompiled, or patched.
+
+## Setup
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
+
+## Analysis tools
+
+```sh
+.venv/bin/python analysis/inventory.py captures/*.pcap*               # what's on the wire
+.venv/bin/python analysis/entropy.py   captures/artistctl__*.pcap*    # plaintext/compressed/encrypted per flow
+.venv/bin/python analysis/diff.py IDLE ACTION [--flow SUBSTR]         # packets unique to an action
+.venv/bin/python analysis/diff.py --values CAP_0 CAP_50 CAP_100 [--baseline IDLE] [--flow SUBSTR]
+```
+
+Wireshark: copy `dissectors/*.lua` into your personal Lua plugins folder
+(Wireshark → About → Folders).
+
+## Docs
+
+- `docs/protocol-dcommand.md`, `docs/protocol-eucon.md`: field tables, each field tagged CONFIRMED or HYPOTHESIS.
+- `docs/capture-requests.md`: captures needed next, in priority order.
