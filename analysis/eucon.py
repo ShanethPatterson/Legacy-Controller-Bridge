@@ -48,7 +48,8 @@ def walk_end(data: bytes, start: int = 0) -> int:
 
 
 def find_sync(data: bytes) -> int | None:
-    """First offset from which framing runs cleanly; for captures that start mid-connection."""
+    """First offset from which framing runs cleanly; for captures that start mid-connection.
+    Heuristic: zero-heavy partial data can yield a false boundary (0x00 records accept any 8 bytes)."""
     for i in range(min(EUCON_SYNC_PROBE_BYTES, len(data))):
         end = walk_end(data, i)
         if end == len(data) or end - i >= EUCON_SYNC_MIN_RUN:

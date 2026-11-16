@@ -1,0 +1,69 @@
+"""EUCON framing regression tests (docs/protocol-eucon.md "Framing"). Inline vectors are from E1–E9;
+the replay test runs only when captures/ is present."""
+
+from __future__ import annotations
+
+import glob
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "analysis"))      # analysis/ modules import each other as scripts
+
+from eucon import find_sync, iter_messages, message_length   # noqa: E402
+from tcpstream import tcp_streams                            # noqa: E402
+
+CAPTURES = sorted(glob.glob(str(ROOT / "captures" / "ipadctl__*.pcap")))
+
+FADER = bytes.fromhex("82000003" "00000001" "00000009" "000002fb")              # E3: obj 1 fader = 763
+CONNECTED = bytes.fromhex("80040000" "00000015" "00000009") + b"Connected"      # E1: string message
+PAN_TEXT = bytes.fromhex("86000000" "00000001" "0000000b" "0000001c" "00000008") + b"  1.3 dB"  # E4
+BOOL = bytes.fromhex("96000000" "00000005" "00000011" "00000001" "01")           # E3: header + 1 byte
+HEARTBEAT = bytes.fromhex("03000000")
+
+
+class Framing(unittest.TestCase):
+    def test_sizes(self):
+        for msg in (FADER, CONNECTED, PAN_TEXT, BOOL, HEARTBEAT):
+            self.assertEqual(message_length(msg, 0), len(msg), msg[:4].hex())
+
+    def test_back_to_back_stream(self):
+        stream = FADER + CONNECTED + HEARTBEAT + PAN_TEXT + BOOL
+        self.assertEqual([m for _, m in iter_messages(stream)], [FADER, CONNECTED, HEARTBEAT, PAN_TEXT, BOOL])
+
+    def test_unknown_lead_stops_walk(self):
+        self.assertEqual(len(list(iter_messages(FADER + b"\x7f\x00\x00\x00"))), 1)
+
+    def test_sync_skips_partial_message(self):
+        tail = PAN_TEXT[-5:]                     # mid-capture start inside a text message
+        stream = tail + (FADER + CONNECTED) * 200
+        self.assertEqual(find_sync(stream), len(tail))
+
+    def test_sync_is_ambiguous_in_zero_bytes(self):
+        # Known limitation: an 8-byte 0x00 record accepts any bytes, so a zero-heavy partial
+        # message can yield a false boundary. Live code never needs sync (it sees the SYN).
+        stream = FADER[5:] + (FADER + CONNECTED) * 200
+        self.assertNotEqual(find_sync(stream), len(FADER) - 5)
+
+
+@unittest.skipUnless(CAPTURES, "captures/ not present")
+class CaptureReplay(unittest.TestCase):
+    def test_every_stream_frames_to_the_end(self):
+        checked = 0
+        for path in CAPTURES:
+            for st in tcp_streams(path):
+                if len(st.data) < 500:
+                    continue
+                start = 0 if st.from_syn else find_sync(st.data)
+                self.assertIsNotNone(start, f"{path} {st.label}")
+                end = start
+                for offset, msg in iter_messages(st.data, start):
+                    end = offset + len(msg)
+                self.assertEqual(end, len(st.data), f"{Path(path).name} {st.label} stuck at {end}")
+                checked += 1
+        self.assertGreater(checked, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
