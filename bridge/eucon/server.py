@@ -21,7 +21,7 @@ from datetime import datetime
 from collections.abc import Callable
 
 from bridge.constants import (
-    BRIDGE_LMAC, CONTROL_FLAGS_SURFACE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
+    BRIDGE_LMAC, CONTROL_FLAGS_SUBSCRIBE, CONTROL_FLAGS_SURFACE, PARAM_TRACK_SUBSCRIBE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
     EUCON_VERSION_TXT, INIT_DELAY_S, LEVEL_STREAM_LEAD, METER_CONTAINER_LEAD, METER_CONTAINER_SUB, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
     TRACK_MAP_TIMEOUT_S,
 )
@@ -65,6 +65,7 @@ class Surface:
         self.received: Counter = Counter()
         self.state: dict[tuple[int, int], int] = {}   # (object, param) -> last value from EuControl
         self.track_objects: dict[int, int] = {}       # track number -> object id (assigned per connection)
+        self.subscribed: set[int] = set()             # track objects subscribed on this connection
         self._resync: asyncio.Task | None = None
         self._connections = 0
 
@@ -91,6 +92,7 @@ class Surface:
         self.data_writer = writer
         self.ready.clear()                            # same Event object: waiters keep working
         self.track_objects.clear()
+        self.subscribed.clear()
         self.on_session_start()
         writer.write(script.greeting)
         await writer.drain()
@@ -137,6 +139,9 @@ class Surface:
             text = msg[20:20 + strlen].decode("latin1").strip()
             if param == PARAM_TRACK_NUMBER and text.isdigit():
                 self.track_objects[int(text)] = obj
+                if obj not in self.subscribed:
+                    self.subscribed.add(obj)
+                    await self.send_control(obj, PARAM_TRACK_SUBSCRIBE, 0, CONTROL_FLAGS_SUBSCRIBE)
             self.on_text(obj, param, text)
         elif msg[0] == LABEL_LEAD:
             strlen = struct.unpack_from("!I", msg, 20)[0]

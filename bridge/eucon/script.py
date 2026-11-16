@@ -17,7 +17,7 @@ from dpkt.utils import inet_to_str
 
 from bridge.constants import (
     GREETING_LEN, INIT_WINDOW_S, IPAD_LMAC, SURFACE_GOODBYE, SURFACE_NAME_PREFIX, USER_ACTION_KNOB_KINDS,
-    USER_ACTION_PARAMS,
+    PARAM_TRACK_SUBSCRIBE, USER_ACTION_PARAMS,
 )
 from bridge.eucon.framing import iter_messages
 
@@ -71,11 +71,12 @@ def _surface_streams(path: Path) -> list[tuple[str, list[tuple[float, bytes]]]]:
 
 
 def is_user_action(msg: bytes) -> bool:
-    """True for things a person did on the recorded surface; those must not be replayed."""
+    """True for things a person did on the recorded surface, and for per-track subscriptions (they name the
+    recording's object ids; the server subscribes the live ones). None of these may be replayed."""
     if msg == SURFACE_GOODBYE:          # replaying the app's goodbye makes EuControl drop the connection
         return True
     if msg[0] == CONTROL_LEAD:
-        return struct.unpack_from("!I", msg, 8)[0] in USER_ACTION_PARAMS
+        return struct.unpack_from("!I", msg, 8)[0] in USER_ACTION_PARAMS | {PARAM_TRACK_SUBSCRIBE}
     return msg[0] == KNOB_LEAD and msg[1] in USER_ACTION_KNOB_KINDS
 
 

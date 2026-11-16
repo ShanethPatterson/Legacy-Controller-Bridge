@@ -112,6 +112,11 @@ BANK_LEFT, BANK_RIGHT, NUDGE_LEFT, NUDGE_RIGHT = (0x13, 0x04), (0x13, 0x05), (0x
 # --- EUCON channel params (docs/protocol-eucon.md parameter table) ---
 PARAM_TRACK_NAME = 8                   # 0x86 text (29-track iPad session: obj 27 = "Click 1.cm")
 PARAM_FADER_TEXT = 11                  # 0x86 fader readout per track, e.g. obj 27 = "-12.8 dB" (bridge dump 13:40)
+# Surface -> EuControl, one per track object as EuControl announces track numbers; EuControl answers with
+# that track's full state (names, fader, mutes, meters). CONFIRMED (iPad, 2026-11-16 15:04:21: 58 sends for
+# objects 54-82, snapshot began 1 ms later). Replaying recorded ones targets stale object ids after PT restarts.
+PARAM_TRACK_SUBSCRIBE = 2
+CONTROL_FLAGS_SUBSCRIBE = bytes.fromhex("7c0154")   # most common iPad flags; first byte varies (meaning unknown)
 PARAM_MUTE = 13                        # surface: tap = value 1; EuControl: state 1/0
 PARAM_SOLO = 14
 PARAM_SELECT = 18                      # surface tap command AND EuControl's per-track selection state (1/0)
