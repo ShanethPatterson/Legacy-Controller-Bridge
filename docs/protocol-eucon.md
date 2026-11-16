@@ -8,6 +8,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 |----|------|-------|
 | E1 | `captures/ipadctl__app_launch_connect__pt_quit.pcap` | Avid Control app (iPad, 192.0.2.124) launched and connected to EuControl 2026.4.0.23 on the Mac. PT quit. Captured live on en0 + en11 (iPad MAC + all mDNS). An older app connection (Mac:52923 → iPad:50678, SYN not captured) was still alive at the start. |
 | E2 | `captures/ipadctl__app_launch_connect__pt_quit__run2.pcap` | Same as E1, repeated after closing the app (new connection Mac:53273 → iPad:50691). Used to diff the handshake. |
+| E3 | `captures/ipadctl__fader1_unity_to_neginf_to_plus12_to_unity__real.pcap` | PT frontmost, 24-track session. iPad fader 1: unity → −∞ → +12 → unity, three separate touches. Extracted by wall clock (11:23:20–11:23:45) from the raw live files. The labeled cut `…__pt_front.pcap` missed the move (it happened before the reset) and only holds the tail. |
 
 ## Phase 1 gate
 
@@ -40,6 +41,28 @@ The surface reply has several 8-byte little-endian values such as `68 d4 29 07 0
 - **The client's next 4,861 bytes after the hello are byte-identical across runs.** The first difference, at stream offset 4972, is a single byte (`0x32`→`0x33`) inside a record, which looks like a counter or state value. A challenge/response would make the client's first post-hello bytes depend on per-run surface values; they don't.
 
 Verdict: EUCON (Avid Control app ↔ EuControl 2026.4.0.23) is **plaintext with no cryptographic device authentication**. Gate passed for this device type. The remaining gate risk is that hardware Artist surfaces could identify or handshake differently (see the open request in capture-requests.md).
+
+## Environment constraints
+
+- **Pro Tools runs either D-Command or EUCON, not both**: enabling EUCON in Peripherals disabled the D-Command (reported by the user). The bridge must replace the D-Command connection entirely.
+- **EuControl follows the frontmost app.** Switching focus away from PT re-targets the surface and causes a large re-sync burst (about 5,600 packets). Keep PT frontmost during captures.
+
+## Control messages, `0x82` (E3)
+
+Fixed 16 bytes, the same format in both directions:
+
+| Off | Size | Field | Status |
+|-----|------|-------|--------|
+| 0 | u8 | `0x82` | CONFIRMED (E3) |
+| 1 | 3 | Surface→EuControl: `00 00 03`; EuControl→surface: `00 00 00` | CONFIRMED values. HYPOTHESIS: direction/intent flags |
+| 4 | u32 BE | Object, = channel strip (1 = fader 1 / Audio1) | HYPOTHESIS (strong) |
+| 8 | u32 BE | Parameter: **9 = fader**, **12 (0x0c) = fader touch** | CONFIRMED (E3) |
+| 12 | u32 BE | Value | CONFIRMED (E3) |
+
+- **Fader (param 9): 10-bit, 0..1023.** The trajectory 735 → 0 → 1023 → 747 matches the narrated unity → −∞ → +12 → unity, and the turning points line up with the touch on/off times. CONFIRMED (E3).
+- **Touch (param 12)**: 1 on touch, 0 on release, three pairs at 10.36/12.47, 13.40/15.09, 15.93/17.36 s. CONFIRMED (E3).
+- **EuControl echoes** param 9 back to the surface (663 messages, same format, flags `00 00 00`). The echo before the move was 750. HYPOTHESIS: **EUCON unity = 750** (D-Command unity = 772, so the bridge may need a taper map). Resolve: set unity exactly in PT (option-click) and read the echo.
+- Other params seen from EuControl per object: 44 (value 500, HYPOTHESIS: pan center on a 0..1000 scale), 62/63/64 (per-channel, values 0/1), and object 0 param 69.
 
 ## Leads (not evidence)
 
