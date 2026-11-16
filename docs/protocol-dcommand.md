@@ -17,6 +17,7 @@ Status tags:
 | S5 | `captures/dcmd__fader1_touch_move_release__slow_full_travel__no_track.pcap` | **Labeled**, live. Fader 1 moved with no track assigned (partial travel). |
 | S6 | `captures/dcmd__create_24track_session__faders_unity.pcap` | **Labeled**, live. New 24-track session; all faders sent to 0 dB. |
 | S7 | `captures/dcmd__fader1_touch_move_release__slow_full_travel.pcap` | **Labeled (R3)**, live. Fader 1 (Audio1): bottom → top stop, release. |
+| S8 | `captures/dcmd__strip1_mute_then_strip2_select__press_release.pcap` | **Labeled (R4)**, live. Mute on fader 1 at t≈77.6 s, then Select on fader 2 at t≈79.1 s. |
 | S3 | `captures/dcmd__coldboot_handshake__pt_launch.pcap` | **Labeled (R1)**, captured live on the host's en11. Console running with PT quit → console power-cycled → idle → PT launched → session opened. 222 s. |
 
 ## Endpoints (S1)
@@ -128,7 +129,7 @@ PT position → dB (from S7 host text, i.e. PT's own taper): 4 → −127, 63 �
 
 **Strip map** (S6, by track names): D-CMD-F strips 0x00–0x0F = faders 1–16 (Audio1–Audio16); D-CMD-M strips 0x00–0x07 = faders 17–24. CONFIRMED (S6).
 
-The `F0 13 00 70 00 55 F7` ("U") broadcast was sent by **F** at the same instant as both fader touches in S5 (35.35 s, 45.73 s). HYPOTHESIS (revised): a unit emits "U" on its first touch or press after some inactivity, not on a 10 s timer. Resolve: an idle-then-touch test.
+The `F0 13 00 70 00 55 F7` ("U") broadcast was sent by **F** at the same instant as both fader touches in S5 (35.35 s, 45.73 s). HYPOTHESIS (revised): a unit emits "U" on its first touch or press after some inactivity, not on a 10 s timer. **Weakened by S8**: M sent "U" at 53.3 s and 76.4 s with no press on M, and F's Mute press at 77.6 s produced no "U". The trigger is unknown. Low priority, because the host never responds to it.
 
 ## Host→unit record semantics (S2)
 
@@ -147,7 +148,9 @@ The `F0 13 00 70 00 55 F7` ("U") broadcast was sent by **F** at the same instant
 |------|--------|--------|------|--------|
 | F | 0x00–0x0B | 0x07 | Strip text: track name (`Audio1`…`Audi12` for the 12 new tracks) | HYPOTHESIS (strong) |
 | F | 0x00–0x0B | 0x06 | Strip text: parameter (`Pan LR`) | HYPOTHESIS |
-| F, M | strip | 0x43 | Strip switch, likely Select: pressing F `02 43` lights F `02 43`, clears F `00 43`, and loads `Audio3` into M strip 7 + EQ/Dyn displays | HYPOTHESIS. Resolve: R4 |
+| F, M | strip | 0x43 | **Select** switch + LED. Pressing it makes PT light the LED and show the track name at M `10/45` and the plugin state on the EQ/Dyn displays | CONFIRMED (S8: F `01/43` = fader 2 Select) |
+| F, M | strip | 0x45 | **Mute** switch + LED. The unit reports raw press/release; PT latches the state and drives the LED (2 ms after the press) | CONFIRMED (S8: F `00/45` = fader 1 Mute) |
+| M | 0x10 | 0x45 | Text cell showing the selected track's name | CONFIRMED (S8) |
 | M | 0x07 | 0x06/0x07/0x43 | M strip 7 mirrors the selected track (name, select LED) | HYPOTHESIS |
 | M | 0x1A | 0x00 | EQ section display (`No Ins`, `MHChnS`, values in dB) | HYPOTHESIS (strong) |
 | M | 0x1A | 0x24, 0x28, 0x29, 0x2b, 0x2c, 0x2d, 0x33–0x35, 0x1a, 0x3b, 0x3c | EQ encoders and their LED rings (inputs seen on 0x29, 0x2d, 0x35, 0x3c) | HYPOTHESIS (strong) |
