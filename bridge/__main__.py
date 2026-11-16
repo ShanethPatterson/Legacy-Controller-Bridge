@@ -104,7 +104,7 @@ class Bridge:
             (self.explicit_mutes.add if muted else self.explicit_mutes.discard)(track)
 
     def refresh_mute_leds(self) -> None:
-        for track in self.muted | self.explicit_mutes | set(self.mute_pressed_at):
+        for track in self.surface.track_objects:           # every track: un-muted ones must turn off too
             if where := strip_of(track):
                 unit, strip, value = *where, self.mute_led(track)
                 self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_MUTE, value))
