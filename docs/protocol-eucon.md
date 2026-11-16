@@ -169,6 +169,14 @@ Dynamics page labels for bx_console (E9, `8e 67 00 0..7`): C Release Time, C Att
 
 **Design consequence:** a surface has **one 8-knob page active at a time** (EQ *or* Dynamics), while the D-Command's EQ and DYN sections are both live. The user reports that EuControl allows **only one Avid Control** at a time (not tested here), which rules out two surfaces. Plan: **switch pages on knob touch**. D-Command EQ/DYN encoders are touch-sensitive (touch record precedes the deltas), and EuControl relabels within the same ms of a page-button press (E9).
 
+## Object ids are per connection (Phase 4)
+
+Object ids are **assigned per connection**. The iPad sessions E1–E11 used 1–24; the bridge's connections and a fresh
+iPad connect with a 29-track session used 25–53, with track 1 = object 27. EuControl labels each object's track number
+as `0x86` text **param 30**, so the bridge builds track→object from that (`Surface.track_objects`). CONFIRMED
+(bridge run 7: fader commands to the object labelled "1" were echoed as param 9 and moved PT track 1; the user
+confirmed D-Command fader 1 → PT and PT → motor).
+
 ## Channel coverage (E1–E10)
 
 EuControl publishes `0x82` state for **objects 1..24** (all 24 tracks of the session) on ~40 params (incl. 9 fader, 13 mute, 14 solo, 18 select, 44/65 pan), sends meters for channels 1..24, and a `0x95` list of 24 entries. CONFIRMED. A surface **commands any object 1..24 directly**, with no 8-channel bank. CONFIRMED (E11: the iPad fader for track 17 was sent as obj 17 param 9, 294 msgs 0→1023→739, plus touch param 12; EuControl echoed obj 17 and settled it at 750). One emulated Avid Control covers all 24 D-Command faders.

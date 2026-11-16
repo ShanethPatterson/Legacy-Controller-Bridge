@@ -1,6 +1,11 @@
 # bridge/
 
-Empty until Phase 3.
+**Status (2026-11-16):** Phase 3 done (native D-Command driver: claim, I/O, state model, auto-reclaim).
+Phase 4 milestone reached: `python -m bridge --capture <iPad connect pcap>` links all 24 D-Command faders
+to Pro Tools through an emulated Avid Control (touch + position out, motor follow in). User-verified on hardware.
+
+Known gaps: initial fader positions (EuControl sends values only on change); the surface handshake is replayed
+from a local capture (not yet synthesized); no scribble/mute/solo/meters/knobs bridging yet.
 
 ## Direction (from the user, 2026-11-16)
 
