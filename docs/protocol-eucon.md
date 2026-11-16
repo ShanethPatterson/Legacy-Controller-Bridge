@@ -13,6 +13,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E6 | `captures/ipadctl__meters__ch1_siggen_m20db.pcap` | Last ~150 s before 11:39:02. Signal Generator on ch 1 set to −20 dB. Ch1 meter: a run of −89.63 dB, then a steady −19.99 dB (the user attributes the earlier −89.63 dB to a plugin's noise floor before the signal started, so it's a real level and not an artifact). |
 | E7 | `captures/ipadctl__eq_page__ch1_chanstrip_bands_freq_gain_q.pcap` | 11:40:50–11:42:16, PT frontmost, plugin **bx_console SSL 4000 E** on track 1, Avid Control EQ page. Narrated: LF freq ↓↑, LF gain ↓↑ + reset, LMF freq ↓↑, LMF gain ↓↑ (several tries), HMF freq/gain, HF freq/gain ↓↑, then select buttons; LMF freq switched to Q, Q ↑ then ↓. |
 | E8 | `captures/ipadctl__meters__ch1_gate_gr_bypass_on_range3db.pcap` | 11:43:05–11:43:40. Ch1 Signal Generator −20 dB into the bx_console **gate** (range 20 dB). User: gate bypassed ≈11:43:14, back on ≈11:43:20, range reduced to 3 dB ≈11:43:26. User reports the ch1 signal meter on the iPad showed **nothing**; only the GR meter was lit. |
+| E9 | `captures/ipadctl__dyn_page__ch1_bxconsole_comp_exp_all_knobs.pcap` | 11:45:55–11:47:30. Select ch1 → channel page → **Dynamics** (bx_console). Narrated: C release ↓↑, C attack off/on, C ratio 5:1 → 1:1 → ∞:1, C threshold → −20 then reset to +10, X release 0.1–4 s, X attack off/on, X ratio 0 / −30 dB, X threshold −60 → +10, then each knob's "in" and "select" buttons (no effect), then Sends. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -149,6 +150,20 @@ Knobs on a plugin page use **`0x8d`** (20 B), not `0x82`:
 | surface → EC | `09`, grp `06` | Toggle 1/0 ×2 before the select presses | unknown |
 | EC → surface | `64` | **Knob position, absolute 0..999** (clamped), per knob | CONFIRMED (all 8 knobs swept 0↔999) |
 | EC → surface | `08` / `cc` | On/off state for knobs 2 and 4 (Freq⇄Q switch lamp) | CONFIRMED |
+
+Additional kinds from E9:
+
+| Direction | kind / grp | Meaning | Status |
+|-----------|-----------|---------|--------|
+| surface → EC | `01` / `01`, idx N | **Page button** N (labels from `8e 67 01 N`: 0 Inserts, 1 Input, 2 **Dynamics**, 3 **EQ**, 4 Sends, 5 Pan, 6 Group, 7 Mix, 8 HEAT). EuControl re-labels the 8 knobs right away | CONFIRMED (E9: idx 2 → knobs relabelled C/X Dynamics at +0 ms; idx 4 → Sends) |
+| surface → EC | `01` / `00`, knob N | Knob push → **reset to default** | CONFIRMED (E9: threshold reset to +10 dB at 11:46:29–30) |
+| surface → EC | `09` / `00`, knob N | Per-knob "In" button | CONFIRMED events; no effect on this plugin |
+| surface → EC | `08` / `00`, knob N | Per-knob "Select" button (in E7 this toggled Freq⇄Q) | CONFIRMED |
+| surface → EC | `0a`, `0b`, `06` | Sent around page changes | unknown |
+
+Dynamics page labels for bx_console (E9, `8e 67 00 0..7`): C Release Time, C Attack Time, C Ratio, C Threshold, X Release Time, X Attack Time, X Ratio, X Threshold. Value text (`8e 66`): `0.40 s`…`4.00 s`, `Off`/`On`, `5.0:1`…, `+10.0 dB`…`-20 dB`, `0 dB`/`-30 dB` (two-state), `-60.0 dB`…`+10.0 dB`. Switch-type parameters (attack Off/On, X ratio) use the same knob messages; the value text shows the discrete states.
+
+**Design consequence:** a surface has **one 8-knob page active at a time** (EQ *or* Dynamics). The D-Command's EQ and DYN sections are both live at once. Options: emulate **two surfaces** (one held on EQ, one on Dynamics), or page-switch behind the scenes. Whether EuControl accepts two Avid Control surfaces at once, each with its own page, is untested.
 
 `ctx` is `f8 8d 98` from the iPad and `00 00 00` from EuControl. HYPOTHESIS: a surface-side handle that EuControl ignores.
 
