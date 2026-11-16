@@ -117,6 +117,11 @@ PARAM_FADER_TEXT = 11                  # 0x86 fader readout per track, e.g. obj 
 # objects 54-82, snapshot began 1 ms later). Replaying recorded ones targets stale object ids after PT restarts.
 PARAM_TRACK_SUBSCRIBE = 2
 CONTROL_FLAGS_SUBSCRIBE = bytes.fromhex("7c0154")   # most common iPad flags; first byte varies (meaning unknown)
+# Sent by the iPad (value 1, flags 000000) to every track object ~120 ms after subscribing. Enables that track's
+# meters. CONFIRMED (bridge runs 39 vs 40: 2 of 29 tracks metered without it, all 29 with it).
+PARAM_TRACK_ACTIVATE = 3
+CONTROL_FLAGS_ACTIVATE = bytes(3)
+SESSION_OBJECT_PARAMS = {PARAM_TRACK_SUBSCRIBE, PARAM_TRACK_ACTIVATE}   # name live object ids: never replay
 PARAM_MUTE = 13                        # surface: tap = value 1; EuControl: state 1/0
 PARAM_SOLO = 14
 PARAM_SELECT = 18                      # surface tap command AND EuControl's per-track selection state (1/0)

@@ -185,6 +185,8 @@ confirmed D-Command fader 1 → PT and PT → motor).
 |---------|---------|--------|
 | `82 [xx 01 54] [obj] 00000002 00000000` | Surface subscribes a track object. Sent once or twice per object (58 sends for objects 54–82) right after EuControl announces track numbers (`86` param 30). EuControl starts that track's full state (names, fader, mute/solo, meters) 1 ms later | CONFIRMED (15:04:21.793 sends → 15:04:21.794 first fader/name). Flags byte 1 varies (`7c`, `99`, `9a`); meaning unknown |
 
+| `82 000000 [obj] 00000003 00000001` | Surface enables that track's meters (`9a 01` records). The iPad sends it to every track object about 120 ms after subscribing | CONFIRMED (bridge run 39 without it: meters for 2 of 29 tracks; run 40 with it: all 29) |
+
 Replaying a recorded subscription names the recording's object ids. They matched the live session only until Pro Tools restarted and renumbered its tracks (25–53 → 54–82), after which EuControl sent changes only. CONFIRMED (bridge runs 32–35).
 
 ## Batch B surface → EuControl commands (E11, narrated 15:09–15:13)

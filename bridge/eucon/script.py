@@ -17,7 +17,7 @@ from dpkt.utils import inet_to_str
 
 from bridge.constants import (
     GREETING_LEN, INIT_WINDOW_S, IPAD_LMAC, SURFACE_GOODBYE, SURFACE_NAME_PREFIX, USER_ACTION_KNOB_KINDS,
-    PARAM_TRACK_SUBSCRIBE, USER_ACTION_PARAMS,
+    SESSION_OBJECT_PARAMS, USER_ACTION_PARAMS,
 )
 from bridge.eucon.framing import iter_messages
 
@@ -76,7 +76,7 @@ def is_user_action(msg: bytes) -> bool:
     if msg == SURFACE_GOODBYE:          # replaying the app's goodbye makes EuControl drop the connection
         return True
     if msg[0] == CONTROL_LEAD:
-        return struct.unpack_from("!I", msg, 8)[0] in USER_ACTION_PARAMS | {PARAM_TRACK_SUBSCRIBE}
+        return struct.unpack_from("!I", msg, 8)[0] in USER_ACTION_PARAMS | SESSION_OBJECT_PARAMS
     return msg[0] == KNOB_LEAD and msg[1] in USER_ACTION_KNOB_KINDS
 
 
