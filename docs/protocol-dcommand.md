@@ -18,6 +18,10 @@ Status tags:
 | S6 | `captures/dcmd__create_24track_session__faders_unity.pcap` | **Labeled**, live. New 24-track session; all faders sent to 0 dB. |
 | S7 | `captures/dcmd__fader1_touch_move_release__slow_full_travel.pcap` | **Labeled (R3)**, live. Fader 1 (Audio1): bottom → top stop, release. |
 | S8 | `captures/dcmd__strip1_mute_then_strip2_select__press_release.pcap` | **Labeled (R4)**, live. Mute on fader 1 at t≈77.6 s, then Select on fader 2 at t≈79.1 s. |
+| S9 | `captures/dcmd__meters__track1_siggen_m20db_insert.pcap` | **Labeled (R6)**, live. Signal Generator −20 dB inserted on track 1 (no transport). |
+| S10 | `captures/dcmd__meters__track1_siggen_m06db.pcap` | **Labeled**, live. Track 1 Signal Generator changed to −6 dB. |
+| S11 | `captures/dcmd__meters__track1_siggen_m40db.pcap` | **Labeled**, live. Track 1 Signal Generator changed to −40 dB. |
+| S12 | `captures/dcmd__meters__track2_siggen_m16db__track1_m40db.pcap` | **Labeled**, live. Signal Generator copied to track 2, set to −16 dB; track 1 stays at −40. |
 | S3 | `captures/dcmd__coldboot_handshake__pt_launch.pcap` | **Labeled (R1)**, captured live on the host's en11. Console running with PT quit → console power-cycled → idle → PT launched → session opened. 222 s. |
 
 ## Endpoints (S1)
@@ -65,7 +69,7 @@ Sequence spaces:
 | 0x00 | host→unit | TLV records | LED, LED ring, display, and 7-segment writes | HYPOTHESIS (strong; see below) |
 | 0x00 | unit→host | TLV records, one per message in S2 | Input events: switches, touches, encoder deltas | HYPOTHESIS (strong; see below) |
 | 0x00 | unit→bcast | MIDI SysEx `F0 13 … F7` | Pre-session broadcast | HYPOTHESIS (see below) |
-| 0x02 | host→unit | 260 or 68 B, bytes 4+ all zero in S1 | Possibly meter frames | HYPOTHESIS. Resolve: R6 |
+| 0x02 | host→unit | 260 or 68 B | **Meters**, see the Meters section. Not acked; separate seq | CONFIRMED (S9–S12) |
 
 S1 contains no unit→host input events. S2 contains 181 of them (all type 0x00, one record each). Unit→host data seq starts at 1 per session, the same as host→unit. CONFIRMED (S2).
 
@@ -130,6 +134,20 @@ PT position → dB (from S7 host text, i.e. PT's own taper): 4 → −127, 63 �
 **Strip map** (S6, by track names): D-CMD-F strips 0x00–0x0F = faders 1–16 (Audio1–Audio16); D-CMD-M strips 0x00–0x07 = faders 17–24. CONFIRMED (S6).
 
 The `F0 13 00 70 00 55 F7` ("U") broadcast was sent by **F** at the same instant as both fader touches in S5 (35.35 s, 45.73 s). HYPOTHESIS (revised): a unit emits "U" on its first touch or press after some inactivity, not on a 10 s timer. **Weakened by S8**: M sent "U" at 53.3 s and 76.4 s with no press on M, and F's Mute press at 77.6 s produced no "U". The trigger is unknown. Low priority, because the host never responds to it.
+
+## Meters (type 0x02, S9–S12)
+
+Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + **16 strip slots × 16 bytes**. Slot n is at body offset `4 + 16·n`. CONFIRMED (S12: track 1 → offset 4, track 2 → offset 20).
+
+| Slot off | Size | Content | Status |
+|----------|------|---------|--------|
+| 0 | u32 BE | **Bar**: thermometer bitmask, segments fill from bit 0 upward; the peak dot is ORed in while held | CONFIRMED (S9–S11: fill 0x3→0x7→0xf…; popcount tracks the level) |
+| 4 | u32 BE | **Peak hold**: single bit at the held peak. PT clears it about 4 s after the level drops | CONFIRMED (S11: bit 22 held until t=19.93) |
+| 8 | 8 B | Always zero so far | HYPOTHESIS: second channel (stereo tracks) |
+
+- Messages are sent **only on change**, about every 30–60 ms while the level moves, and are **never acked**. CONFIRMED (S9).
+- Steady sine level → segments lit: −40 dB → 3, −20 → 10, −16 → 13, −6 → 23. That is non-linear, about 2.9 dB/segment at the low end and about 1.1 dB/segment near the top. Top-of-scale segment count and the clip indicator are unknown.
+- M receives 260 B and 68 B variants. M has 8 faders, so its slot use and the 68 B variant are unresolved (HYPOTHESIS: 68 B = 4 slots, e.g. master/center meters).
 
 ## Host→unit record semantics (S2)
 
@@ -202,5 +220,5 @@ HYPOTHESIS: steps 3–4 are the bind/handshake. A Phase 3 driver can replay them
 4. Fader motor command and position encoding. (R3)
 5. LED record addressing. (R5)
 6. Display cell addressing. (R5)
-7. Meter format: type 0x02? Still all-zero in S2, but the S2 tracks were empty and silent, so this tells us nothing. (R6)
+7. Meters: resolved for F strips (see Meters). Open: M's 68 B variant, stereo slot half, clip indicator.
 8. Keepalive or timeout behavior: what happens when the host goes silent? (R2)
