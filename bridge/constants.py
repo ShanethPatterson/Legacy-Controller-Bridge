@@ -83,6 +83,13 @@ FADER_MAX = 1023
 
 # --- Touch-sensitive knob addresses (touch arrives as a switch at the knob's own address) ---
 STRIP_KNOB_ROWS = (0x0C, 0x0D)         # addr_b of the two strip knob rows (echo test 12:10–12:15)
+STRIP_KNOB_UPPER, STRIP_KNOB_LOWER = STRIP_KNOB_ROWS
+STRIP_KNOB_CELL = {STRIP_KNOB_UPPER: 0x05, STRIP_KNOB_LOWER: 0x06}   # knob's 6-char display; pairing is HYPOTHESIS
+# Pan (E5, docs/protocol-eucon.md): surface touch 46 + target 44 (flags 000000); EuControl position 44/47, text 45/48.
+PARAM_PAN, PARAM_PAN_TEXT, PARAM_PAN_TOUCH = 44, 45, 46
+PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TEXT = 47, 48   # stereo right pan, as reported by EuControl (dump 34)
+CONTROL_FLAGS_PAN = bytes(3)
+PAN_CENTER = 500
 SECTION_KNOBS = {                      # addr_a -> addr_b set, from PT ring writes in S2
     0x1A: {0x1A, 0x24, 0x28, 0x29, 0x2B, 0x2C, 0x2D, 0x33, 0x34, 0x35, 0x3B, 0x3C},   # EQ
     0x1B: {0x1F, 0x22, 0x25, 0x26, 0x27, 0x2A},                                         # Dynamics

@@ -19,14 +19,15 @@ import time
 
 from bridge.constants import (
     AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
-    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, CONTROL_FLAGS_AUTOMATION,
-    CONTROL_FLAGS_TAP, COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
-    EXPLICIT_MUTE_WINDOW_S, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, GR_UNITY, LED_OFF, LED_ON,
-    MAIN_UNIT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH,
-    PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME,
-    PARAM_TRACK_NUMBER, READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S,
-    STATUS_WAITING_EUCON, STRIP_AUTO_LEDS, STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, STRIP_TRACKS, SWITCH_AUTO_MODE,
-    SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD,
+    CONTROL_FLAGS_AUTOMATION, CONTROL_FLAGS_TAP, COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DYN_SECTION, EQ_SECTION,
+    EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, GR_UNITY,
+    LED_OFF, LED_ON, MAIN_UNIT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT,
+    PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO,
+    PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS,
+    STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_AUTO_LEDS, STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE,
+    STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE,
+    SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -34,6 +35,7 @@ from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
 from bridge.meters import gr_bits, level_bits, section_gr_bits, section_output_bits
+from bridge.encoders import StripEncoders
 from bridge.sections import Sections
 from bridge.text import abbreviate, fit_value
 
@@ -84,6 +86,7 @@ class Bridge:
         surface.on_knob = self.sections.on_knob
         surface.on_meter = self.meter_from_eucon
         self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
+        self.encoders = StripEncoders(self.surface_control, self.worker.command, self.object_for, self.strip_for)
         surface.on_session_start = self.forget_objects
         surface.on_transport = self.transport_from_eucon
         surface.on_counter = self.counter_from_eucon
@@ -92,6 +95,10 @@ class Bridge:
     def from_console_thread(self, event) -> None:
         received = time.monotonic()
         self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event, received)))
+
+    async def surface_control(self, obj: int, param: int, value: int, flags: bytes) -> None:
+        if self.surface.ready.is_set():
+            await self.surface.send_control(obj, param, value, flags)
 
     async def surface_send(self, msg: bytes) -> None:
         if self.surface.ready.is_set():
@@ -119,6 +126,12 @@ class Bridge:
                 await self.sections.turn(event.a, event.b, event.delta)
             else:
                 await self.sections.touch(event.a, event.b, event.pressed)
+            return
+        if not isinstance(event, FaderMove) and event.b in STRIP_KNOB_ROWS and event.a < UNIT_STRIPS[event.unit]:
+            if isinstance(event, EncoderTurn):
+                await self.encoders.turn(event.unit, event.a, event.b, event.delta)
+            else:
+                await self.encoders.touch(event.unit, event.a, event.b, event.pressed)
             return
         if isinstance(event, Switch) and event.unit == SECTION_UNIT and event.a in (EQ_SECTION, DYN_SECTION):
             if event.pressed and self.surface.ready.is_set():
@@ -232,6 +245,7 @@ class Bridge:
         """EuControl assigns new object ids per connection, so cached per-object state is stale."""
         for cache in (self.names, self.fader_texts, self.controls, self.meter_inputs):
             cache.clear()
+        self.encoders.clear()
         self.sections.reset()
 
     async def show_status(self) -> None:
@@ -268,6 +282,7 @@ class Bridge:
                 self.push_meter(obj)
         self.refresh_mute_leds()
         self.refresh_auto_leds()
+        self.encoders.repaint(ALL_STRIPS)
 
     # --- EUCON -> D-Command ---
     def track_for(self, obj: int) -> int | None:
@@ -344,6 +359,7 @@ class Bridge:
         if param == PARAM_FOCUS_TRACK:
             self.focus_changed(obj, bool(value))
         self.controls.setdefault(obj, {})[param] = value
+        self.encoders.on_control(obj, param, value)
         if param == PARAM_AUTOMATION:
             self.refresh_auto_leds()
         if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
@@ -400,6 +416,7 @@ class Bridge:
         self.worker.command(unit, lambda st: st.set_meter(strip, words))
 
     def text_from_eucon(self, obj: int, param: int, text: str) -> None:
+        self.encoders.on_text(obj, param, text)
         if param == PARAM_TRACK_NAME:
             self.names[obj] = text
         elif param == PARAM_FADER_TEXT:
