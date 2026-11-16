@@ -77,7 +77,7 @@ class Bridge:
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
-        self.sections = Sections(self.surface_send, self.section_ring, self.section_text)
+        self.sections = Sections(self.surface_send, self.section_ring, self.section_text, self.section_led)
         surface.on_label = self.sections.on_label
         surface.on_knob = self.sections.on_knob
         surface.on_meter = self.meter_from_eucon
@@ -97,6 +97,9 @@ class Bridge:
     def section_ring(self, section: int, addr_b: int, bit: int | None) -> None:
         self.worker.command(SECTION_UNIT, lambda st: st.set_ring(section, addr_b, bit))
 
+    def section_led(self, section: int, addr_b: int, lit: bool) -> None:
+        self.worker.command(SECTION_UNIT, lambda st: st.set_led(section, addr_b, lit))
+
     def section_text(self, section: int, cell: int, text: str) -> None:
         self.worker.command(SECTION_UNIT, lambda st: st.set_text(section, cell, text))
 
@@ -113,6 +116,10 @@ class Bridge:
                 await self.sections.turn(event.a, event.b, event.delta)
             else:
                 await self.sections.touch(event.a, event.b, event.pressed)
+            return
+        if isinstance(event, Switch) and event.unit == SECTION_UNIT and event.a in (EQ_SECTION, DYN_SECTION):
+            if event.pressed and self.surface.ready.is_set():
+                await self.sections.press(event.a, event.b)
             return
         if isinstance(event, Switch) and event.unit == MAIN_UNIT and await self.main_switch(event):
             return

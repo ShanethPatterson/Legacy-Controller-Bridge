@@ -13,10 +13,11 @@ import time
 from collections.abc import Callable
 
 from bridge.constants import (
-    DYN_KNOBS, DYN_SECTION, ENCODER_ACCEL, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_KNOBS, EQ_SECTION,
-    KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_POSITION, KNOB_KIND_SELECT, KNOB_KIND_TOUCH,
-    KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME, LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ,
-    PAGE_GROUP, KNOB_KIND_PUSH, READOUT_HOLD_S, RING_CCW_BIT, RING_LEDS, TITLE_GROUP,
+    DYN_KNOBS, DYN_SECTION, ENCODER_ACCEL, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_IN_BUTTONS,
+    EQ_KNOBS, EQ_SECTION, KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_IN, KNOB_KIND_POSITION,
+    KNOB_KIND_PUSH, KNOB_KIND_SELECT, KNOB_KIND_TOUCH, KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME,
+    LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ, PAGE_GROUP, READOUT_HOLD_S, RING_CCW_BIT, RING_LEDS, SECTION_BYPASS,
+    TITLE_GROUP,
 )
 from bridge.text import abbreviate, fit_value
 
@@ -33,6 +34,9 @@ PAGE_SECTION = {PAGE_EQ: EQ_SECTION, PAGE_DYNAMICS: DYN_SECTION}
 Send = Callable[[bytes], "asyncio.Future"]
 LedSink = Callable[[int, int, int | None], None]          # (section, addr_b, ring bit or None)
 TextSink = Callable[[int, int, str], None]                 # (section, cell, text)
+SwitchLedSink = Callable[[int, int, bool], None]           # (section, addr_b, lit)
+BAND_BY_IN_BUTTON = {addr: band for band, addr in EQ_IN_BUTTONS.items()}
+GAIN = 2                                                   # index of the gain knob in EQ_KNOBS roles
 
 
 def knob_msg(kind: int, group: int, idx: int, value: int) -> bytes:
@@ -44,8 +48,8 @@ def ring_bit(position: int) -> int:
 
 
 class Sections:
-    def __init__(self, send: Send, ring: LedSink, text: TextSink):
-        self.send, self.ring, self.text = send, ring, text
+    def __init__(self, send: Send, ring: LedSink, text: TextSink, led: SwitchLedSink):
+        self.send, self.ring, self.text, self.led = send, ring, text, led
         self.labels: dict[int, str] = {}       # slot -> knob name (lowercased)
         self.values: dict[int, str] = {}       # slot -> value text
         self.positions: dict[int, int] = {}    # slot -> 0..999
@@ -80,12 +84,23 @@ class Sections:
                     self.text(section, SECTION_DISPLAY_CELL, fit_value(self.values[idx]))
 
     def on_knob(self, kind: int, group: int, idx: int, value: int) -> None:
+        if kind == KNOB_KIND_IN:
+            self.on_in_state(group, idx, bool(value))
         if kind == KNOB_KIND_POSITION and group == KNOB_GROUP:
             if idx in self.touched.values():
                 return          # EuControl's reports lag our own target while the knob is being turned
             self.positions[idx] = value
             for section, addr_b in self.controls_for_slot(idx):
                 self.ring(section, addr_b, ring_bit(value))
+
+    def on_in_state(self, group: int, idx: int, is_in: bool) -> None:
+        """EuControl's In state: per knob slot (8d 09 00 slot) and per page (8d 09 06 page), E11 15:10:53 / 15:11:13."""
+        if group == TITLE_GROUP and idx in PAGE_SECTION:
+            self.led(PAGE_SECTION[idx], SECTION_BYPASS, not is_in)
+        elif group == KNOB_GROUP and self.page == PAGE_EQ:
+            for band, roles in EQ_KNOBS.items():      # a band's In sits under its gain knob's slot (E11)
+                if self.find_slot(EQ_SECTION, roles[GAIN]) == idx:
+                    self.led(EQ_SECTION, EQ_IN_BUTTONS[band], is_in)
 
     # ---------- mapping ----------
     def eq_target(self, addr_b: int) -> tuple[str, str] | None:
@@ -180,6 +195,21 @@ class Sections:
         """Idle section display = plug-in name (manual pp.64, 71); values only while a knob is touched."""
         if section in self.plugin_names and not any(sec == section for sec, _b in self.touched):
             self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.plugin_names[section]))
+
+    async def press(self, section: int, addr_b: int) -> None:
+        """EQ band In and the sections' Bypass: tap EuControl's In under that knob, or the page's In."""
+        if section == EQ_SECTION and addr_b in BAND_BY_IN_BUTTON:
+            await self.ensure_page(section)
+            slot = self.find_slot(section, EQ_KNOBS[BAND_BY_IN_BUTTON[addr_b]][GAIN])
+            if slot is not None:
+                await self.tap(KNOB_KIND_IN, KNOB_GROUP, slot)
+        elif addr_b == SECTION_BYPASS:
+            await self.ensure_page(section)
+            await self.tap(KNOB_KIND_IN, TITLE_GROUP, 0)
+
+    async def tap(self, kind: int, group: int, idx: int) -> None:
+        for pressed in (1, 0):
+            await self.send(knob_msg(kind, group, idx, pressed))
 
     async def fix_q_mode(self, addr_b: int, slot: int) -> bool:
         """Lo/Hi Mid share one slot for Freq and Q; flip it with the per-knob Select to match the touched knob."""
