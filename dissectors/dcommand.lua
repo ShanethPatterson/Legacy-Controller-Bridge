@@ -39,6 +39,9 @@ local f = {
     rec_b    = ProtoField.uint8("dcmd.rec.addr_b", "Addr B (control?)", base.HEX),
     rec_val  = ProtoField.bytes("dcmd.rec.value", "Value"),
     rec_text = ProtoField.string("dcmd.rec.text", "Text?"),
+    rec_delta = ProtoField.int8("dcmd.rec.delta", "Encoder delta?", base.DEC),
+    rec_ring = ProtoField.uint32("dcmd.rec.ring", "LED ring bitmask?", base.HEX),
+    rec_7seg = ProtoField.string("dcmd.rec.sevenseg", "7-segment glyphs?"),
 }
 p.fields = f
 
@@ -48,6 +51,25 @@ p.experts = { ef_cksum, ef_walk }
 
 local KIND_TEXT = 0x05      -- [kind][len][a][b][flag][6 ASCII chars]
 local TEXT_OFFSET = 5
+local KIND_ENCODER = 0x02   -- len 5 unit->host: value = 0x40 + delta
+local ENCODER_LEN = 5
+local ENCODER_BIAS = 0x40
+local KIND_RING = 0x04      -- len 8: u32 one-hot ring bitmask
+local RING_LEN = 8
+local SEVENSEG_LEN = 13     -- kind 0x02 host->unit: [a][b] then glyph bytes
+local SEVENSEG_FIRST = 5
+
+-- Standard abcdefg segment encodings (bit 6 = a ... bit 0 = g).
+local SEVENSEG = {
+    [0x7e] = "0", [0x30] = "1", [0x6d] = "2", [0x79] = "3", [0x33] = "4",
+    [0x5b] = "5", [0x5f] = "6", [0x70] = "7", [0x7f] = "8", [0x7b] = "9", [0x00] = " ",
+}
+
+local function decode_7seg(r)
+    local out = {}
+    for i = 0, r:len() - 1 do out[#out + 1] = SEVENSEG[r(i, 1):uint()] or "?" end
+    return table.concat(out)
+end
 
 local function dissect_records(body, tree, count)
     local off, n = 0, 0
@@ -63,9 +85,20 @@ local function dissect_records(body, tree, count)
             rt:add(f.rec_b, r(3, 1))
         end
         if rlen > 4 then rt:add(f.rec_val, r(4)) end
-        if r(0, 1):uint() == KIND_TEXT and rlen > TEXT_OFFSET then
+        local kind = r(0, 1):uint()
+        if kind == KIND_TEXT and rlen > TEXT_OFFSET then
             rt:add(f.rec_text, r(TEXT_OFFSET))
             rt:append_text(string.format(' "%s"', r(TEXT_OFFSET):string()))
+        elseif kind == KIND_ENCODER and rlen == ENCODER_LEN then
+            local delta = r(4, 1):uint() - ENCODER_BIAS
+            rt:add(f.rec_delta, r(4, 1), delta)
+            rt:append_text(string.format(" delta %+d", delta))
+        elseif kind == KIND_ENCODER and rlen == SEVENSEG_LEN then
+            local glyphs = decode_7seg(r(SEVENSEG_FIRST))
+            rt:add(f.rec_7seg, r(SEVENSEG_FIRST), glyphs)
+            rt:append_text(string.format(' 7seg "%s"', glyphs))
+        elseif kind == KIND_RING and rlen == RING_LEN then
+            rt:add(f.rec_ring, r(4, 4))
         end
         off, n = off + rlen, n + 1
     end
