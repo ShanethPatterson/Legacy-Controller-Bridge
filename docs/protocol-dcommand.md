@@ -14,6 +14,9 @@ Status tags:
 | S1 | `captures/dcmd__unlabeled__site-capture-1.pcap` (orig. `site-capture-1.pcap`) | **Unlabeled.** 59.3 s, 475 frames, VLAN 10 SPAN. Action unknown; see capture-requests R0. |
 | S2 | `captures/dcmd__new_session_12trk_plugin_eqcomp__multi_action.pcap` (orig. `…_IF-1-2-3.pcap`) | **Labeled, multi-action.** 116 s, 2173 frames. According to you: open a new PTX, create 12 tracks, assign a plugin, use the dedicated EQ/COMP controls. Because it holds several actions, an individual event can only be tied to an action by inference. |
 | S4 | `captures/dcmd__idle_session__no_touch_60s.pcap` | **Labeled (R2)**, live. Session open, transport stopped, no touch, 65 s. |
+| S5 | `captures/dcmd__fader1_touch_move_release__slow_full_travel__no_track.pcap` | **Labeled**, live. Fader 1 moved with no track assigned (partial travel). |
+| S6 | `captures/dcmd__create_24track_session__faders_unity.pcap` | **Labeled**, live. New 24-track session; all faders sent to 0 dB. |
+| S7 | `captures/dcmd__fader1_touch_move_release__slow_full_travel.pcap` | **Labeled (R3)**, live. Fader 1 (Audio1): bottom → top stop, release. |
 | S3 | `captures/dcmd__coldboot_handshake__pt_launch.pcap` | **Labeled (R1)**, captured live on the host's en11. Console running with PT quit → console power-cycled → idle → PT launched → session opened. 222 s. |
 
 ## Endpoints (S1)
@@ -110,6 +113,22 @@ All are `[kind][len=5][addr_a][addr_b][value]`.
 | 0x02 | `0x40 ± n` | Encoder delta, offset by 0x40 (`0x41` = +1, `0x3f` = −1) | HYPOTHESIS (strong): 0x40 never occurs in 128 samples (range 0x39–0x47); summed sign matches the direction of the host's displayed value in 43 of 45 updates, and both mismatches happen when the display switches to another knob. Step→dB scale is not constant, so Pro Tools may apply acceleration. Resolve: R7 |
 
 Encoder sequence seen every time: `00 05 aa bb 01` (touch) → `02 05 aa bb Δ`… → `00 05 aa bb 00` (release).
+
+## Faders (S5–S7)
+
+| Record | Dir | Layout | Meaning | Status |
+|--------|-----|--------|---------|--------|
+| kind 0x00, b=0x00 | unit→host | `00 05 [strip] 00 01/00` | Fader touch on/off. Bounces several times within ~100 ms on a worn sensor, so the bridge must debounce | CONFIRMED (S5, S7) |
+| kind 0x01, len 6 | unit→host | `01 06 [strip] 00 [lo] [hi]` | Fader position, **10-bit = `hi << 2 \| lo`** (lo uses only bits 0–1). Sent about every 20–30 ms while moving | CONFIRMED (S7: bottom stop = 0 (`00 00`), top stop = 1023 (`03 ff`), monotonic in between) |
+| kind 0x03, len 6 | host→unit | `03 06 [strip] 00 [lo] [hi]` | Motor fader target, same 10-bit encoding. PT echoes the reported position back while the fader is touched | CONFIRMED (S7: echo values match the reported positions; S6: new tracks get `00 c1` = 772) |
+| kind 0x05, b=0x07 | host→unit | text | While touched, the strip name cell shows the gain (`" -15.7"`); it reverts to the track name about 0.5 s after release | CONFIRMED (S7) |
+| kind 0x04, b=0x0d | host→unit | `04 08 [strip] 0d 01000000` | Sent to every strip when tracks are created | HYPOTHESIS: pan ring centered |
+
+PT position → dB (from S7 host text, i.e. PT's own taper): 4 → −127, 63 → −71.4, 126 → −45.2, 237 → −25.4, 383 → −15.7, 700 → −2.9, 772 ≈ 0.0 (unity), 895 → +5.7, 960 → +8.9, 1023 → +12.0. Position 0 displays `--` (−∞).
+
+**Strip map** (S6, by track names): D-CMD-F strips 0x00–0x0F = faders 1–16 (Audio1–Audio16); D-CMD-M strips 0x00–0x07 = faders 17–24. CONFIRMED (S6).
+
+The `F0 13 00 70 00 55 F7` ("U") broadcast was sent by **F** at the same instant as both fader touches in S5 (35.35 s, 45.73 s). HYPOTHESIS (revised): a unit emits "U" on its first touch or press after some inactivity, not on a 10 s timer. Resolve: an idle-then-touch test.
 
 ## Host→unit record semantics (S2)
 
