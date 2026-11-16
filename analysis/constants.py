@@ -88,3 +88,6 @@ LIVE_MAX_HOST_LINES = 40                # host->unit lines printed per cut; unit
 DCMD_KIND_FADER_POS = 0x01             # unit->host, 10-bit position = hi << 2 | lo
 DCMD_KIND_FADER_MOTOR = 0x03           # host->unit motor target, same encoding
 DCMD_FADER_LEN = 6
+DCMD_TYPE_METER = 0x02                 # own seq space, not acked
+DCMD_METER_HEADER_LEN = 4              # body bytes before the first strip slot (06 04 7d 00 in all captures)
+DCMD_METER_STRIP_STRIDE = 16           # [bar u32 BE][peak-hold u32 BE][8 bytes unknown]

@@ -6,7 +6,8 @@ from collections.abc import Iterator
 
 from constants import (
     DCMD_ANNOUNCE_NAME_OFFSET, DCMD_ANNOUNCE_TYPES, DCMD_ENCODER_BIAS, DCMD_ENCODER_LEN,
-    DCMD_FADER_LEN, DCMD_HEADER_LEN, DCMD_KIND_ENCODER, DCMD_KIND_FADER_MOTOR, DCMD_KIND_FADER_POS, DCMD_KIND_TEXT, DCMD_TYPE_ACK, DCMD_TYPE_DATA, SYSEX_START,
+    DCMD_FADER_LEN, DCMD_HEADER_LEN, DCMD_KIND_ENCODER, DCMD_KIND_FADER_MOTOR, DCMD_KIND_FADER_POS, DCMD_KIND_TEXT, DCMD_METER_HEADER_LEN, DCMD_METER_STRIP_STRIDE,
+    DCMD_TYPE_ACK, DCMD_TYPE_DATA, DCMD_TYPE_METER, SYSEX_START,
 )
 
 
@@ -37,10 +38,24 @@ def announce_name(payload: bytes) -> str | None:
     return raw.split(b"\0", 1)[0].decode("latin1").strip() or None
 
 
+def describe_meters(payload: bytes) -> list[str]:
+    """Strips with a non-zero bar or peak word; bar is a thermometer bitmask, so popcount = segments lit."""
+    body = payload[DCMD_HEADER_LEN + DCMD_METER_HEADER_LEN:]
+    lines = []
+    for strip, off in enumerate(range(0, len(body) - 7, DCMD_METER_STRIP_STRIDE)):
+        bar = int.from_bytes(body[off:off + 4], "big")
+        peak = int.from_bytes(body[off + 4:off + 8], "big")
+        if bar or peak:
+            lines.append(f"meter {strip:02x} segs={bar.bit_count():2d} bar={bar:08x} peak={peak:08x}")
+    return lines
+
+
 def describe(payload: bytes) -> list[str]:
     """Human-readable lines for a data message; acks/announces/empty return []."""
     if len(payload) <= DCMD_HEADER_LEN or payload[14] in (DCMD_TYPE_ACK, *DCMD_ANNOUNCE_TYPES):
         return []
+    if payload[14] == DCMD_TYPE_METER:
+        return describe_meters(payload)
     if payload[14] != DCMD_TYPE_DATA:
         return [f"type 0x{payload[14]:02x} len={len(payload)}"]
     if payload[DCMD_HEADER_LEN] == SYSEX_START:

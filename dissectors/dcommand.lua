@@ -43,6 +43,9 @@ local f = {
     rec_ring = ProtoField.uint32("dcmd.rec.ring", "LED ring bitmask?", base.HEX),
     rec_7seg = ProtoField.string("dcmd.rec.sevenseg", "7-segment glyphs?"),
     rec_fader = ProtoField.uint16("dcmd.rec.fader", "Fader position (10-bit)", base.DEC),
+    meter      = ProtoField.bytes("dcmd.meter", "Meter strip slot"),
+    meter_bar  = ProtoField.uint32("dcmd.meter.bar", "Bar (thermometer bitmask)", base.HEX),
+    meter_peak = ProtoField.uint32("dcmd.meter.peak", "Peak hold bitmask", base.HEX),
 }
 p.fields = f
 
@@ -60,6 +63,9 @@ local RING_LEN = 8
 local KIND_FADER_POS = 0x01   -- unit->host
 local KIND_FADER_MOTOR = 0x03 -- host->unit
 local FADER_LEN = 6           -- [kind][len][strip][00][lo 2 bits][hi 8 bits]
+local TYPE_METER = 0x02
+local METER_HEADER_LEN = 4    -- body bytes before strip slot 0
+local METER_STRIDE = 16       -- [bar u32][peak u32][8 bytes unknown]
 local SEVENSEG_LEN = 13     -- kind 0x02 host->unit: [a][b] then glyph bytes
 local SEVENSEG_FIRST = 5
 
@@ -113,6 +119,21 @@ local function dissect_records(body, tree, count)
     if off ~= body:len() or n ~= count then tree:add_proto_expert_info(ef_walk) end
 end
 
+local function dissect_meters(body, tree)
+    local strip = 0
+    for off = METER_HEADER_LEN, body:len() - METER_STRIDE, METER_STRIDE do
+        local slot = body(off, METER_STRIDE)
+        local bar, peak = slot(0, 4):uint(), slot(4, 4):uint()
+        if bar ~= 0 or peak ~= 0 then
+            local st = tree:add(f.meter, slot)
+            st:append_text(string.format(" strip %d", strip))
+            st:add(f.meter_bar, slot(0, 4))
+            st:add(f.meter_peak, slot(4, 4))
+        end
+        strip = strip + 1
+    end
+end
+
 local function dissect_announce(body, tree)
     tree:add(f.peer, body(0, 6))
     local voff = 14
@@ -154,6 +175,8 @@ function p.dissector(tvb, pinfo, root)
         bt:add(f.sysex, body)
     elseif mtype == 0x00 then
         dissect_records(body, bt, count)
+    elseif mtype == TYPE_METER then
+        dissect_meters(body, bt)
     end
     return len
 end
