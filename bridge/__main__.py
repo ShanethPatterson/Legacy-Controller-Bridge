@@ -15,9 +15,10 @@ import argparse
 import asyncio
 import logging
 import signal
+import time
 
 from bridge.constants import (
-    CONTROL_FLAGS_TAP, EUCON_PORT, NAME_CELL, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT_CMD,
+    CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_FLASH, LED_OFF, LED_ON, NAME_CELL, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT_CMD,
     PARAM_SELECT_STATE, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT,
     SWITCH_SOLO, UNIT_STRIPS,
 )
@@ -47,6 +48,11 @@ class Bridge:
         self.surface = surface
         self.touched: set[tuple[str, int]] = set()
         self.names: dict[int, str] = {}               # object -> track name (may arrive before its track number)
+        # EuControl reports solo-implied mutes as plain mute=1; infer which mutes are explicit (ICON flashes implied).
+        self.muted: set[int] = set()                  # tracks with mute state 1
+        self.soloed: set[int] = set()
+        self.explicit_mutes: set[int] = set()
+        self.mute_pressed_at: dict[int, float] = {}
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
@@ -63,6 +69,8 @@ class Bridge:
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
         elif isinstance(event, Switch) and event.pressed and event.b in SWITCH_TO_PARAM and event.a < UNIT_STRIPS[event.unit]:
             obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
+            if param == PARAM_MUTE:
+                self.mute_pressed_at[STRIP_TRACKS[event.unit] + event.a] = time.monotonic()
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
         elif isinstance(event, FaderMove):
@@ -77,9 +85,29 @@ class Bridge:
         return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip)
 
     # --- EUCON -> D-Command ---
+    def track_for(self, obj: int) -> int | None:
+        return next((t for t, o in self.surface.track_objects.items() if o == obj), None)
+
     def strip_for(self, obj: int) -> tuple[str, int] | None:
-        track = next((t for t, o in self.surface.track_objects.items() if o == obj), None)
+        track = self.track_for(obj)
         return strip_of(track) if track else None
+
+    def mute_led(self, track: int) -> int:
+        if track not in self.muted:
+            return LED_OFF
+        return LED_ON if track in self.explicit_mutes or not self.soloed else LED_FLASH
+
+    def update_mute(self, track: int, muted: bool) -> None:
+        pressed = time.monotonic() - self.mute_pressed_at.get(track, 0.0) < EXPLICIT_MUTE_WINDOW_S
+        (self.muted.add if muted else self.muted.discard)(track)
+        if not self.soloed or pressed:            # no solo active, or the user pressed it: a real mute
+            (self.explicit_mutes.add if muted else self.explicit_mutes.discard)(track)
+
+    def refresh_mute_leds(self) -> None:
+        for track in self.muted | self.explicit_mutes | set(self.mute_pressed_at):
+            if where := strip_of(track):
+                unit, strip, value = *where, self.mute_led(track)
+                self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_MUTE, value))
 
     def from_eucon(self, obj: int, param: int, value: int) -> None:
         where = self.strip_for(obj)
@@ -88,6 +116,14 @@ class Bridge:
         unit, strip = where
         if param == PARAM_FADER and where not in self.touched:
             self.worker.command(unit, lambda st: st.set_fader(strip, eucon_to_dcmd(value)))
+        elif param in (PARAM_MUTE, PARAM_SOLO):
+            track = self.track_for(obj)          # known: strip_for() succeeded above
+            if param == PARAM_MUTE:
+                self.update_mute(track, bool(value))
+            else:
+                (self.soloed.add if value else self.soloed.discard)(track)
+                self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_SOLO, bool(value)))
+            self.refresh_mute_leds()
         elif param in STATE_TO_SWITCH:
             self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
 

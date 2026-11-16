@@ -127,3 +127,5 @@ SWITCH_SOLO = 0x44                     # HYPOTHESIS: yellow switch (echo test ph
 SWITCH_SELECT = 0x43                   # CONFIRMED (S8)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
 RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit
+LED_OFF, LED_ON, LED_FLASH = 0, 1, 2   # LED record value; 2 = flash is a HYPOTHESIS (PT wrote 02 to EQ LEDs in S2)
+EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit

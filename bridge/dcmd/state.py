@@ -13,7 +13,7 @@ MeterWords = tuple[int, int, int, int]      # left bar, left peak, right bar, ri
 @dataclass
 class UnitState:
     faders: dict[int, int] = field(default_factory=dict)
-    leds: dict[tuple[int, int], bool] = field(default_factory=dict)
+    leds: dict[tuple[int, int], int] = field(default_factory=dict)      # 0 off, 1 on, 2 flash
     rings: dict[tuple[int, int], int | None] = field(default_factory=dict)
     texts: dict[tuple[int, int], str] = field(default_factory=dict)
     meters: dict[int, MeterWords] = field(default_factory=dict)
@@ -27,8 +27,9 @@ class UnitState:
     def set_fader(self, strip: int, position: int) -> None:
         self._set(self.faders, strip, position, codec.motor(strip, position))
 
-    def set_led(self, a: int, b: int, on: bool) -> None:
-        self._set(self.leds, (a, b), on, codec.led(a, b, on))
+    def set_led(self, a: int, b: int, value: int | bool) -> None:
+        value = int(value)
+        self._set(self.leds, (a, b), value, codec.led(a, b, value))
 
     def set_ring(self, a: int, b: int, bit: int | None) -> None:
         self._set(self.rings, (a, b), bit, codec.ring(a, b, bit))

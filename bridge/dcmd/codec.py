@@ -60,8 +60,9 @@ def record(kind: int, a: int, b: int, value: bytes) -> bytes:
     return bytes([kind, 4 + len(value), a, b]) + value
 
 
-def led(a: int, b: int, on: bool) -> bytes:
-    return record(KIND_SWITCH, a, b, bytes([int(on)]))
+def led(a: int, b: int, value: int | bool) -> bytes:
+    """value: 0 off, 1 on, 2 flash (HYPOTHESIS); bools map to off/on."""
+    return record(KIND_SWITCH, a, b, bytes([int(value)]))
 
 
 def text(a: int, b: int, s: str) -> bytes:
