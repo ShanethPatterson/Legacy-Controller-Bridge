@@ -131,6 +131,7 @@ SWITCH_MUTE = 0x45                     # CONFIRMED (S8)
 SWITCH_SOLO = 0x44                     # HYPOTHESIS: yellow switch (echo test photo)
 SWITCH_SELECT = 0x43                   # CONFIRMED (S8)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
+INTERFACE_RETRY_S = 2.0                # reopen BPF this often while the console's Ethernet adapter is gone
 RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit
 LED_OFF, LED_ON = 0, 1                 # LED record value. Value 2 (PT wrote it in S2) shows SOLID on hardware, not flashing
 BLINK_HALF_PERIOD_S = 0.4              # software blink for solo-implied mutes; 0.25 felt too fast to the user
