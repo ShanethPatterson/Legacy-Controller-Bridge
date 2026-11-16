@@ -1,0 +1,120 @@
+-- D-Command L2 protocol dissector (ethertype 0x885F).
+-- Field semantics follow docs/protocol-dcommand.md; names ending in "?" are HYPOTHESES.
+-- Install: copy to ~/.local/lib/wireshark/plugins/ (or Wireshark > About > Folders > Personal Lua Plugins).
+
+local ETHERTYPE_DCMD = 0x885F
+local HEADER_LEN = 16
+local SYSEX_START = 0xF0
+
+local p = Proto("dcmd", "D-Command")
+
+local msg_types = {
+    [0x00] = "data",
+    [0x02] = "data, separate seq space?",
+    [0xa0] = "ack?",
+    [0xb0] = "host discovery?",
+    [0xe0] = "device announce (unbound)?",
+    [0xe1] = "device announce (bound to host)?",
+    [0xe2] = "host session control A?",
+    [0xe3] = "host session control B?",
+}
+
+local f = {
+    len      = ProtoField.uint16("dcmd.len", "Length", base.DEC),
+    cksum    = ProtoField.uint16("dcmd.cksum", "Checksum (16-bit sum of body)", base.HEX),
+    seq      = ProtoField.uint32("dcmd.seq", "Seq", base.DEC),
+    ack      = ProtoField.uint32("dcmd.ack", "Ack", base.DEC),
+    rsvd     = ProtoField.uint16("dcmd.rsvd", "Reserved?", base.HEX),
+    mtype    = ProtoField.uint8("dcmd.type", "Type", base.HEX, msg_types),
+    count    = ProtoField.uint8("dcmd.count", "Record count", base.DEC),
+    body     = ProtoField.bytes("dcmd.body", "Body"),
+    peer     = ProtoField.ether("dcmd.announce.peer", "Bound host MAC?"),
+    version  = ProtoField.stringz("dcmd.announce.version", "Version string"),
+    name     = ProtoField.stringz("dcmd.announce.name", "Unit name"),
+    sysex    = ProtoField.bytes("dcmd.sysex", "MIDI SysEx?"),
+    rec      = ProtoField.bytes("dcmd.rec", "Record"),
+    rec_kind = ProtoField.uint8("dcmd.rec.kind", "Kind", base.HEX),
+    rec_len  = ProtoField.uint8("dcmd.rec.len", "Record length", base.DEC),
+    rec_a    = ProtoField.uint8("dcmd.rec.addr_a", "Addr A (strip?)", base.HEX),
+    rec_b    = ProtoField.uint8("dcmd.rec.addr_b", "Addr B (control?)", base.HEX),
+    rec_val  = ProtoField.bytes("dcmd.rec.value", "Value"),
+    rec_text = ProtoField.string("dcmd.rec.text", "Text?"),
+}
+p.fields = f
+
+local ef_cksum = ProtoExpert.new("dcmd.cksum.bad", "Checksum mismatch", expert.group.CHECKSUM, expert.severity.ERROR)
+local ef_walk = ProtoExpert.new("dcmd.rec.bad", "Record walk did not match length/count", expert.group.MALFORMED, expert.severity.WARN)
+p.experts = { ef_cksum, ef_walk }
+
+local KIND_TEXT = 0x05      -- [kind][len][a][b][flag][6 ASCII chars]
+local TEXT_OFFSET = 5
+
+local function dissect_records(body, tree, count)
+    local off, n = 0, 0
+    while off + 2 <= body:len() do
+        local rlen = body(off + 1, 1):uint()
+        if rlen < 2 or off + rlen > body:len() then break end
+        local r = body(off, rlen)
+        local rt = tree:add(f.rec, r)
+        rt:add(f.rec_kind, r(0, 1))
+        rt:add(f.rec_len, r(1, 1))
+        if rlen >= 4 then
+            rt:add(f.rec_a, r(2, 1))
+            rt:add(f.rec_b, r(3, 1))
+        end
+        if rlen > 4 then rt:add(f.rec_val, r(4)) end
+        if r(0, 1):uint() == KIND_TEXT and rlen > TEXT_OFFSET then
+            rt:add(f.rec_text, r(TEXT_OFFSET))
+            rt:append_text(string.format(' "%s"', r(TEXT_OFFSET):string()))
+        end
+        off, n = off + rlen, n + 1
+    end
+    if off ~= body:len() or n ~= count then tree:add_proto_expert_info(ef_walk) end
+end
+
+local function dissect_announce(body, tree)
+    tree:add(f.peer, body(0, 6))
+    local voff = 14
+    local version = body(voff):stringz()
+    tree:add(f.version, body(voff, #version + 1))
+    local noff = voff + #version + 1
+    if noff < body:len() then tree:add(f.name, body(noff)) end
+end
+
+function p.dissector(tvb, pinfo, root)
+    if tvb:len() < HEADER_LEN then return 0 end
+    local len = tvb(0, 2):uint()
+    if len < HEADER_LEN or len > tvb:len() then return 0 end
+    pinfo.cols.protocol = "D-CMD"
+
+    local t = root:add(p, tvb(0, len))
+    local mtype, count = tvb(14, 1):uint(), tvb(15, 1):uint()
+    local body = tvb(HEADER_LEN, len - HEADER_LEN)
+
+    t:add(f.len, tvb(0, 2))
+    local ck = t:add(f.cksum, tvb(2, 2))
+    local sum = 0
+    for i = 0, body:len() - 1 do sum = sum + body(i, 1):uint() end
+    if sum % 0x10000 ~= tvb(2, 2):uint() then ck:add_proto_expert_info(ef_cksum) end
+    t:add(f.seq, tvb(4, 4))
+    t:add(f.ack, tvb(8, 4))
+    t:add(f.rsvd, tvb(12, 2))
+    t:add(f.mtype, tvb(14, 1))
+    t:add(f.count, tvb(15, 1))
+
+    pinfo.cols.info = string.format("%s seq=%d ack=%d n=%d",
+        msg_types[mtype] or string.format("type 0x%02x", mtype), tvb(4, 4):uint(), tvb(8, 4):uint(), count)
+
+    if body:len() == 0 then return len end
+    local bt = t:add(f.body, body)
+    if mtype == 0xe0 or mtype == 0xe1 then
+        dissect_announce(body, bt)
+    elseif mtype == 0x00 and body(0, 1):uint() == SYSEX_START then
+        bt:add(f.sysex, body)
+    elseif mtype == 0x00 then
+        dissect_records(body, bt, count)
+    end
+    return len
+end
+
+DissectorTable.get("ethertype"):add(ETHERTYPE_DCMD, p)
