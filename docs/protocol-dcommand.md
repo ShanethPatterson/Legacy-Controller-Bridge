@@ -12,6 +12,7 @@ Status tags:
 | ID | File | Label status |
 |----|------|--------------|
 | S1 | `captures/dcmd__unlabeled__site-capture-1.pcap` (orig. `site-capture-1.pcap`) | **Unlabeled.** 59.3 s, 475 frames, VLAN 10 SPAN. Action unknown; see capture-requests R0. |
+| S2 | `captures/dcmd__new_session_12trk_plugin_eqcomp__multi_action.pcap` (orig. `…_IF-1-2-3.pcap`) | **Labeled, multi-action.** 116 s, 2173 frames. According to you: open a new PTX, create 12 tracks, assign a plugin, use the dedicated EQ/COMP controls. Because it holds several actions, an individual event can only be tied to an action by inference. |
 
 ## Endpoints (S1)
 
@@ -33,7 +34,7 @@ Status tags:
 | Off | Size | Field | Status |
 |-----|------|-------|--------|
 | 0 | u16 | Total message length incl. header, excl. Ethernet padding | CONFIRMED (S1: equals captured length for every unpadded frame) |
-| 2 | u16 | Checksum = sum of body bytes [16:len] mod 2^16 | CONFIRMED (S1: 319/319 match; header bytes not included) |
+| 2 | u16 | Checksum = sum of body bytes [16:len] mod 2^16 | CONFIRMED (S1: 319/319, S2: 1909/1909 match; header bytes not included) |
 | 4 | u32 | Sender sequence number. Advances by the record count (byte 15), not by 1 per message | CONFIRMED (S1: e.g. seq 5 + count 0x17 → next seq 0x1c) |
 | 8 | u32 | Ack number. In type 0xA0, echoes the seq of the message being acked | CONFIRMED (S1) |
 | 12 | u16 | Always 0 in S1 | CONFIRMED value; meaning unknown |
@@ -54,11 +55,12 @@ Sequence spaces:
 | 0xB0 | host→bcast | none | Host discovery probe (seen once at t=2.4 s) | HYPOTHESIS |
 | 0xE2 / 0xE3 | host→unit | none | Session control. Host sends E2 on seeing E1; E3 also seen | HYPOTHESIS. Resolve: R1, R2 |
 | 0xA0 | unit→host | none | Ack (ack field = acked seq). The only unit→host unicast type in S1 | HYPOTHESIS (strong) |
-| 0x00 | host→unit | TLV records | Display/LED/control state writes | HYPOTHESIS |
+| 0x00 | host→unit | TLV records | LED, LED ring, display, and 7-segment writes | HYPOTHESIS (strong; see below) |
+| 0x00 | unit→host | TLV records, one per message in S2 | Input events: switches, touches, encoder deltas | HYPOTHESIS (strong; see below) |
 | 0x00 | unit→bcast | MIDI SysEx `F0 13 … F7` | Pre-session broadcast | HYPOTHESIS (see below) |
 | 0x02 | host→unit | 260 or 68 B, bytes 4+ all zero in S1 | Possibly meter frames | HYPOTHESIS. Resolve: R6 |
 
-**No unit→host input events appear in S1** (all unit→host unicast frames are 16-byte 0xA0 acks), so nobody touched the console during S1. Every input-side question is still open.
+S1 contains no unit→host input events. S2 contains 181 of them (all type 0x00, one record each). Unit→host data seq starts at 1 per session, the same as host→unit. CONFIRMED (S2).
 
 ## Announce body (types 0xE0/0xE1, 34 B)
 
@@ -70,9 +72,9 @@ Sequence spaces:
 | 14 | NUL-term | `v10.0.0.0` | CONFIRMED. HYPOTHESIS: firmware/protocol version |
 | 24 | NUL-term | `D-CMD-F ` / `D-CMD-M ` (trailing space) | CONFIRMED |
 
-## Data records (type 0x00, host→unit)
+## Data records (type 0x00), framing
 
-Body = `count` records, each `[kind u8][len u8][...]`, where `len` covers the whole record. CONFIRMED (S1: 135/135 messages consumed exactly; record count == byte 15).
+Body = `count` records, each `[kind u8][len u8][...]`, where `len` covers the whole record. CONFIRMED (S1: 135/135 messages consumed exactly; record count == byte 15). The same framing holds unit→host (S2).
 
 All records in S1 also match `[kind][len][addr_a][addr_b][value…]`. The field names are HYPOTHESIS.
 
@@ -95,6 +97,46 @@ Non-blank text (all to M, addr_a 0x1F, flag 0x01), by addr_b:
 `1e "Open /"  1f "Sessio"  20 "241025"  21 "Open  "  22 "New   "  23 "Open  "  24 "Create"  25 "n     "  26 "Thrwwy"  27 "Recent"`
 These look like Pro Tools Dashboard text ("Create Session", "Open Recent", a session named `241025 Thrwwy`?). HYPOTHESIS: S1 = Pro Tools launch to Dashboard. Cell layout (which addr_b is which display position) is unresolved. Resolve: R0, R5.
 
+## Input events (unit→host, S2)
+
+All are `[kind][len=5][addr_a][addr_b][value]`.
+
+| Kind | Value | Meaning | Status |
+|------|-------|---------|--------|
+| 0x00 | `01` / `00` | Switch press/release, or knob touch/release | HYPOTHESIS (strong): presses come in 01→00 pairs about 70 ms apart; touches bracket encoder streams |
+| 0x02 | `0x40 ± n` | Encoder delta, offset by 0x40 (`0x41` = +1, `0x3f` = −1) | HYPOTHESIS (strong): 0x40 never occurs in 128 samples (range 0x39–0x47); summed sign matches the direction of the host's displayed value in 43 of 45 updates, and both mismatches happen when the display switches to another knob. Step→dB scale is not constant, so Pro Tools may apply acceleration. Resolve: R7 |
+
+Encoder sequence seen every time: `00 05 aa bb 01` (touch) → `02 05 aa bb Δ`… → `00 05 aa bb 00` (release).
+
+## Host→unit record semantics (S2)
+
+| Kind/len | Example | Meaning | Status |
+|----------|---------|---------|--------|
+| 0x00/5 | `00 05 10 39 01` | LED at (a,b) on/off. **The address is the same as the switch it belongs to**: host writes `10 39` within 25 ms of each press of switch `10 39` | HYPOTHESIS (strong) |
+| 0x04/8 | `04 08 1a 29 00800000` | LED ring as a u32 BE **one-hot bitmask**, at the same address as its encoder | HYPOTHESIS (strong): one bit set per update; bit index falls monotonically as the displayed value rises (+17.25 dB→bit 19 … −2.25 dB→bit 25) |
+| 0x05/11 | `05 0b 1a 00 01 "4.50dB"` | 6-char text cell; byte 4 = flag (always 01 for non-blank) | HYPOTHESIS |
+| 0x02/13 | `02 0d 14 00 14 79 30 5f 7e 7e 7e 00 00` | 7-segment display, a=0x14. Bytes match standard abcdefg glyphs (0x7e '0', 0x30 '1', 0x79 '3', 0x5f '6', 0x6d '2', 0x33 '4', 0x7b '9', 0x5b '5'); changes while transport runs | HYPOTHESIS: counter display. Digit order and format unresolved |
+| 0x09/5, 0x12/5 | `09 05 00 00 00`, `12 05 18 1b 00` | Sent on presses of switches `18 05`/`18 06` | unknown |
+| 0x0A/6, 0x0B/8 | `0a 06 1a 7d 0000`, `0b 08 1b 7d 00000000` | Sent on track select | unknown |
+
+## Address map (inferred from S2)
+
+| Unit | addr_a | addr_b | What | Status |
+|------|--------|--------|------|--------|
+| F | 0x00–0x0B | 0x07 | Strip text: track name (`Audio1`…`Audi12` for the 12 new tracks) | HYPOTHESIS (strong) |
+| F | 0x00–0x0B | 0x06 | Strip text: parameter (`Pan LR`) | HYPOTHESIS |
+| F, M | strip | 0x43 | Strip switch, likely Select: pressing F `02 43` lights F `02 43`, clears F `00 43`, and loads `Audio3` into M strip 7 + EQ/Dyn displays | HYPOTHESIS. Resolve: R4 |
+| M | 0x07 | 0x06/0x07/0x43 | M strip 7 mirrors the selected track (name, select LED) | HYPOTHESIS |
+| M | 0x1A | 0x00 | EQ section display (`No Ins`, `MHChnS`, values in dB) | HYPOTHESIS (strong) |
+| M | 0x1A | 0x24, 0x28, 0x29, 0x2b, 0x2c, 0x2d, 0x33–0x35, 0x1a, 0x3b, 0x3c | EQ encoders and their LED rings (inputs seen on 0x29, 0x2d, 0x35, 0x3c) | HYPOTHESIS (strong) |
+| M | 0x1B | 0x00 | Dynamics section display | HYPOTHESIS (strong) |
+| M | 0x1B | 0x1f, 0x22, 0x25–0x27, 0x2a | Dyn encoders and rings (inputs seen on 0x22, 0x26, 0x2a) | HYPOTHESIS (strong) |
+| M | 0x10 | 0x39 | Switch toggling EQ+Dyn state (also drives `1d 0b`, `1a 10`, `1b 10` LEDs). Possibly plugin bypass/in | HYPOTHESIS |
+| M | 0x18 | 0x05 / 0x06 | Switches; after `18 05` the 7-segment display counts up, so likely Play / Stop | HYPOTHESIS. Resolve: R8 |
+| M | 0x1F | 0x1e–0x29 | Session info text (`Bit:`, `Sampl:`, ` 48000`, `File:`, `   WAV`, `DlyCmp`…) | HYPOTHESIS |
+
+`MHChnS` matches the abbreviated name of the plugin you assigned. Each unit's address space is separate: F `00 43` and M `07 43` are different controls.
+
 ## Unit broadcast SysEx (type 0x00, unit→bcast)
 
 Seen from M only, at t≈6 s, before any session existed:
@@ -105,7 +147,7 @@ f0 13 00 70 00 55 f7               "U"
 f0 13 00 70 00 52 33 31 32 39 f7   "R3129"
 f0 13 00 70 00 58 f7               "X"
 ```
-F0…F7 framing is CONFIRMED. HYPOTHESIS: MIDI SysEx, with 0x13 as a manufacturer ID. Meaning unknown. HYPOTHESIS: a local button/event on M before the host bound to it. Resolve: R0.
+F0…F7 framing is CONFIRMED. HYPOTHESIS: MIDI SysEx, with 0x13 as a manufacturer ID. Meaning unknown. In S2 only `F0 13 00 70 00 55 F7` ("U") appears, at t = 79.96, 91.30, 101.14 and 111.26 s, about every 10 s while the session is up. HYPOTHESIS: periodic status from M, not tied to button presses. Resolve: R2.
 
 ## Observed session sequence (S1, both units)
 
@@ -122,9 +164,9 @@ HYPOTHESIS: steps 3–4 are the bind/handshake. A Phase 3 driver can replay them
 
 1. What action was S1? (R0)
 2. Minimal handshake: is 0xB0 required, or does the host only need to answer 0xE1? What triggers E2 versus E3? (R1, R2)
-3. Unit→host input event format: fader, touch, encoder, switch. (R3, R4)
+3. Fader position and touch format (no fader events in S1 or S2). Encoder and switch formats are strongly supported by S2. (R3, R4, R7)
 4. Fader motor command and position encoding. (R3)
 5. LED record addressing. (R5)
 6. Display cell addressing. (R5)
-7. Meter format: type 0x02? (R6)
+7. Meter format: type 0x02? Still all-zero in S2, but the S2 tracks were empty and silent, so this tells us nothing. (R6)
 8. Keepalive or timeout behavior: what happens when the host goes silent? (R2)
