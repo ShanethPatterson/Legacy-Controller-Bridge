@@ -42,8 +42,9 @@ KIND_FADER_MOTOR = 0x03                # host->unit motor target
 KIND_RING = 0x04                       # u32 one-hot LED ring
 KIND_TEXT = 0x05                       # [flag][6 chars]
 KIND_SEGMENTS = 0x02                   # 7-segment display: [dot mask][8 glyphs, rightmost digit first]
-# Main-unit counter (S2 + meter captures: PT counting 0:00.121, .149, .182 ... rightmost digit first; dot mask
-# 0x14 for M:SS.mmm, i.e. bit k = separator just left of digit k). CONFIRMED order from PT's own writes.
+# Main-unit counter (S2 + meter captures: PT counting 0:00.121, .149, .182 ... rightmost digit first). Dot mask bits
+# count from the LEFT display position, the dot drawn right of that digit: PT's 0x14 = "0.00.121". CONFIRMED (PT's
+# writes; webcam 15:53, bits counted from the right put the dots one place off).
 COUNTER_ADDR = (0x14, 0x00)
 COUNTER_DIGITS = 8
 SEVEN_SEGMENT = {"0": 0x7E, "1": 0x30, "2": 0x6D, "3": 0x79, "4": 0x33, "5": 0x5B, "6": 0x5F, "7": 0x70,

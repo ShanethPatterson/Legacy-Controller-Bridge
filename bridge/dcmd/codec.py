@@ -78,7 +78,7 @@ def counter(text: str) -> bytes:
         if ch in SEVEN_SEGMENT:
             glyphs.append(SEVEN_SEGMENT[ch])
         elif ch in COUNTER_SEPARATORS and glyphs:
-            dots |= 1 << (len(glyphs) - 1)       # the dot belongs to the digit right of the separator
+            dots |= 1 << (COUNTER_DIGITS - 1 - len(glyphs))   # dot bits count from the left; it sits right of a digit
     glyphs = (glyphs + [0] * COUNTER_DIGITS)[:COUNTER_DIGITS]
     return record(KIND_SEGMENTS, *COUNTER_ADDR, bytes([dots & 0xFF] + glyphs))
 
