@@ -1,13 +1,23 @@
 # bridge/
 
-Empty until Phase 3. Planned module layout:
+Empty until Phase 3.
+
+## Direction (from the user, 2026-11-16)
+
+- **Emulate an Avid Control surface, not Artist Mix/Control.** Avid Control (iPad app) already exposes plugin control, mapped EQ/Dyn, sends, metering and user soft keys over EUCON, and it is the device type we have captured. EUCON for this device is plaintext with no challenge/response; enrollment is the one-time "Add" in EuControl (see docs/protocol-eucon.md).
+- **Bit-for-bit D-Command behavior is not a goal.** A **GUI app for user assignment of controls** is wanted.
+- **Must-have:** the dedicated D-Command **EQ and DYN sections** working as plugin control.
+- **Idea:** on mono tracks, drive the strip's second meter with **gain reduction** (as in D-Command focus-channel mode). Needs (a) a Phase 3 test of whether the meter slot's unused bytes 8–15 light the second meter and (b) a capture showing how EuControl delivers GR.
+- **Constraint:** Pro Tools runs either the D-Command or EUCON, not both. The bridge replaces the D-Command connection entirely.
+
+## Planned module layout
 
 | Module | Phase | Responsibility |
 |--------|-------|----------------|
-| `l2io.py` | 3 | Raw Ethernet send/receive via BPF (`/dev/bpf*`, root). No kexts. |
+| `l2io.py` | 3 | Raw Ethernet send/receive via BPF (`/dev/bpf*`, `access_bpf` group). No kexts. |
 | `dcmd/codec.py` | 3 | D-Command header + record encode/decode, checksum. |
-| `dcmd/session.py` | 3 | Discovery, bind handshake, seq/ack, retransmit, keepalive. |
-| `dcmd/surface.py` | 3 | Typed console model: faders, touch, switches, LEDs, encoders, displays, meters. |
-| `eucon/…` | 4 | EUCON transport, discovery/announcement, emulated Artist Mix ×N and Artist Control. Layout fixed once the Phase 1 gate passes. |
-| `mapping.py` + `config.toml` | 5 | D-Command control → emulated EUCON control mapping. |
+| `dcmd/session.py` | 3 | Claim (0xE2), 30 s keepalive, release (0xE3), seq/ack, retransmit. |
+| `dcmd/surface.py` | 3 | Typed console model: faders, touch, switches, LEDs, encoders, rings, displays, meters. |
+| `eucon/…` | 4 | Bonjour `_EuConProxy._tcp` advertisement, TCP server (data + heartbeat connection), message framing, emulated Avid Control. |
+| `mapping.py` + config | 5 | D-Command control → EUCON control mapping, editable from the GUI. |
 | `__main__.py` | 5 | Daemon entry point. |
