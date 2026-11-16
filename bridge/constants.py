@@ -47,4 +47,15 @@ TEXT_FLAG_ON = 0x01
 # --- Meters (type 0x02 to a 16-strip unit) ---
 METER_HEADER = bytes.fromhex("06047d00")   # constant in every capture; meaning unknown
 METER_STRIPS = 16
-METER_SLOT_LEN = 16                    # [bar u32][peak u32][8 bytes unknown]
+METER_SLOT_LEN = 16                    # [left bar][left peak][right bar][right peak], u32 BE each
+METER_COLUMN_LEDS = 32                 # bit 0 = bottom (-60), bit 31 = Clip (hardware-verified)
+
+# --- Input records (unit -> host) ---
+KIND_ENCODER = 0x02                    # [kind][5][a][b][0x40 + delta]
+ENCODER_BIAS = 0x40
+ENCODER_RECORD_LEN = 5
+SWITCH_RECORD_LEN = 5
+FADER_RECORD_LEN = 6
+FADER_TOUCH_B = 0x00                   # switch b=0x00 at a=strip is the fader touch sensor
+RING_LEDS = 32                         # ring bitmask width (u32); exact LED count per ring unverified
+FADER_MAX = 1023

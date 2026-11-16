@@ -6,7 +6,7 @@ import struct
 from dataclasses import dataclass
 
 from bridge.constants import (
-    ETHERTYPE_DCMD, HEADER_FORMAT, HEADER_LEN, KIND_FADER_MOTOR, KIND_SWITCH, KIND_TEXT,
+    ETHERTYPE_DCMD, HEADER_FORMAT, HEADER_LEN, KIND_FADER_MOTOR, KIND_RING, KIND_SWITCH, KIND_TEXT,
     METER_HEADER, METER_SLOT_LEN, METER_STRIPS, TEXT_CELL_CHARS, TEXT_FLAG_ON,
 )
 
@@ -67,6 +67,11 @@ def led(a: int, b: int, on: bool) -> bytes:
 def text(a: int, b: int, s: str) -> bytes:
     cell = s[:TEXT_CELL_CHARS].ljust(TEXT_CELL_CHARS).encode("latin1")
     return record(KIND_TEXT, a, b, bytes([TEXT_FLAG_ON]) + cell)
+
+
+def ring(a: int, b: int, led: int | None) -> bytes:
+    """LED ring at a/b with one LED lit (u32 one-hot), or all off for None."""
+    return record(KIND_RING, a, b, struct.pack("!I", 0 if led is None else 1 << led))
 
 
 def motor(strip: int, position: int) -> bytes:

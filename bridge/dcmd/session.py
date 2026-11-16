@@ -101,6 +101,10 @@ class Console:
                 self.send(unit, [])
 
     def release(self, unit: Unit) -> None:
+        """Best effort: a unit that has gone silent will drop the claim on its own (~30–45 s)."""
         seq = unit.seq
-        self._reliable(unit, codec.encode(TYPE_RELEASE, seq), seq)
-        log.info("released %s", unit.name)
+        try:
+            self._reliable(unit, codec.encode(TYPE_RELEASE, seq), seq)
+            log.info("released %s", unit.name)
+        except TimeoutError:
+            log.error("%s: release not acked; unit may be offline", unit.name)
