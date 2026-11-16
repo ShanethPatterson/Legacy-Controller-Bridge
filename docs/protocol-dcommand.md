@@ -219,6 +219,41 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 
 `MHChnS` matches the abbreviated name of the plugin you assigned. Each unit's address space is separate: F `00 43` and M `07 43` are different controls.
 
+## Console switch test mode = wire addresses (2026-11-16, user reading the main-unit display)
+
+The D-Command's own switch test mode shows `col NN row NN rgn NN id NN` for each press (main-unit switches only).
+**`rgn` and `id` are the switch's wire address `a`/`b` in decimal**; `col`/`row` look like the physical grid. CONFIRMED by
+six switches already known from captures:
+
+| Switch | Test mode | Wire address |
+|--------|-----------|--------------|
+| Strip 17 Select | rgn 0 id 67 | `00/43` |
+| Strip 17 Solo | rgn 0 id 68 | `00/44` |
+| Play | rgn 24 id 06 | `18/06` |
+| DYN Bypass | rgn 27 id 05 | `1b/05` |
+| DYN Cycle | rgn 27 id 02 | `1b/02` |
+| Strip 24 Trim | rgn 7 id 76 | `07/4c` |
+
+So a switch survey needs no capture: read `rgn`/`id` off the display. LEDs share their switch's address.
+
+## Main-unit survey, 2026-11-16 15:33–15:46 (live capture `captures/run/live2.pcap`, user narration)
+
+| Address | Switch | Notes |
+|---------|--------|-------|
+| `18/03` `18/04` `18/05` `18/06` `18/07` | Rewind, FF, Stop, Play, Record | CONFIRMED |
+| `18/1d` | Back & Play | CONFIRMED |
+| `18/0e` `18/0f` | "all the way left / right" (RTZ / End) | CONFIRMED by press order |
+| `18/11` | pressed 15:33:55, not named | unknown |
+| `10/3b` … `10/40` | Global auto Write, Trim, Touch, Read, Latch, Off | CONFIRMED by press order |
+| `10/1f` `10/20` | Do to Selected, Do to All | CONFIRMED |
+| `10/2e` | Solo Clear | CONFIRMED |
+| strip `46` `4c` `4e` `42` | Auto mode, Trim, Input Monitor, Rec Enable | CONFIRMED (strip 1) |
+| `1a/2a` `1a/2e` `1a/36` `1a/3d` | EQ Filter In LF, LMF, HMF, HF | CONFIRMED |
+| `1a/05` `1b/05` | EQ Bypass, DYN Bypass | CONFIRMED |
+
+Counter-mode LEDs `14/05`–`14/08` (H:M:S:MS, H:M:S:F, Feet:Frms, Bars:Beats): `14/08` = Bars:Beats CONFIRMED (webcam); the other three
+are mapped by order (HYPOTHESIS).
+
 ## Unit broadcast SysEx (type 0x00, unit→bcast)
 
 Seen from M only, at t≈6 s, before any session existed:
