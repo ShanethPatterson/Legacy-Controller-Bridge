@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 from bridge.constants import (
     DYN_KNOBS, DYN_SECTION, ENCODER_ACCEL, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_IN_BUTTONS,
-    EQ_KNOBS, EQ_SECTION, KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_IN, KNOB_KIND_POSITION,
+    EQ_KNOBS, EQ_MODE_BUTTONS, EQ_SECTION, KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_IN, KNOB_KIND_POSITION,
     KNOB_KIND_PUSH, KNOB_KIND_SELECT, KNOB_KIND_TOUCH, KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME,
     LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ, PAGE_GROUP, READOUT_HOLD_S, RING_CCW_BIT, RING_LEDS, SECTION_BYPASS,
     TITLE_GROUP,
@@ -36,7 +36,8 @@ LedSink = Callable[[int, int, int | None], None]          # (section, addr_b, ri
 TextSink = Callable[[int, int, str], None]                 # (section, cell, text)
 SwitchLedSink = Callable[[int, int, bool], None]           # (section, addr_b, lit)
 BAND_BY_IN_BUTTON = {addr: band for band, addr in EQ_IN_BUTTONS.items()}
-GAIN = 2                                                   # index of the gain knob in EQ_KNOBS roles
+BAND_BY_SHAPE_BUTTON = {addr: band for band, addr in EQ_MODE_BUTTONS.items()}   # LF/HF shape (iPad 16:37:14 / 16:37:27)
+FREQ, GAIN = 1, 2                                          # indices into EQ_KNOBS roles (Q, freq, gain)
 
 
 def knob_msg(kind: int, group: int, idx: int, value: int) -> bytes:
@@ -201,6 +202,11 @@ class Sections:
         if section == EQ_SECTION and addr_b in BAND_BY_IN_BUTTON:
             await self.ensure_page(section)
             slot = self.find_slot(section, EQ_KNOBS[BAND_BY_IN_BUTTON[addr_b]][GAIN])
+            if slot is not None:
+                await self.tap(KNOB_KIND_IN, KNOB_GROUP, slot)
+        elif section == EQ_SECTION and addr_b in BAND_BY_SHAPE_BUTTON:   # shape = the In tap under the band's Freq slot
+            await self.ensure_page(section)
+            slot = self.find_slot(section, EQ_KNOBS[BAND_BY_SHAPE_BUTTON[addr_b]][FREQ])
             if slot is not None:
                 await self.tap(KNOB_KIND_IN, KNOB_GROUP, slot)
         elif addr_b == SECTION_BYPASS:

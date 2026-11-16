@@ -19,7 +19,7 @@ import time
 
 from bridge.constants import (
     AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
-    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONTROL_FLAGS_AUTOMATION,
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, CONTROL_FLAGS_AUTOMATION,
     CONTROL_FLAGS_TAP, COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
     EXPLICIT_MUTE_WINDOW_S, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, GR_UNITY, LED_OFF, LED_ON,
     MAIN_UNIT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH,
@@ -44,7 +44,7 @@ LAG_REPORT_EVERY = 30
 SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
                    SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
 STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
-TRANSPORT_SWITCH = {button: address for address, button in CONSOLE_TRANSPORT.items()}
+TRANSPORT_SWITCH = {button: address for address, button in (CONSOLE_TRANSPORT | CONSOLE_TRANSPORT_HOLD).items()}
 BANK_STRIPS = sum(UNIT_STRIPS.values())
 BANK_STEPS = {BANK_LEFT: -BANK_STRIPS, BANK_RIGHT: BANK_STRIPS, NUDGE_LEFT: -1, NUDGE_RIGHT: 1}
 ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in range(count)]
@@ -164,6 +164,9 @@ class Bridge:
         address = (event.a, event.b)
         if address == DO_TO_ALL:
             self.do_to_all = event.pressed
+        elif address in CONSOLE_TRANSPORT_HOLD:                      # Rewind / FF run while held
+            if self.surface.ready.is_set():
+                await self.surface.send_transport(CONSOLE_TRANSPORT_HOLD[address], int(event.pressed))
         elif not event.pressed or not self.surface.ready.is_set():
             return address in CONSOLE_TRANSPORT or address in GLOBAL_AUTO_MODES or address in (GLOBAL_AUTO_TRIM, SOLO_CLEAR)
         elif address in CONSOLE_TRANSPORT:

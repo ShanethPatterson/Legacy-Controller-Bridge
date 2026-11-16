@@ -199,8 +199,8 @@ class Surface:
         self.data_writer.write(msg)
         await self.data_writer.drain()
 
-    async def send_transport(self, button: int) -> None:
-        await self.send_raw(TRANSPORT.pack(TRANSPORT_LEAD, TRANSPORT_KIND, button, TRANSPORT_COMMAND, 1))
+    async def send_transport(self, button: int, value: int = 1) -> None:
+        await self.send_raw(TRANSPORT.pack(TRANSPORT_LEAD, TRANSPORT_KIND, button, TRANSPORT_COMMAND, value))
 
     async def send_control(self, obj: int, param: int, value: int, flags: bytes = CONTROL_FLAGS_SURFACE) -> None:
         if self.data_writer is None or not self.ready.is_set():

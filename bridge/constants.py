@@ -161,6 +161,7 @@ AUTO_CYCLE = (AUTO_READ, AUTO_TOUCH, AUTO_LATCH, AUTO_WRITE, AUTO_OFF)   # strip
 TRANSPORT_LEAD, TRANSPORT_KIND = 0x00, 0x06
 TRANSPORT_COMMAND, TRANSPORT_STATE = 0x00, 0x01
 TRANSPORT_PLAY, TRANSPORT_STOP = 0x01, 0x02          # CONFIRMED (E11 15:09:13 / 15:09:17)
+TRANSPORT_FF, TRANSPORT_REWIND = 0x03, 0x04          # hold: value 1 on press, 0 on release (iPad 16:35:34 / 16:35:49)
 SELECT_TAP_VALUE = {PARAM_SELECT: 0}                              # iPad sent select with value 0
 # Surface messages that are user actions, stripped from replayed captures (fader, touch, mute, solo,
 # select, pan, pan touch, reset) and 0x8d knob kinds (touch, push, value, select, in).
@@ -185,6 +186,7 @@ STRIP_AUTO_LEDS = (0x47, 0x48, 0x49, 0x4A, 0x4B)
 # --- D-Command main-unit switches (survey 2026-11-16 15:33-15:34; LED at the same address) ---
 MAIN_UNIT = "D-CMD-M"
 CONSOLE_TRANSPORT = {(0x18, 0x06): TRANSPORT_PLAY, (0x18, 0x05): TRANSPORT_STOP}
+CONSOLE_TRANSPORT_HOLD = {(0x18, 0x03): TRANSPORT_REWIND, (0x18, 0x04): TRANSPORT_FF}
 GLOBAL_AUTO_MODES = {(0x10, 0x3B): AUTO_WRITE, (0x10, 0x3D): AUTO_TOUCH, (0x10, 0x3E): AUTO_READ,
                      (0x10, 0x3F): AUTO_LATCH, (0x10, 0x40): AUTO_OFF}
 GLOBAL_AUTO_TRIM = (0x10, 0x3C)

@@ -207,6 +207,15 @@ Replaying a recorded subscription names the recording's object ids. They matched
 | HPF/LPF (page 2) | Knob touch/value `8d 00/02 00 [slot]`, In `8d 09 00 [slot]` | CONFIRMED that these knobs move HPF/LPF freq/slope (15:12:05–21); slot → parameter map not resolved |
 | Unknown | `82 000000 [obj 0x3e/0x3f] 00000007 0/1`, `82 000030 [0x38] 00000057 1/0` | unknown |
 
+Batch C (iPad, `captures/ipadctl__batchC__rew_ff_hold_eq_shape_2026-11-16.pcap`, narrated 16:35–16:38):
+
+| Action | Message | Status |
+|--------|---------|--------|
+| Rewind (hold) | `00 06 04 00 00000001` on press, `… 00000000` on release | CONFIRMED (16:35:35–16:35:44) |
+| Fast Forward (hold) | `00 06 03 00 00000001` / `… 00000000` | CONFIRMED (16:35:49 → 16:35:51) |
+| EQ band shape (LF, HF) | `8d 09 00 [freq slot]` press/release, i.e. the In tap under the band's Freq slot (LF slot 0, HF slot 6) | CONFIRMED (16:37:14–26, 16:37:27–32); `8d 09 00 04` (HMF) toggled HMF's mode, meaning not checked |
+| Plug-in window | No command: EuControl opens the window with the EQ/Dynamics channel page and closes it on Inserts | user observation |
+
 EuControl → surface counter text: `80 14 01 ... "1:06.313"` (min:sec) and `80 14 00 ... "38| 2| 262"` (bars|beats|ticks) while playing. CONFIRMED shape (bridge dump 34); which counter mode is which sub is HYPOTHESIS.
 
 ## Channel coverage (E1–E10)
