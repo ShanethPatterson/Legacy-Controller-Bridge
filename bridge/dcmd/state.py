@@ -16,6 +16,7 @@ class UnitState:
     leds: dict[tuple[int, int], int] = field(default_factory=dict)      # 0 off, 1 on, 2 flash
     rings: dict[tuple[int, int], int | None] = field(default_factory=dict)
     texts: dict[tuple[int, int], str] = field(default_factory=dict)
+    counter: str | None = None
     meters: dict[int, MeterWords] = field(default_factory=dict)
     pending: list[bytes] = field(default_factory=list)
     meters_dirty: bool = False
@@ -38,6 +39,11 @@ class UnitState:
     def set_text(self, a: int, b: int, text: str) -> None:
         self._set(self.texts, (a, b), text, codec.text(a, b, text))
 
+    def set_counter(self, text: str) -> None:
+        if text != self.counter:
+            self.counter = text
+            self.pending.append(codec.counter(text))
+
     def set_meter(self, strip: int, words: MeterWords) -> None:
         if self.meters.get(strip) != words:   # meters go out as a whole frame, not as records
             self.meters[strip] = words
@@ -53,7 +59,8 @@ class UnitState:
         return ([codec.motor(s, p) for s, p in self.faders.items()]
                 + [codec.led(a, b, on) for (a, b), on in self.leds.items()]
                 + [codec.ring(a, b, bit) for (a, b), bit in self.rings.items()]
-                + [codec.text(a, b, t) for (a, b), t in self.texts.items()])
+                + [codec.text(a, b, t) for (a, b), t in self.texts.items()]
+                + ([codec.counter(self.counter)] if self.counter is not None else []))
 
     def meter_body(self) -> bytes:
         return codec.meter_body(self.meters)

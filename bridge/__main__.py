@@ -18,7 +18,7 @@ import signal
 import time
 
 from bridge.constants import (
-    AUTO_CYCLE, AUTO_TRIM_BIT, BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT,
+    AUTO_CYCLE, AUTO_TRIM_BIT, COUNTER_SHOWN, BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT,
     CONTROL_FLAGS_AUTOMATION, CONTROL_FLAGS_TAP, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
     EXPLICIT_MUTE_WINDOW_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GR_UNITY, LED_OFF, LED_ON, MAIN_UNIT, NAME_CELL,
     NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK,
@@ -84,6 +84,7 @@ class Bridge:
         self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
         surface.on_session_start = self.forget_objects
         surface.on_transport = self.transport_from_eucon
+        surface.on_counter = self.counter_from_eucon
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
@@ -192,6 +193,10 @@ class Bridge:
         modes = modes if isinstance(modes, list) else [modes] * len(objects)
         for obj, mode in zip(objects, modes):
             await self.surface.send_control(obj, PARAM_AUTOMATION, mode, CONTROL_FLAGS_AUTOMATION)
+
+    def counter_from_eucon(self, which: int, text: str) -> None:
+        if which == COUNTER_SHOWN:
+            self.worker.command(MAIN_UNIT, lambda st: st.set_counter(text))
 
     def transport_from_eucon(self, button: int, state: int) -> None:
         if button in TRANSPORT_SWITCH:

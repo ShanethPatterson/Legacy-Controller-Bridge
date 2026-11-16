@@ -39,6 +39,10 @@ class Encode(unittest.TestCase):
         self.assertEqual(codec.text(0x1F, 0x20, "241025").hex(), "050b1f2001323431303235")   # S1
         self.assertEqual(codec.ring(0x1A, 0x29, 23).hex(), "04081a2900800000")              # S2
 
+    def test_counter_matches_pro_tools(self):      # meters capture: PT's own counter writes while playing
+        self.assertEqual(codec.counter("0:00.121").hex(), "020d1400143" "06d307e7e7e0000")
+        self.assertEqual(codec.counter("0:01.017").hex(), "020d14001470307e307e7e0000")
+
     def test_batch_respects_limit(self):
         recs = [codec.text(i % 8, 7, "abcdef") for i in range(60)]
         groups = codec.batch(recs, 300)

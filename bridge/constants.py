@@ -41,6 +41,19 @@ KIND_FADER_POS = 0x01                  # unit->host position, 10-bit = hi << 2 |
 KIND_FADER_MOTOR = 0x03                # host->unit motor target
 KIND_RING = 0x04                       # u32 one-hot LED ring
 KIND_TEXT = 0x05                       # [flag][6 chars]
+KIND_SEGMENTS = 0x02                   # 7-segment display: [dot mask][8 glyphs, rightmost digit first]
+# Main-unit counter (S2 + meter captures: PT counting 0:00.121, .149, .182 ... rightmost digit first; dot mask
+# 0x14 for M:SS.mmm, i.e. bit k = separator just left of digit k). CONFIRMED order from PT's own writes.
+COUNTER_ADDR = (0x14, 0x00)
+COUNTER_DIGITS = 8
+SEVEN_SEGMENT = {"0": 0x7E, "1": 0x30, "2": 0x6D, "3": 0x79, "4": 0x33, "5": 0x5B, "6": 0x5F, "7": 0x70,
+                 "8": 0x7F, "9": 0x7B, "-": 0x01}   # abcdefg = bits 6..0; "-" (segment g) is HYPOTHESIS
+COUNTER_SEPARATORS = ":.|"
+# EuControl counter strings: 80 14 [which] 00 [u32 len] [u32 strlen] [text]; 00 = "38| 2| 262" (bars|beats),
+# 01 = "1:06.313" (min:sec), bridge dump 34. Which one is PT's main counter is HYPOTHESIS.
+COUNTER_LEAD, COUNTER_KIND = 0x80, 0x14
+COUNTER_SHOWN = 0x00
+
 TEXT_CELL_CHARS = 6
 TEXT_FLAG_ON = 0x01
 STRIP_TEXT_CELLS = (0x05, 0x06, 0x07)   # top, middle, bottom strip displays (hardware-verified)

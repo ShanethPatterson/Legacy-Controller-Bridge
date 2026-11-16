@@ -6,8 +6,9 @@ import struct
 from dataclasses import dataclass
 
 from bridge.constants import (
-    ETHERTYPE_DCMD, HEADER_FORMAT, HEADER_LEN, KIND_FADER_MOTOR, KIND_RING, KIND_SWITCH, KIND_TEXT,
-    METER_HEADER, METER_SLOT_LEN, METER_STRIPS, TEXT_CELL_CHARS, TEXT_FLAG_ON,
+    COUNTER_ADDR, COUNTER_DIGITS, COUNTER_SEPARATORS, ETHERTYPE_DCMD, HEADER_FORMAT, HEADER_LEN, KIND_FADER_MOTOR,
+    KIND_RING, KIND_SEGMENTS, KIND_SWITCH, KIND_TEXT, METER_HEADER, METER_SLOT_LEN, METER_STRIPS, SEVEN_SEGMENT,
+    TEXT_CELL_CHARS, TEXT_FLAG_ON,
 )
 
 ETH_HEADER = struct.Struct("!6s6sH")
@@ -68,6 +69,18 @@ def led(a: int, b: int, value: int | bool) -> bytes:
 def text(a: int, b: int, s: str) -> bytes:
     cell = s[:TEXT_CELL_CHARS].ljust(TEXT_CELL_CHARS).encode("latin1")
     return record(KIND_TEXT, a, b, bytes([TEXT_FLAG_ON]) + cell)
+
+
+def counter(text: str) -> bytes:
+    """Counter text such as "1:06.313" or "38| 2| 262", right-aligned; separators become dots."""
+    glyphs, dots = [], 0
+    for ch in reversed(text):
+        if ch in SEVEN_SEGMENT:
+            glyphs.append(SEVEN_SEGMENT[ch])
+        elif ch in COUNTER_SEPARATORS and glyphs:
+            dots |= 1 << (len(glyphs) - 1)       # the dot belongs to the digit right of the separator
+    glyphs = (glyphs + [0] * COUNTER_DIGITS)[:COUNTER_DIGITS]
+    return record(KIND_SEGMENTS, *COUNTER_ADDR, bytes([dots & 0xFF] + glyphs))
 
 
 def ring(a: int, b: int, led: int | None) -> bytes:
