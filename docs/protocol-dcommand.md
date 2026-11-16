@@ -132,7 +132,7 @@ Encoder sequence seen every time: `00 05 aa bb 01` (touch) → `02 05 aa bb Δ`�
 |--------|-----|--------|---------|--------|
 | kind 0x00, b=0x00 | unit→host | `00 05 [strip] 00 01/00` | Fader touch on/off. Bounces several times within ~100 ms on a worn sensor, so the bridge must debounce | CONFIRMED (S5, S7) |
 | kind 0x01, len 6 | unit→host | `01 06 [strip] 00 [lo] [hi]` | Fader position, **10-bit = `hi << 2 \| lo`** (lo uses only bits 0–1). Sent about every 20–30 ms while moving | CONFIRMED (S7: bottom stop = 0 (`00 00`), top stop = 1023 (`03 ff`), monotonic in between) |
-| kind 0x03, len 6 | host→unit | `03 06 [strip] 00 [lo] [hi]` | Motor fader target, same 10-bit encoding. PT echoes the reported position back while the fader is touched | CONFIRMED (S7: echo values match the reported positions; S6: new tracks get `00 c1` = 772) |
+| kind 0x03, len 6 | host→unit | `03 06 [strip] 00 [lo] [hi]` | Motor fader target, same 10-bit encoding. PT echoes the reported position back while the fader is touched. **This echo is required**: on touch release the motor drives back to its last target, so a host that doesn't follow the hand snaps the fader back (seen in the Phase 4 bridge before the fix) | CONFIRMED (S7: echo values match the reported positions; S6: new tracks get `00 c1` = 772) |
 | kind 0x05, b=0x07 | host→unit | text | While touched, the strip name cell shows the gain (`" -15.7"`); it reverts to the track name about 0.5 s after release | CONFIRMED (S7) |
 | kind 0x04, b=0x0d | host→unit | `04 08 [strip] 0d 01000000` | Sent to every strip when tracks are created | HYPOTHESIS: pan ring centered |
 

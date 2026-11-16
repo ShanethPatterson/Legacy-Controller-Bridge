@@ -66,6 +66,9 @@ class Bridge:
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
         elif isinstance(event, FaderMove):
+            # The motor returns to its last target on release, so follow the hand like PT does (S7 echo).
+            unit, strip, position = event.unit, event.strip, event.position
+            self.worker.command(unit, lambda st: st.set_fader(strip, position))
             obj = self.object_for(event.unit, event.strip)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER, dcmd_to_eucon(event.position))
