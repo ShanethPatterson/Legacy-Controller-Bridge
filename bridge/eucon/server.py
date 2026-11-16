@@ -23,7 +23,7 @@ from collections.abc import Callable
 from bridge.constants import (
     BRIDGE_LMAC, CONTROL_FLAGS_ACTIVATE, CONTROL_FLAGS_SUBSCRIBE, CONTROL_FLAGS_SURFACE, PARAM_TRACK_ACTIVATE, PARAM_TRACK_SUBSCRIBE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
     EUCON_VERSION_TXT, INIT_DELAY_S, LEVEL_STREAM_LEAD, METER_CONTAINER_LEAD, METER_CONTAINER_SUB, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
-    TRACK_MAP_TIMEOUT_S,
+    TRACK_MAP_TIMEOUT_S, TRANSPORT_COMMAND, TRANSPORT_KIND, TRANSPORT_LEAD, TRANSPORT_STATE,
 )
 from bridge.eucon import script as surface_script
 from bridge.eucon.framing import is_known_lead, message_length
@@ -34,6 +34,7 @@ CLIENT_HELLO_LEAD = 0x0A
 FOCUS_CHANGE_LEAD = 0x99                 # EuControl re-sync when another app comes to the front
 CONTROL_LEAD = 0x82
 CONTROL = struct.Struct("!B3sIIi")       # lead, flags, object, param, value
+TRANSPORT = struct.Struct("!BBBBI")       # lead, kind, button, command/state, value
 READ_SIZE = 65536
 STATS_INTERVAL_S = 5.0
 TAIL_DELAY_S = 0.5                       # replay the iPad's post-init messages this long after init/re-sync
@@ -43,6 +44,7 @@ TextHandler = Callable[[int, int, str], None]         # (object, param, text)
 LabelHandler = Callable[[int, int, int, str], None]   # 0x8e: (sub, group, index, text)
 KnobHandler = Callable[[int, int, int, int], None]    # 0x8d: (kind, group, index, value)
 MeterHandler = Callable[[str, int, int], None]        # ("level"|"gr", object, value)
+TransportHandler = Callable[[int, int], None]         # (button, state)
 LABEL_LEAD = 0x8E
 KNOB_LEAD = 0x8D
 
@@ -59,6 +61,7 @@ class Surface:
         self.on_label: LabelHandler = lambda *_: None
         self.on_knob: KnobHandler = lambda *_: None
         self.on_meter: MeterHandler = lambda *_: None
+        self.on_transport: TransportHandler = lambda *_: None
         self.on_session_start: Callable[[], None] = lambda: None   # new data connection: object ids reset
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
@@ -153,6 +156,9 @@ class Surface:
         elif msg[0] == METER_CONTAINER_LEAD and msg[1] == METER_CONTAINER_SUB:
             for record in parse_container(msg):
                 self.on_meter(*record)
+        elif msg[0] == TRANSPORT_LEAD and msg[1] == TRANSPORT_KIND and msg[3] == TRANSPORT_STATE:
+            _, _, button, _, state = TRANSPORT.unpack(msg)
+            self.on_transport(button, state)
         elif msg[0] == KNOB_LEAD:
             self.on_knob(msg[1], msg[2], msg[3], struct.unpack_from("!i", msg, 16)[0])
         elif msg[0] == CONTROL_LEAD:
@@ -187,6 +193,9 @@ class Surface:
             raise ConnectionError("EuControl not connected")
         self.data_writer.write(msg)
         await self.data_writer.drain()
+
+    async def send_transport(self, button: int) -> None:
+        await self.send_raw(TRANSPORT.pack(TRANSPORT_LEAD, TRANSPORT_KIND, button, TRANSPORT_COMMAND, 1))
 
     async def send_control(self, obj: int, param: int, value: int, flags: bytes = CONTROL_FLAGS_SURFACE) -> None:
         if self.data_writer is None or not self.ready.is_set():

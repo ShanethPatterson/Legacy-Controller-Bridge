@@ -18,10 +18,13 @@ import signal
 import time
 
 from bridge.constants import (
-    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, DYN_SECTION, EQ_SECTION, EUCON_PORT,
-    EXPLICIT_MUTE_WINDOW_S, GR_UNITY, LED_OFF, LED_ON, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_FADER, PARAM_FADER_TEXT,
-    PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    READOUT_HOLD_S, SELECT_TAP_VALUE, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_TRACKS, SWITCH_MUTE,
+    AUTO_CYCLE, AUTO_TRIM_BIT, BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT,
+    CONTROL_FLAGS_AUTOMATION, CONTROL_FLAGS_TAP, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
+    EXPLICIT_MUTE_WINDOW_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GR_UNITY, LED_OFF, LED_ON, MAIN_UNIT, NAME_CELL,
+    NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK,
+    PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
+    READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON,
+    STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE,
     SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
@@ -37,11 +40,20 @@ log = logging.getLogger("bridge")
 SECTION_UNIT = "D-CMD-M"               # EQ and DYN sections live on the main unit
 LAG_REPORT_EVERY = 30
 
-SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT}
-STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT: SWITCH_SELECT}
+SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
+                   SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
+STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
+TRANSPORT_SWITCH = {button: address for address, button in CONSOLE_TRANSPORT.items()}
 BANK_STRIPS = sum(UNIT_STRIPS.values())
 BANK_STEPS = {BANK_LEFT: -BANK_STRIPS, BANK_RIGHT: BANK_STRIPS, NUDGE_LEFT: -1, NUDGE_RIGHT: 1}
 ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in range(count)]
+
+
+def next_auto(mode: int) -> int:
+    """The strip auto switch steps Read -> Touch -> Latch -> Write -> Off, keeping Trim."""
+    base = mode & ~AUTO_TRIM_BIT
+    step = AUTO_CYCLE[(AUTO_CYCLE.index(base) + 1) % len(AUTO_CYCLE)] if base in AUTO_CYCLE else AUTO_CYCLE[0]
+    return step | (mode & AUTO_TRIM_BIT)
 
 
 class Bridge:
@@ -53,6 +65,7 @@ class Bridge:
         self.fader_texts: dict[int, str] = {}         # object -> fader dB readout
         self.controls: dict[int, dict[int, int]] = {}   # object -> param -> last EuControl value (repaint on bank)
         self.bank_offset = 0                           # tracks scrolled off the left edge
+        self.do_to_all = False                         # Do to All held: global automation hits every track
         self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
         # EuControl reports solo-implied mutes as plain mute=1; infer which mutes are explicit (ICON flashes implied).
         self.muted: set[int] = set()                  # tracks with mute state 1
@@ -70,6 +83,7 @@ class Bridge:
         surface.on_meter = self.meter_from_eucon
         self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
         surface.on_session_start = self.forget_objects
+        surface.on_transport = self.transport_from_eucon
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
@@ -100,8 +114,15 @@ class Bridge:
             else:
                 await self.sections.touch(event.a, event.b, event.pressed)
             return
+        if isinstance(event, Switch) and event.unit == MAIN_UNIT and await self.main_switch(event):
+            return
         if isinstance(event, Switch) and event.pressed and event.unit == BANK_UNIT and (event.a, event.b) in BANK_STEPS:
             self.bank(BANK_STEPS[(event.a, event.b)])
+        elif isinstance(event, Switch) and event.pressed and event.b in (SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM) \
+                and event.a < UNIT_STRIPS[event.unit]:
+            if (obj := self.object_for(event.unit, event.a)) is not None:
+                mode = self.mode(obj)
+                await self.set_automation([obj], next_auto(mode) if event.b == SWITCH_AUTO_MODE else mode ^ AUTO_TRIM_BIT)
         elif isinstance(event, Switch) and is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)
@@ -125,6 +146,50 @@ class Bridge:
             obj = self.object_for(event.unit, event.strip)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER, dcmd_to_eucon(event.position))
+
+    # --- Main-unit switches: transport, global automation, Solo Clear ---
+    async def main_switch(self, event: Switch) -> bool:
+        """Handle a main-unit switch; False if it is not one of these."""
+        address = (event.a, event.b)
+        if address == DO_TO_ALL:
+            self.do_to_all = event.pressed
+        elif not event.pressed or not self.surface.ready.is_set():
+            return address in CONSOLE_TRANSPORT or address in GLOBAL_AUTO_MODES or address in (GLOBAL_AUTO_TRIM, SOLO_CLEAR)
+        elif address in CONSOLE_TRANSPORT:
+            await self.surface.send_transport(CONSOLE_TRANSPORT[address])
+        elif address in GLOBAL_AUTO_MODES:
+            targets = self.automation_targets()
+            await self.set_automation(targets, [GLOBAL_AUTO_MODES[address] | self.trim(o) for o in targets])
+        elif address == GLOBAL_AUTO_TRIM:
+            targets = self.automation_targets()
+            await self.set_automation(targets, [self.mode(o) ^ AUTO_TRIM_BIT for o in targets])
+        elif address == SOLO_CLEAR:
+            for track in sorted(self.soloed):
+                if (obj := self.surface.track_objects.get(track)) is not None:
+                    await self.surface.send_control(obj, PARAM_SOLO, 1, CONTROL_FLAGS_TAP[PARAM_SOLO])
+        else:
+            return False
+        return True
+
+    def mode(self, obj: int) -> int:
+        return self.controls.get(obj, {}).get(PARAM_AUTOMATION, AUTO_CYCLE[-1])
+
+    def trim(self, obj: int) -> int:
+        return self.mode(obj) & AUTO_TRIM_BIT
+
+    def automation_targets(self) -> list[int]:
+        objects = self.surface.track_objects.values()
+        return list(objects) if self.do_to_all else [o for o in objects if self.controls.get(o, {}).get(PARAM_SELECT)]
+
+    async def set_automation(self, objects: list[int], modes: list[int] | int) -> None:
+        modes = modes if isinstance(modes, list) else [modes] * len(objects)
+        for obj, mode in zip(objects, modes):
+            await self.surface.send_control(obj, PARAM_AUTOMATION, mode, CONTROL_FLAGS_AUTOMATION)
+
+    def transport_from_eucon(self, button: int, state: int) -> None:
+        if button in TRANSPORT_SWITCH:
+            a, b = TRANSPORT_SWITCH[button]
+            self.worker.command(MAIN_UNIT, lambda st: st.set_led(a, b, bool(state)))
 
     def object_for(self, unit: str, strip: int) -> int | None:
         return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip + self.bank_offset)

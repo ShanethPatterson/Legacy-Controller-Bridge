@@ -127,12 +127,25 @@ PARAM_SOLO = 14
 PARAM_SELECT = 18                      # surface tap command AND EuControl's per-track selection state (1/0)
 PARAM_FOCUS_TRACK = 17                 # set only on one selected track (focus/primary); not the selection set
 PARAM_TRACK_COLOR = 27                 # packed colour (negative i32), observed per track
+PARAM_REC_ENABLE = 15                  # tap; EuControl state toggles 0/1 ~0.26 s while armed (it does the flash)
+PARAM_INPUT_MONITOR = 19               # tap; state 1/0 (E11)
+PARAM_AUTOMATION = 20                  # mode value, see AUTO_* (E11)
 CONTROL_FLAGS_TAP = {PARAM_MUTE: bytes.fromhex("000001"), PARAM_SOLO: bytes.fromhex("000000"),
-                     PARAM_SELECT: bytes.fromhex("000003")}       # flags the iPad used (E5)
+                     PARAM_SELECT: bytes.fromhex("000003"), PARAM_REC_ENABLE: bytes.fromhex("000002"),
+                     PARAM_INPUT_MONITOR: bytes.fromhex("000003")}   # flags the iPad used (E5, E11)
+CONTROL_FLAGS_AUTOMATION = bytes.fromhex("110110")                  # E11
+AUTO_OFF, AUTO_READ, AUTO_TOUCH, AUTO_LATCH, AUTO_WRITE = 0x00, 0x01, 0x02, 0x04, 0x0C   # E11; Write by order only
+AUTO_TRIM_BIT = 0x20
+AUTO_CYCLE = (AUTO_READ, AUTO_TOUCH, AUTO_LATCH, AUTO_WRITE, AUTO_OFF)   # strip auto switch steps through these
+
+# Transport: surface command `00 06 [button] 00 00000001`; EuControl state `00 06 [button] 01 [0/1]` (E11)
+TRANSPORT_LEAD, TRANSPORT_KIND = 0x00, 0x06
+TRANSPORT_COMMAND, TRANSPORT_STATE = 0x00, 0x01
+TRANSPORT_PLAY, TRANSPORT_STOP = 0x01, 0x02          # CONFIRMED (E11 15:09:13 / 15:09:17)
 SELECT_TAP_VALUE = {PARAM_SELECT: 0}                              # iPad sent select with value 0
 # Surface messages that are user actions, stripped from replayed captures (fader, touch, mute, solo,
 # select, pan, pan touch, reset) and 0x8d knob kinds (touch, push, value, select, in).
-USER_ACTION_PARAMS = {9, 12, 13, 14, 18, 44, 46, 89}
+USER_ACTION_PARAMS = {9, 12, 13, 14, 15, 18, 19, 20, 44, 46, 89}
 USER_ACTION_KNOB_KINDS = {0x00, 0x01, 0x02, 0x08, 0x09}
 SURFACE_GOODBYE = bytes.fromhex("23000000")   # surface -> EuControl when the app closes (bisected, Phase 4)
 
@@ -140,6 +153,19 @@ SURFACE_GOODBYE = bytes.fromhex("23000000")   # surface -> EuControl when the ap
 SWITCH_MUTE = 0x45                     # CONFIRMED (S8)
 SWITCH_SOLO = 0x44                     # HYPOTHESIS: yellow switch (echo test photo)
 SWITCH_SELECT = 0x43                   # CONFIRMED (S8)
+SWITCH_REC_ENABLE = 0x42               # survey 2026-11-16 15:35:23 (strip 1)
+SWITCH_INPUT_MONITOR = 0x4E            # survey 15:35:20
+SWITCH_AUTO_MODE = 0x46                # survey 15:35:02 (cycles the strip's mode)
+SWITCH_AUTO_TRIM = 0x4C                # survey 15:35:15
+
+# --- D-Command main-unit switches (survey 2026-11-16 15:33-15:34; LED at the same address) ---
+MAIN_UNIT = "D-CMD-M"
+CONSOLE_TRANSPORT = {(0x18, 0x06): TRANSPORT_PLAY, (0x18, 0x05): TRANSPORT_STOP}
+GLOBAL_AUTO_MODES = {(0x10, 0x3B): AUTO_WRITE, (0x10, 0x3D): AUTO_TOUCH, (0x10, 0x3E): AUTO_READ,
+                     (0x10, 0x3F): AUTO_LATCH, (0x10, 0x40): AUTO_OFF}
+GLOBAL_AUTO_TRIM = (0x10, 0x3C)
+DO_TO_ALL = (0x10, 0x20)               # held: global automation applies to every track, not just selected ones
+SOLO_CLEAR = (0x10, 0x2E)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
 INTERFACE_RETRY_S = 2.0                # reopen BPF this often while the console's Ethernet adapter is gone
 RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit
