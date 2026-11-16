@@ -1,7 +1,7 @@
 """Strip encoders (two touch-sensitive knobs per strip, rings, two 6-char displays) <-> EUCON track parameters.
 
-Pan mode (the D-Command default): the upper knob is the track's pan (stereo: left), the lower knob shows the stereo
-right pan. Commands follow the iPad (E5): touch = param 46 1/0, value = param 44 target; EuControl reports position
+Pan mode (the D-Command default): mono tracks pan on the lower knob; stereo tracks show left on the upper knob and
+right on the lower. Commands follow the iPad (E5): touch = param 46 1/0, value = param 44 target; EuControl reports position
 0..999 (param 44 / 47) and text (45 / 48). The command for stereo right pan has not been captured, so the lower knob only
 displays it. Inserts / Sends modes come later.
 """
@@ -19,8 +19,7 @@ from bridge.sections import ring_bit
 
 log = logging.getLogger(__name__)
 Where = tuple[str, int]                                    # (unit, strip)
-POSITION_PARAMS = {PARAM_PAN: STRIP_KNOB_UPPER, PARAM_PAN_RIGHT: STRIP_KNOB_LOWER}
-TEXT_PARAMS = {PARAM_PAN_TEXT: STRIP_KNOB_UPPER, PARAM_PAN_RIGHT_TEXT: STRIP_KNOB_LOWER}
+TEXT_FOR = {PARAM_PAN: PARAM_PAN_TEXT, PARAM_PAN_RIGHT: PARAM_PAN_RIGHT_TEXT}
 
 
 def pan_label(text: str) -> str:
@@ -37,24 +36,30 @@ class StripEncoders:
                  strip_for: Callable[[int], Where | None]):
         self.send_control, self.command = send_control, command    # EUCON send; worker.command(unit, fn)
         self.object_for, self.strip_for = object_for, strip_for
-        self.positions: dict[tuple[int, int], int] = {}            # (object, row) -> 0..999 from EuControl
-        self.texts: dict[tuple[int, int], str] = {}                # (object, row) -> value text
-        self.targets: dict[Where, int] = {}                        # touched upper knob -> our running target
+        self.values: dict[tuple[int, int], int | str] = {}         # (object, EUCON param) -> position or text
+        self.targets: dict[Where, int] = {}                        # strip whose pan knob is held -> running target
 
     def clear(self) -> None:
-        self.positions.clear()
-        self.texts.clear()
+        self.values.clear()
         self.targets.clear()
+
+    def layout(self, obj: int | None) -> dict[int, int]:
+        """Knob row -> pan param: mono = one pan on the lower knob; stereo = left upper, right lower (user's choice)."""
+        if obj is None or (obj, PARAM_PAN) not in self.values:
+            return {}
+        if (obj, PARAM_PAN_RIGHT) in self.values:
+            return {STRIP_KNOB_UPPER: PARAM_PAN, STRIP_KNOB_LOWER: PARAM_PAN_RIGHT}
+        return {STRIP_KNOB_LOWER: PARAM_PAN}
 
     # ---------- EuControl -> console ----------
     def on_control(self, obj: int, param: int, value: int) -> None:
-        if param in POSITION_PARAMS:
-            self.positions[(obj, POSITION_PARAMS[param])] = value
+        if param in TEXT_FOR:
+            self.values[(obj, param)] = value
             self.paint(obj)
 
     def on_text(self, obj: int, param: int, text: str) -> None:
-        if param in TEXT_PARAMS:
-            self.texts[(obj, TEXT_PARAMS[param])] = text
+        if param in TEXT_FOR.values():
+            self.values[(obj, param)] = text
             self.paint(obj)
 
     def paint(self, obj: int) -> None:
@@ -62,12 +67,14 @@ class StripEncoders:
             self.paint_strip(*where, obj)
 
     def paint_strip(self, unit: str, strip: int, obj: int | None) -> None:
+        layout = self.layout(obj)
         cells = {}
         for row in (STRIP_KNOB_UPPER, STRIP_KNOB_LOWER):
-            position = self.positions.get((obj, row)) if obj is not None else None
-            if row == STRIP_KNOB_UPPER and (unit, strip) in self.targets:
+            param = layout.get(row)
+            position = self.values.get((obj, param)) if param else None
+            if param == PARAM_PAN and (unit, strip) in self.targets:
                 position = self.targets[(unit, strip)]          # follow the hand, not EuControl's lagging echo
-            text = self.texts.get((obj, row)) if obj is not None else None
+            text = self.values.get((obj, TEXT_FOR[param])) if param else None
             cells[row] = (None if position is None else ring_bit(position), pan_label(text) if text else "")
         def draw(st) -> None:
             for row, (bit, label) in cells.items():
@@ -80,22 +87,25 @@ class StripEncoders:
             self.paint_strip(unit, strip, self.object_for(unit, strip))
 
     # ---------- console -> EuControl ----------
-    async def touch(self, unit: str, strip: int, row: int, pressed: bool) -> None:
+    def pan_knob(self, unit: str, strip: int, row: int) -> int | None:
+        """The object whose (left/mono) pan this knob drives; the stereo right knob has no captured command yet."""
         obj = self.object_for(unit, strip)
-        if obj is None or row != STRIP_KNOB_UPPER:
+        return obj if self.layout(obj).get(row) == PARAM_PAN else None
+
+    async def touch(self, unit: str, strip: int, row: int, pressed: bool) -> None:
+        if (obj := self.pan_knob(unit, strip, row)) is None:
             return
         if pressed:
-            self.targets[(unit, strip)] = self.positions.get((obj, row), PAN_CENTER)
+            self.targets[(unit, strip)] = self.values.get((obj, PARAM_PAN), PAN_CENTER)
         else:
             self.targets.pop((unit, strip), None)
         await self.send_control(obj, PARAM_PAN_TOUCH, int(pressed), CONTROL_FLAGS_PAN)
 
     async def turn(self, unit: str, strip: int, row: int, delta: int) -> None:
-        obj = self.object_for(unit, strip)
-        if obj is None or row != STRIP_KNOB_UPPER:
+        if (obj := self.pan_knob(unit, strip, row)) is None:
             return
         step = ENCODER_STEP * delta * (abs(delta) if ENCODER_ACCEL else 1)
-        start = self.targets.get((unit, strip), self.positions.get((obj, row), PAN_CENTER))
+        start = self.targets.get((unit, strip), self.values.get((obj, PARAM_PAN), PAN_CENTER))
         target = max(0, min(KNOB_MAX, start + step))
         self.targets[(unit, strip)] = target
         await self.send_control(obj, PARAM_PAN, target, CONTROL_FLAGS_PAN)
