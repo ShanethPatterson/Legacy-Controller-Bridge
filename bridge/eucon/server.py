@@ -59,6 +59,7 @@ class Surface:
         self.on_label: LabelHandler = lambda *_: None
         self.on_knob: KnobHandler = lambda *_: None
         self.on_meter: MeterHandler = lambda *_: None
+        self.on_session_start: Callable[[], None] = lambda: None   # new data connection: object ids reset
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
@@ -89,6 +90,8 @@ class Surface:
         script = surface_script.personalize(self.base_script, BRIDGE_LMAC, local_ip)
         self.data_writer = writer
         self.ready.clear()                            # same Event object: waiters keep working
+        self.track_objects.clear()
+        self.on_session_start()
         writer.write(script.greeting)
         await writer.drain()
         buffer = b""

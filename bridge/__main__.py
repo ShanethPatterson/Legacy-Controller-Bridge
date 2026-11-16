@@ -20,7 +20,7 @@ import time
 from bridge.constants import (
     BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, GR_UNITY, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, READOUT_HOLD_S, LED_OFF, LED_ON,
     NAME_CELL, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    BANK_LEFT, BANK_RIGHT, BANK_UNIT, NUDGE_LEFT, NUDGE_RIGHT, DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON, BANK_LEFT, BANK_RIGHT, BANK_UNIT, NUDGE_LEFT, NUDGE_RIGHT, DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -51,6 +51,7 @@ class Bridge:
         self.fader_texts: dict[int, str] = {}         # object -> fader dB readout
         self.controls: dict[int, dict[int, int]] = {}   # object -> param -> last EuControl value (repaint on bank)
         self.bank_offset = 0                           # tracks scrolled off the left edge
+        self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
         # EuControl reports solo-implied mutes as plain mute=1; infer which mutes are explicit (ICON flashes implied).
         self.muted: set[int] = set()                  # tracks with mute state 1
         self.soloed: set[int] = set()
@@ -66,6 +67,7 @@ class Bridge:
         surface.on_knob = self.sections.on_knob
         surface.on_meter = self.meter_from_eucon
         self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
+        surface.on_session_start = self.forget_objects
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
@@ -140,14 +142,35 @@ class Bridge:
             log.info("bank: strips now start at track %d", offset + 1)
             self.repaint_strips()
 
+    # --- Status on the name cells until EuControl delivers track data ---
+    def forget_objects(self) -> None:
+        """EuControl assigns new object ids per connection, so cached per-object state is stale."""
+        for cache in (self.names, self.fader_texts, self.controls, self.meter_inputs):
+            cache.clear()
+
+    async def show_status(self) -> None:
+        while True:
+            status = STATUS_WAITING_EUCON if not self.surface.ready.is_set() else STATUS_NO_TRACKS if not self.names else None
+            if status != self.status:
+                self.status = status
+                log.info("status: %s", " ".join(status) if status else "track data")
+                if status is None:
+                    self.repaint_strips()
+                else:
+                    for i, (unit, strip) in enumerate(ALL_STRIPS):
+                        text = status[i] if i < len(status) else ""
+                        self.worker.command(unit, lambda st, s=strip, t=text: st.set_text(s, NAME_CELL, t))
+            await asyncio.sleep(STATUS_REFRESH_S)
+
     def repaint_strips(self) -> None:
         for unit, strip in ALL_STRIPS:
             obj = self.object_for(unit, strip)
             controls = self.controls.get(obj, {})
-            fader = eucon_to_dcmd(controls[PARAM_FADER]) if PARAM_FADER in controls else 0
+            fader = eucon_to_dcmd(controls[PARAM_FADER]) if PARAM_FADER in controls else None
             solo, select = bool(controls.get(PARAM_SOLO)), bool(controls.get(PARAM_SELECT))
             def paint(st, s=strip, f=fader, so=solo, se=select):
-                st.set_fader(s, f)
+                if f is not None:                  # unknown position: leave the motor where it is
+                    st.set_fader(s, f)
                 st.set_led(s, SWITCH_SOLO, so)
                 st.set_led(s, SWITCH_SELECT, se)
                 st.set_text(s, NAME_CELL, "")
@@ -261,11 +284,13 @@ async def main_async(args) -> None:
     bonjour = await advertise(args.port)
     bridge.worker.start()
     blinker = asyncio.create_task(bridge.blink())
+    status = asyncio.create_task(bridge.show_status())
     loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     try:
         await asyncio.Event().wait()
     finally:
         blinker.cancel()
+        status.cancel()
         bonjour.terminate()
         server.close()
         bridge.worker.stopping.set()

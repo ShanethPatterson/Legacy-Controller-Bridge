@@ -135,6 +135,10 @@ INTERFACE_RETRY_S = 2.0                # reopen BPF this often while the console
 RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit
 LED_OFF, LED_ON = 0, 1                 # LED record value. Value 2 (PT wrote it in S2) shows SOLID on hardware, not flashing
 BLINK_HALF_PERIOD_S = 0.4              # software blink for solo-implied mutes; 0.25 felt too fast to the user
+# Status shown across the first name cells while there is no track data (6 chars per strip).
+STATUS_WAITING_EUCON = ("Bridge", "Ready", "", "Waitng", "for", "EuCon")
+STATUS_NO_TRACKS = ("EuCon", "Linkd", "", "Waitng", "for", "Pro", "Tools")
+STATUS_REFRESH_S = 1.0
 READOUT_HOLD_S = 0.5                   # keep a value readout this long after release, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
