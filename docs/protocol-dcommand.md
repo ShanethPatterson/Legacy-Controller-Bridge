@@ -144,9 +144,11 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 |----------|------|---------|--------|
 | 0 | u32 BE | **Bar**: thermometer bitmask, segments fill from bit 0 upward; the peak dot is ORed in while held | CONFIRMED (S9–S11: fill 0x3→0x7→0xf…; popcount tracks the level) |
 | 4 | u32 BE | **Peak hold**: single bit at the held peak. PT clears it about 4 s after the level drops | CONFIRMED (S11: bit 22 held until t=19.93) |
-| 8 | 8 B | Always zero so far | HYPOTHESIS: second channel (stereo tracks) |
+| 8 | u32 BE | **Right-column bar** (second meter) | CONFIRMED (Phase 3 webcam, `docs/img/phase3_right_column_from_spare_bytes.jpg`: writing `000003ff` lit 10 right-column LEDs) |
+| 12 | u32 BE | **Right-column peak**, ORed into the display like the left peak | CONFIRMED (same test: `000003ff` here also lit 10 LEDs) |
 
 - Messages are sent **only on change**, about every 30–60 ms while the level moves, and are **never acked**. CONFIRMED (S9).
+- **Column geometry: 32 LEDs per column, bit 0 = bottom (−60), bit 31 = red Clip LED**; bits ≈29–30 amber near the top. CONFIRMED (Phase 3 webcam, single bits 31/30/29/25/24/23: `docs/img/phase3_single_bits_31_30_29_25_24_23.jpg`). The driver controls every LED independently, so a top-down gain-reduction display = bits 30 downward.
 - Steady sine level → segments lit: −40 dB → 3, −20 → 10, −16 → 13, −6 → 23. That is non-linear, about 2.9 dB/segment at the low end and about 1.1 dB/segment near the top. Top-of-scale segment count and the clip indicator are unknown.
 - M receives 260 B and 68 B variants. M has 8 faders, so its slot use and the 68 B variant are unresolved (HYPOTHESIS: 68 B = 4 slots, e.g. master/center meters).
 
