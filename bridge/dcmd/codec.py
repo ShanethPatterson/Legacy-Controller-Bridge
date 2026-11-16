@@ -1,0 +1,88 @@
+"""D-Command message encode/decode (docs/protocol-dcommand.md: header, records, meters)."""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass
+
+from bridge.constants import (
+    ETHERTYPE_DCMD, HEADER_FORMAT, HEADER_LEN, KIND_FADER_MOTOR, KIND_SWITCH, KIND_TEXT,
+    METER_HEADER, METER_SLOT_LEN, METER_STRIPS, TEXT_CELL_CHARS, TEXT_FLAG_ON,
+)
+
+ETH_HEADER = struct.Struct("!6s6sH")
+
+
+@dataclass(frozen=True)
+class Message:
+    src: bytes
+    dst: bytes
+    seq: int
+    ack: int
+    type: int
+    count: int
+    body: bytes
+
+
+def encode(mtype: int, seq: int, body: bytes = b"", count: int = 0, ack: int = 0) -> bytes:
+    header = struct.pack(HEADER_FORMAT, HEADER_LEN + len(body), sum(body) & 0xFFFF, seq, ack, 0, mtype, count)
+    return header + body
+
+
+def frame(dst: bytes, src: bytes, payload: bytes) -> bytes:
+    return ETH_HEADER.pack(dst, src, ETHERTYPE_DCMD) + payload   # the NIC pads to 60 bytes
+
+
+def decode(raw: bytes) -> Message | None:
+    """Parse an Ethernet frame; None if it isn't a valid D-Command message."""
+    if len(raw) < ETH_HEADER.size + HEADER_LEN:
+        return None
+    dst, src, ethertype = ETH_HEADER.unpack_from(raw)
+    if ethertype != ETHERTYPE_DCMD:
+        return None
+    payload = raw[ETH_HEADER.size:]
+    length, checksum, seq, ack, _, mtype, count = struct.unpack_from(HEADER_FORMAT, payload)
+    body = payload[HEADER_LEN:length]
+    if length > len(payload) or sum(body) & 0xFFFF != checksum:
+        return None
+    return Message(src, dst, seq, ack, mtype, count, body)
+
+
+def records(body: bytes) -> list[bytes]:
+    out, i = [], 0
+    while i + 2 <= len(body) and body[i + 1] >= 2:
+        out.append(body[i:i + body[i + 1]])
+        i += body[i + 1]
+    return out
+
+
+def record(kind: int, a: int, b: int, value: bytes) -> bytes:
+    return bytes([kind, 4 + len(value), a, b]) + value
+
+
+def led(a: int, b: int, on: bool) -> bytes:
+    return record(KIND_SWITCH, a, b, bytes([int(on)]))
+
+
+def text(a: int, b: int, s: str) -> bytes:
+    cell = s[:TEXT_CELL_CHARS].ljust(TEXT_CELL_CHARS).encode("latin1")
+    return record(KIND_TEXT, a, b, bytes([TEXT_FLAG_ON]) + cell)
+
+
+def motor(strip: int, position: int) -> bytes:
+    """Motor target, 10-bit position (0..1023) split as lo 2 bits / hi 8 bits."""
+    return record(KIND_FADER_MOTOR, strip, 0, bytes([position & 0x3, position >> 2]))
+
+
+def meter_body(slots: dict[int, tuple[int, int, bytes]]) -> bytes:
+    """slots: strip -> (bar bitmask, peak bitmask, 8 spare bytes)."""
+    body = bytearray(METER_HEADER + bytes(METER_STRIPS * METER_SLOT_LEN))
+    for strip, (bar, peak, spare) in slots.items():
+        off = len(METER_HEADER) + strip * METER_SLOT_LEN
+        body[off:off + METER_SLOT_LEN] = struct.pack("!II8s", bar, peak, spare)
+    return bytes(body)
+
+
+def thermometer(segments: int) -> int:
+    """Bar bitmask with the lowest `segments` LEDs lit."""
+    return (1 << segments) - 1
