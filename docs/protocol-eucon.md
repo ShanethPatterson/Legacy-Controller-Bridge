@@ -14,6 +14,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E7 | `captures/ipadctl__eq_page__ch1_chanstrip_bands_freq_gain_q.pcap` | 11:40:50–11:42:16, PT frontmost, plugin **bx_console SSL 4000 E** on track 1, Avid Control EQ page. Narrated: LF freq ↓↑, LF gain ↓↑ + reset, LMF freq ↓↑, LMF gain ↓↑ (several tries), HMF freq/gain, HF freq/gain ↓↑, then select buttons; LMF freq switched to Q, Q ↑ then ↓. |
 | E8 | `captures/ipadctl__meters__ch1_gate_gr_bypass_on_range3db.pcap` | 11:43:05–11:43:40. Ch1 Signal Generator −20 dB into the bx_console **gate** (range 20 dB). User: gate bypassed ≈11:43:14, back on ≈11:43:20, range reduced to 3 dB ≈11:43:26. User reports the ch1 signal meter on the iPad showed **nothing**; only the GR meter was lit. |
 | E9 | `captures/ipadctl__dyn_page__ch1_bxconsole_comp_exp_all_knobs.pcap` | 11:45:55–11:47:30. Select ch1 → channel page → **Dynamics** (bx_console). Narrated: C release ↓↑, C attack off/on, C ratio 5:1 → 1:1 → ∞:1, C threshold → −20 then reset to +10, X release 0.1–4 s, X attack off/on, X ratio 0 / −30 dB, X threshold −60 → +10, then each knob's "in" and "select" buttons (no effect), then Sends. |
+| E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -143,7 +144,7 @@ Knobs on a plugin page use **`0x8d`** (20 B), not `0x82`:
 
 | Direction | kind | Meaning | Status |
 |-----------|------|---------|--------|
-| surface → EC | `02` | Knob gesture value: starts near 500 at gesture start and runs past any absolute range (−268…1358 seen). **EuControl uses the change between messages (relative)** | CONFIRMED order/mapping vs narration; HYPOTHESIS: relative semantics (absolute range violated, restarts at ~500) |
+| surface → EC | `02` | Knob gesture value = **absolute target position** (0..999 scale of kind `64`), computed by the surface as *current position + finger travel* and **not clamped** (−268…1358 seen); EuControl clamps | CONFIRMED (E10: a send at −∞ starts its gesture at 6 and ends at 751 = 0 dB, the fader unity value; E7 EQ gestures start near 500 because those knobs sat at center, and each gesture continues from the previous end). Supersedes an earlier "relative" reading |
 | surface → EC | `00` | Knob touch 1/0 | CONFIRMED (brackets gestures) |
 | surface → EC | `01` | Knob press/release (1 then 0), during the "reset" tries | HYPOTHESIS: knob push = reset to default |
 | surface → EC | `08` | Button under knob N, press/release | CONFIRMED (select buttons, knobs 2–6) |
@@ -156,8 +157,8 @@ Additional kinds from E9:
 | Direction | kind / grp | Meaning | Status |
 |-----------|-----------|---------|--------|
 | surface → EC | `01` / `01`, idx N | **Page button** N (labels from `8e 67 01 N`: 0 Inserts, 1 Input, 2 **Dynamics**, 3 **EQ**, 4 Sends, 5 Pan, 6 Group, 7 Mix, 8 HEAT). EuControl re-labels the 8 knobs right away | CONFIRMED (E9: idx 2 → knobs relabelled C/X Dynamics at +0 ms; idx 4 → Sends) |
-| surface → EC | `01` / `00`, knob N | Knob push → **reset to default** | CONFIRMED (E9: threshold reset to +10 dB at 11:46:29–30) |
-| surface → EC | `09` / `00`, knob N | Per-knob "In" button | CONFIRMED events; no effect on this plugin |
+| surface → EC | `01` / `00`, knob N | Knob push → **reset to default** where the page supports it | CONFIRMED (E9: threshold reset to +10 dB at 11:46:29–30). E10: four pushes on a send level had **no effect** (user confirms) |
+| surface → EC | `09` / `00`, knob N | Per-knob "In" button. On the Sends page = **send enable/disable** | CONFIRMED (E10: 11:48:18.12 and 19.57, matching the narrated disable/enable). No effect on bx_console Dynamics (E9) |
 | surface → EC | `08` / `00`, knob N | Per-knob "Select" button (in E7 this toggled Freq⇄Q) | CONFIRMED |
 | surface → EC | `0a`, `0b`, `06` | Sent around page changes | unknown |
 
@@ -176,7 +177,7 @@ Labels and readouts arrive as **`0x8e`** text (`8e [sub] [grp] [idx] …`, strle
 | `67` / `01`, idx 0–8 | Page/section buttons: Inserts, Input, Dynamics, EQ, Sends, Pan, Group, Mix, HEAT |
 | `67` / `06`, idx 3 | Plugin name: `bx_console SSL 4000 E` |
 
-**Bridge implication:** D-Command EQ encoders already send relative deltas (`0x40 ± n`), so they map directly onto `8d kind 02`. The rings come from `8d kind 64` (0..999), and the 6-character displays from the `8e` name/value text.
+**Bridge implication:** keep each knob's current position from `8d kind 64`, add the D-Command encoder delta (`0x40 ± n`, scaled), and send the result as `8d kind 02`. Sends page: knob label `8e 67 00 N` = `"a BAND.L"` (send letter + destination bus), value `"   --   "` = −∞. The rings come from `8d kind 64` (0..999), and the 6-character displays from the `8e` name/value text.
 
 ## Leads (not evidence)
 
