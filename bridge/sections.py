@@ -128,6 +128,21 @@ class Sections:
             return [(DYN_SECTION, b) for b in DYN_KNOBS.values() if self.find_slot(DYN_SECTION, b) == slot]
         return []
 
+    def reset(self) -> None:
+        """New EuControl connection: it starts outside channel view with no page shown."""
+        self.page, self.channel_mode = None, False
+        self.labels.clear()
+        self.plugin_names.clear()
+
+    async def prime(self) -> None:
+        """EuControl shows one knob page at a time; visit Dynamics then EQ so both sections show rings and
+        plug-in names before they are touched. Only the page shown last keeps updating live."""
+        if self.touched:
+            return
+        for section in (DYN_SECTION, EQ_SECTION):
+            self.page = None
+            await self.ensure_page(section)
+
     # ---------- D-Command -> EuControl ----------
     async def ensure_page(self, section: int) -> None:
         page = PAGE_EQ if section == EQ_SECTION else PAGE_DYNAMICS

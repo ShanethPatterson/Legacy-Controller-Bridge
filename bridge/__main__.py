@@ -18,9 +18,11 @@ import signal
 import time
 
 from bridge.constants import (
-    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, GR_UNITY, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, READOUT_HOLD_S, LED_OFF, LED_ON,
-    NAME_CELL, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON, BANK_LEFT, BANK_RIGHT, BANK_UNIT, NUDGE_LEFT, NUDGE_RIGHT, DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, DYN_SECTION, EQ_SECTION, EUCON_PORT,
+    EXPLICIT_MUTE_WINDOW_S, GR_UNITY, LED_OFF, LED_ON, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_FADER, PARAM_FADER_TEXT,
+    PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
+    READOUT_HOLD_S, SELECT_TAP_VALUE, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_TRACKS, SWITCH_MUTE,
+    SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -147,6 +149,7 @@ class Bridge:
         """EuControl assigns new object ids per connection, so cached per-object state is stale."""
         for cache in (self.names, self.fader_texts, self.controls, self.meter_inputs):
             cache.clear()
+        self.sections.reset()
 
     async def show_status(self) -> None:
         while True:
@@ -156,6 +159,7 @@ class Bridge:
                 log.info("status: %s", " ".join(status) if status else "track data")
                 if status is None:
                     self.repaint_strips()
+                    self.loop.create_task(self.sections.prime())
                 else:
                     for i, (unit, strip) in enumerate(ALL_STRIPS):
                         text = status[i] if i < len(status) else ""
@@ -219,6 +223,8 @@ class Bridge:
             self.worker.command(unit, lambda st, s=strip, v=value: st.set_led(s, SWITCH_MUTE, v))
 
     def from_eucon(self, obj: int, param: int, value: int) -> None:
+        if param == PARAM_FOCUS_TRACK and value and self.controls.get(obj, {}).get(param) != value and not self.status:
+            self.loop.create_task(self.sections.prime())     # EQ/DYN now follow another track
         self.controls.setdefault(obj, {})[param] = value
         where = self.strip_for(obj)
         if where is None:
