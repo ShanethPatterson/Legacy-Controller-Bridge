@@ -108,6 +108,7 @@ UNIT_STRIPS = {"D-CMD-F": 16, "D-CMD-M": 8}
 
 # --- EUCON channel params (docs/protocol-eucon.md parameter table) ---
 PARAM_TRACK_NAME = 8                   # 0x86 text (29-track iPad session: obj 27 = "Click 1.cm")
+PARAM_FADER_TEXT = 11                  # 0x86 fader readout per track, e.g. obj 27 = "-12.8 dB" (bridge dump 13:40)
 PARAM_MUTE = 13                        # surface: tap = value 1; EuControl: state 1/0
 PARAM_SOLO = 14
 PARAM_SELECT = 18                      # surface tap command AND EuControl's per-track selection state (1/0)
@@ -130,6 +131,7 @@ NAME_CELL = 0x07                       # bottom strip display (hardware-verified
 RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit
 LED_OFF, LED_ON = 0, 1                 # LED record value. Value 2 (PT wrote it in S2) shows SOLID on hardware, not flashing
 BLINK_HALF_PERIOD_S = 0.4              # software blink for solo-implied mutes; 0.25 felt too fast to the user
+FADER_READOUT_HOLD_S = 0.5             # keep the dB readout this long after a fader is released, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
 

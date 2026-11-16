@@ -18,8 +18,8 @@ import signal
 import time
 
 from bridge.constants import (
-    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_OFF, LED_ON, NAME_CELL,
-    PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
+    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, FADER_READOUT_HOLD_S, LED_OFF, LED_ON,
+    NAME_CELL, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
     DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
@@ -29,7 +29,7 @@ from bridge.eucon.server import Surface, advertise
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
 from bridge.meters import gr_bits, level_bits
 from bridge.sections import Sections
-from bridge.text import abbreviate
+from bridge.text import abbreviate, fit_value
 
 log = logging.getLogger("bridge")
 SECTION_UNIT = "D-CMD-M"               # EQ and DYN sections live on the main unit
@@ -52,6 +52,7 @@ class Bridge:
         self.surface = surface
         self.touched: set[tuple[str, int]] = set()
         self.names: dict[int, str] = {}               # object -> track name (may arrive before its track number)
+        self.fader_texts: dict[int, str] = {}         # object -> fader dB readout
         # EuControl reports solo-implied mutes as plain mute=1; infer which mutes are explicit (ICON flashes implied).
         self.muted: set[int] = set()                  # tracks with mute state 1
         self.soloed: set[int] = set()
@@ -100,6 +101,11 @@ class Bridge:
         if isinstance(event, Switch) and is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)
+            if obj is not None:
+                if event.pressed:
+                    self.show_label(obj)
+                else:
+                    self.loop.call_later(FADER_READOUT_HOLD_S, self.show_label, obj)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
         elif isinstance(event, Switch) and event.pressed and event.b in SWITCH_TO_PARAM and event.a < UNIT_STRIPS[event.unit]:
@@ -190,11 +196,24 @@ class Bridge:
     def text_from_eucon(self, obj: int, param: int, text: str) -> None:
         if param == PARAM_TRACK_NAME:
             self.names[obj] = text
+        elif param == PARAM_FADER_TEXT:
+            self.fader_texts[obj] = text
+        if param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, PARAM_FADER_TEXT):
+            self.show_label(obj)
+
+    def show_label(self, obj: int) -> None:
+        """Name cell: the fader's dB while it is touched (manual p.47), otherwise the track name."""
         where = self.strip_for(obj)
-        if where and obj in self.names and param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER):
-            unit, strip, name = *where, abbreviate(self.names[obj])
-            log.info("name: %s strip %d = %r (%r)", unit, strip, name, self.names[obj])
-            self.worker.command(unit, lambda st: st.set_text(strip, NAME_CELL, name))
+        if where is None:
+            return
+        if where in self.touched and obj in self.fader_texts:
+            text = fit_value(self.fader_texts[obj])
+        elif obj in self.names:
+            text = abbreviate(self.names[obj])
+        else:
+            return
+        unit, strip = where
+        self.worker.command(unit, lambda st: st.set_text(strip, NAME_CELL, text))
 
 
 async def main_async(args) -> None:
