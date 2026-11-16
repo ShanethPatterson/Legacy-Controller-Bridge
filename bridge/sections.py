@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import struct
+import time
 from collections.abc import Callable
 
 from bridge.constants import (
@@ -23,6 +24,7 @@ log = logging.getLogger(__name__)
 KNOB_MSG = struct.Struct("!BBBBB3s8si")
 LABEL_WAIT_S = 0.15                    # time for EuControl to relabel after a page change (E9: same ms)
 SECTION_DISPLAY_CELL = 0x00            # S2: EQ value text at 1a/00, DYN at 1b/00
+LATENCY_REPORT_EVERY = 30
 EQ_BAND_LABEL = {"LF": "lo", "LMF": "lo mid", "HMF": "hi mid", "HF": "hi"}
 EQ_ROLE = ("q", "freq", "gain")
 TOGGLE_Q_BANDS = ("LMF", "HMF")      # EuControl EQ page: these slots toggle Freq <-> Q (E7)
@@ -49,6 +51,8 @@ class Sections:
         self.page: int | None = None
         self.channel_mode = False
         self.touched: dict[tuple[int, int], int] = {}     # (section, addr_b) -> slot while touched
+        self.sent_at: dict[int, float] = {}               # slot -> time of our last value send (latency probe)
+        self.latencies: list[float] = []
 
     # ---------- EuControl -> state ----------
     def on_label(self, sub: int, group: int, idx: int, text: str) -> None:
@@ -58,6 +62,13 @@ class Sections:
             self.labels[idx] = text.strip().lower()
         elif sub == LABEL_SUB_VALUE:
             self.values[idx] = text.strip()
+            if (sent := self.sent_at.pop(idx, None)) is not None:
+                self.latencies.append(time.monotonic() - sent)
+                if len(self.latencies) >= LATENCY_REPORT_EVERY:
+                    lat = sorted(self.latencies)
+                    log.info("EuControl round trip (send -> value text): median %.0f ms, p90 %.0f ms, max %.0f ms",
+                             1000 * lat[len(lat) // 2], 1000 * lat[int(len(lat) * 0.9)], 1000 * lat[-1])
+                    self.latencies.clear()
             for (section, _b), slot in self.touched.items():
                 if slot == idx:
                     self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.values[idx]))
@@ -103,8 +114,10 @@ class Sections:
         if out:
             return out
         if self.page == PAGE_EQ:
+            # A Lo/Hi Mid slot shows either Freq or Q; only the matching knob's ring may follow it.
+            showing_q = self.labels.get(slot, "").endswith(" q")
             return [(EQ_SECTION, b) for roles in EQ_KNOBS.values() for b in roles
-                    if self.find_slot(EQ_SECTION, b) == slot and not self.eq_target(b)[1] == "q"]
+                    if self.find_slot(EQ_SECTION, b) == slot and (self.eq_target(b)[1] == "q") == showing_q]
         if self.page == PAGE_DYNAMICS:
             return [(DYN_SECTION, b) for b in DYN_KNOBS.values() if self.find_slot(DYN_SECTION, b) == slot]
         return []
@@ -159,5 +172,6 @@ class Sections:
         step = delta * ENCODER_STEP * (abs(delta) if ENCODER_ACCEL else 1)
         target = max(0, min(KNOB_MAX, self.positions.get(slot, KNOB_MAX // 2) + step))
         self.positions[slot] = target
+        self.sent_at.setdefault(slot, time.monotonic())
         await self.send(knob_msg(KNOB_KIND_VALUE, KNOB_GROUP, slot, target))
         self.ring(section, addr_b, ring_bit(target))

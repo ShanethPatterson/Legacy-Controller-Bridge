@@ -32,6 +32,7 @@ from bridge.text import abbreviate
 
 log = logging.getLogger("bridge")
 SECTION_UNIT = "D-CMD-M"               # EQ and DYN sections live on the main unit
+LAG_REPORT_EVERY = 30
 
 SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT}
 STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT: SWITCH_SELECT}
@@ -56,6 +57,7 @@ class Bridge:
         self.explicit_mutes: set[int] = set()
         self.mute_pressed_at: dict[int, float] = {}
         self.blink_on = True
+        self.console_lag: list[float] = []
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
@@ -65,7 +67,8 @@ class Bridge:
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
-        self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event)))
+        received = time.monotonic()
+        self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event, received)))
 
     async def surface_send(self, msg: bytes) -> None:
         if self.surface.ready.is_set():
@@ -77,10 +80,16 @@ class Bridge:
     def section_text(self, section: int, cell: int, text: str) -> None:
         self.worker.command(SECTION_UNIT, lambda st: st.set_text(section, cell, text))
 
-    async def from_console(self, event) -> None:
+    async def from_console(self, event, received: float = 0.0) -> None:
         if event.unit == SECTION_UNIT and not isinstance(event, FaderMove) and event.a in (EQ_SECTION, DYN_SECTION) \
                 and is_knob(event.a, event.b):
             if isinstance(event, EncoderTurn):
+                self.console_lag.append(time.monotonic() - received)
+                if len(self.console_lag) >= LAG_REPORT_EVERY:
+                    lag = sorted(self.console_lag)
+                    log.info("console event -> bridge handler: median %.1f ms, max %.1f ms",
+                             1000 * lag[len(lag) // 2], 1000 * lag[-1])
+                    self.console_lag.clear()
                 await self.sections.turn(event.a, event.b, event.delta)
             else:
                 await self.sections.touch(event.a, event.b, event.pressed)
