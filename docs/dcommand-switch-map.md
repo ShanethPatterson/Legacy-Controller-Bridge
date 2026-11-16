@@ -371,4 +371,13 @@ no sweep entries. Whether they live on `a=1c`/another region or were skipped is 
 Mix `1d/09`; Audition `18/15`; PT Online `18/1a`; Loop Playback `18/1d`; Quick Punch `18/1f`; strip Pg Dn `21`;
 Auto Enable Vol `10/14` and Snd Vol `10/15` (column-wise pressing confirmed); LF Shape `1a/25`; EQ LFE `1a/0d`.
 Transport row 1 fits panel order once these anchors are applied, and the unswept address is `18/1b`. Still open: the
-plug-in Sel/Link/Bypass mode switch (expected `1x/14`).
+plug-in Sel/Link/Bypass mode switch: `1a/14` CONFIRMED (test mode rgn 26 id 20).
+
+## LED = switch address, webcam check 2026-11-16 ~16:38
+
+The main unit was claimed with all LEDs off, then each panel's swept switch addresses were lit as one group (one-off probe,
+photos in `docs/img/led_groups_*.jpg`). In every panel in camera view, the LEDs at those addresses lit on that panel:
+global upper, global lower (Custom Faders + Auto Mode, red mode LEDs), Assign, DYN and EQ switch grids (plus the yellow In
+LEDs), transport/Audition (red Master Record) and soft keys. **CONFIRMED for those panels: a switch's LED is at the switch's
+address.** Out of view, so inconclusive: main-unit strip mode buttons (top edge), Management/Window, Timeline/Zoom/Modifiers.
+The monitor-section ring LEDs stay lit throughout (XMON-driven, not the host).
