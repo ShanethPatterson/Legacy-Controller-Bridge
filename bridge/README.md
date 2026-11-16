@@ -9,6 +9,8 @@ Empty until Phase 3.
 - **Must-have:** the dedicated D-Command **EQ and DYN sections** working as plugin control.
 - **Idea:** on mono tracks, drive the strip's second meter with **gain reduction** (as in D-Command focus-channel mode). EuControl delivers per-channel GR (docs/protocol-eucon.md, record `10 03`). Still needed: a Phase 3 test of whether the meter slot's unused bytes 8–15 light the second meter.
 - **Constraint:** Pro Tools runs either the D-Command or EUCON, not both. The bridge replaces the D-Command connection entirely.
+- **Constraint (user-reported):** EuControl accepts only one Avid Control at a time. Only other EUCON hardware on hand: a Euphonix Artist Control (4 faders); no Artist Mix or S1. EQ and DYN share one 8-knob page, so the bridge **switches pages on D-Command knob touch**.
+- **24 channels:** EuControl publishes all 24 tracks to the one surface (docs/protocol-eucon.md, "Channel coverage"). Pending test: whether the surface commands object N directly.
 
 ## Planned module layout
 

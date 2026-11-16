@@ -164,7 +164,11 @@ Additional kinds from E9:
 
 Dynamics page labels for bx_console (E9, `8e 67 00 0..7`): C Release Time, C Attack Time, C Ratio, C Threshold, X Release Time, X Attack Time, X Ratio, X Threshold. Value text (`8e 66`): `0.40 s`…`4.00 s`, `Off`/`On`, `5.0:1`…, `+10.0 dB`…`-20 dB`, `0 dB`/`-30 dB` (two-state), `-60.0 dB`…`+10.0 dB`. Switch-type parameters (attack Off/On, X ratio) use the same knob messages; the value text shows the discrete states.
 
-**Design consequence:** a surface has **one 8-knob page active at a time** (EQ *or* Dynamics). The D-Command's EQ and DYN sections are both live at once. Options: emulate **two surfaces** (one held on EQ, one on Dynamics), or page-switch behind the scenes. Whether EuControl accepts two Avid Control surfaces at once, each with its own page, is untested.
+**Design consequence:** a surface has **one 8-knob page active at a time** (EQ *or* Dynamics), while the D-Command's EQ and DYN sections are both live. The user reports that EuControl allows **only one Avid Control** at a time (not tested here), which rules out two surfaces. Plan: **switch pages on knob touch**. D-Command EQ/DYN encoders are touch-sensitive (touch record precedes the deltas), and EuControl relabels within the same ms of a page-button press (E9).
+
+## Channel coverage (E1–E10)
+
+EuControl publishes `0x82` state for **objects 1..24** (all 24 tracks of the session) on ~40 params (incl. 9 fader, 13 mute, 14 solo, 18 select, 44/65 pan), sends meters for channels 1..24, and a `0x95` list of 24 entries. CONFIRMED. HYPOTHESIS: a surface can **command** any object 1..24 directly (no 8-channel bank), so one emulated Avid Control covers all 24 D-Command faders. Resolve: move the iPad fader for track 17 and check the object number.
 
 `ctx` is `f8 8d 98` from the iPad and `00 00 00` from EuControl. HYPOTHESIS: a surface-side handle that EuControl ignores.
 
