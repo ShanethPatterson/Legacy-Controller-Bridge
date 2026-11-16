@@ -106,7 +106,7 @@ Each TCP stream is a back-to-back sequence of messages with **no outer envelope*
 | Size rule | Leads |
 |-----------|-------|
 | Fixed | `00`=8, `03`=4, `04`=4, `0c`=4, `23`=4, `0a`=80, `82`=16, `83`=12, `8d`=20, `90`=52, `93`=12, `99`=12 |
-| u32 total length at offset 4 | `80 84 88 89 8a 8b 95 9a 0b 0d` |
+| u32 total length at offset 4 | `80 84 88 89 8a 8b 8c 95 9a 0b 0d` (`8c`: one 12 B instance `8c 00 03 00 0000000c 00000000`, then `80 05` "Pro Tools 26Mac"; bridge dump 2026-11-16 14:27:49. Length rule HYPOTHESIS from one sample, but the rest of that dump frames cleanly with it) |
 | u32 total length at offset 12 / 16 / 20 | `86` / `8e` / `8f` |
 | header + u32 payload length | `96`: 16 + len@12 |
 
@@ -123,6 +123,7 @@ Message shapes decoded so far:
 | `86` | `86 000000 [u32 obj] [u32 param] [u32 len] [u32 strlen] [text]` | Text value for a control, e.g. obj 1 param 11 = `"  1.3 dB"` (fader readout) | CONFIRMED shape; param meanings HYPOTHESIS |
 | `8e` / `8f` | header + len@16 / len@20, then strlen + string | Labels / definitions (`"Pan"`, `"NEW\r\nWINDOW"`, icon names, `"Arial Bold"`); `8f 02 nn kk` sent per strip | HYPOTHESIS: layout description pushed to the surface at connect |
 | `89` | len@4, icon name + binary | Icon/image data | HYPOTHESIS |
+| `87` | unknown | Seen once from EuControl at a connect (bridge run 26); the bridge could not frame it and dropped 32 KB. No sample kept | unknown |
 | `95` | `95 000000 [u32 len] [u32 count] [count × (level u8, object u8, 00 00)]` | **Live channel level stream**, about 30 msgs/s while audio plays (all tracks, or single-entry updates). Level = low 7 bits: 0 = silence, **85 = −20 dBFS, 127 = 0 dBFS**; **bit 7 = clip** | Layout CONFIRMED (E6: ch1 −20 dB → `55 01 00 00`). 0 dB = 127 CONFIRMED (bridge dump, live sig-gen sweep 2026-11-16 13:39). Bit 7 = clip CONFIRMED (bridge drives the Clip LED from it; user verified on hardware). Linear dB between and below the anchors: HYPOTHESIS. The `9a 01` level records only change slowly (held), so the bridge meters from `95` |
 | `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB**: CONFIRMED (E6: ch1 Signal Generator −20 dB → `-1999` = −19.99 dB; silent channels `-14400` = −144.00). **Which tap point is HYPOTHESIS**: in E8 this record stayed at −19.99 while the gate was cutting 20 dB and the iPad signal meter showed nothing, so it is probably pre-insert/input, not post-fader. Resolve: same tone with no plugin, fader at −10 dB. Bytes 16–19 = `00000000` when silent, `00 ab ab ab` (with a few variants) when signal is present: meaning unknown. Bytes 8–11 always `08 00 30 0f` |
 | `99` | fixed 12 B `99 00 ff 05 00 05 01 00 00 00 03 97` | Sent at a PT focus change, followed by ordinary messages. Bytes 8–11 are **not** a length: two instances carry the same value but are followed by different amounts of data | CONFIRMED |
