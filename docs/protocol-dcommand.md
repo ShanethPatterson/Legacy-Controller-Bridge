@@ -22,6 +22,7 @@ Status tags:
 | S10 | `captures/dcmd__meters__track1_siggen_m06db.pcap` | **Labeled**, live. Track 1 Signal Generator changed to −6 dB. |
 | S11 | `captures/dcmd__meters__track1_siggen_m40db.pcap` | **Labeled**, live. Track 1 Signal Generator changed to −40 dB. |
 | S12 | `captures/dcmd__meters__track2_siggen_m16db__track1_m40db.pcap` | **Labeled**, live. Signal Generator copied to track 2, set to −16 dB; track 1 stays at −40. |
+| S13 | `captures/dcmd__pt_quit__session_open.pcap` | **Labeled (R2b)**, live. PT quit with a session open; 60 s afterwards. |
 | S3 | `captures/dcmd__coldboot_handshake__pt_launch.pcap` | **Labeled (R1)**, captured live on the host's en11. Console running with PT quit → console power-cycled → idle → PT launched → session opened. 222 s. |
 
 ## Endpoints (S1)
@@ -64,7 +65,7 @@ Sequence spaces:
 | 0xE1 | unit→bcast | 34 B announce | Announce while **claimed** by a host (starts right after the unit acks 0xE2) | CONFIRMED (S3) |
 | 0xB0 | host→bcast | none | Sent by the host at PT launch, 2 ms before its first 0xE2 | CONFIRMED (S3). Whether a unit *requires* it is untested (Phase 3) |
 | 0xE2 | host→unit | none | **Claim**: the unit acks and switches 0xE0→0xE1. Uses host seq 1 | CONFIRMED (S3) |
-| 0xE3 | host→unit | none | Seen in S1 only (seq 2, mid-session). Not in S3 | HYPOTHESIS: re-claim/resync. Resolve: R2b |
+| 0xE3 | host→unit | none | **Release**: on PT quit the host sends 0xE3 to both units in the same ms. The unit acks it and immediately switches to 0xE0 with the host MAC **zeroed** | CONFIRMED (S13). In S1, E3 followed by a fresh E2 = release + re-claim |
 | 0xA0 | unit→host | none | Ack (ack field = acked seq). The only unit→host unicast type in S1 | HYPOTHESIS (strong) |
 | 0x00 | host→unit | TLV records | LED, LED ring, display, and 7-segment writes | HYPOTHESIS (strong; see below) |
 | 0x00 | unit→host | TLV records, one per message in S2 | Input events: switches, touches, encoder deltas | HYPOTHESIS (strong; see below) |
@@ -77,7 +78,7 @@ S1 contains no unit→host input events. S2 contains 181 of them (all type 0x00,
 
 | Body off | Size | Content in S1 | Status |
 |----------|------|---------------|--------|
-| 0 | 6 | MAC of the current or last host. Zeros after a console power cycle; kept through a PT quit (still present in 0xE0 announces) | CONFIRMED (S3) |
+| 0 | 6 | MAC of the claiming host. Zeroed on power-up (S3) and on a clean 0xE3 release (S13). It was still present in 0xE0 announces at the start of the live session (PT had quit before the capture started) | CONFIRMED values. HYPOTHESIS: MAC retained = the claim ended without 0xE3 (e.g. timeout or crash) |
 | 6 | 4 | `00000003` | CONFIRMED value; meaning unknown |
 | 10 | 4 | F: `0000000d`, M: `0000000c` | CONFIRMED value; HYPOTHESIS: unit/product ID |
 | 14 | NUL-term | `v10.0.0.0` | CONFIRMED. HYPOTHESIS: firmware/protocol version |
