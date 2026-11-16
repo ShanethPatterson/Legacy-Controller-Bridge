@@ -3,7 +3,7 @@
 import struct
 import unittest
 
-from bridge.meters import gr_bits, level_bits, parse_container
+from bridge.meters import gr_bits, level_bits, parse_container, parse_levels
 
 
 def segments(bits: int) -> int:
@@ -32,7 +32,11 @@ class Container(unittest.TestCase):
         level = bytes([0x10, 0x01, 0, 0]) + struct.pack("!I4si4s", 7, bytes.fromhex("0800300f"), -2000, bytes(4))
         gr = bytes([0x10, 0x03, 0, 0]) + struct.pack("!I4siII", 0x1000_0007, bytes.fromhex("0800300f"), 0, 152, 0)
         msg = bytes.fromhex("9a01000000000000") + level + gr
-        self.assertEqual(list(parse_container(msg)), [("level", 7, -2000), ("gr", 7, 152)])
+        self.assertEqual(list(parse_container(msg)), [("gr", 7, 152)])
+
+    def test_live_level_stream(self):                 # E6: ch1 sig gen -20 dB -> 0x55
+        msg = bytes.fromhex("95000000" "00000014" "00000002" "55010000" "00020000")
+        self.assertEqual(list(parse_levels(msg)), [("level", 1, -2000), ("level", 2, -14400)])
 
 
 if __name__ == "__main__":

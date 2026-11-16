@@ -177,4 +177,13 @@ METER_SILENCE_CENTI_DB = -14400
 METER_SEGMENT_ANCHORS = ((-60.0, 1), (-40.0, 3), (-20.0, 10), (-16.0, 13), (-6.0, 23), (0.0, 29))
 METER_CLIP_BIT = 31
 GR_TOP_BIT = 30                        # gain reduction lights downward from just below Clip
+# 0x95 = live level stream (~30/s): [u32 len][u32 count] then count x [level u8][object u8][00 00].
+# The 9a 01 level records barely change (held/slow), so the left column uses this stream.
+LEVEL_STREAM_LEAD = 0x95
+LEVEL_COUNT_OFFSET = 8
+LEVEL_ENTRIES_OFFSET = 12
+LEVEL_ENTRY_LEN = 4
+LEVEL_BYTE_REF, LEVEL_BYTE_REF_DB = 85, -20.0   # CONFIRMED: E6 sig gen -20 dB on ch1 -> 0x55
+LEVEL_BYTES_PER_DB = 2.0               # HYPOTHESIS: scale unmeasured; calibrate with a sig-gen sweep
+LEVEL_BYTE_MASK = 0x7F                 # HYPOTHESIS: values >= 128 seen; bit 7 meaning unknown
 METER_SEND_INTERVAL_S = 0.033          # at most ~30 meter frames/s per unit, only when changed
