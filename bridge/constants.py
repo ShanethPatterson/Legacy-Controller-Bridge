@@ -187,5 +187,5 @@ LEVEL_ENTRY_LEN = 4
 # Linear between and below the two points is HYPOTHESIS (2.1 bytes/dB); 127 is the 7-bit maximum.
 LEVEL_BYTE_ANCHORS = ((85, -20.0), (127, 0.0))
 LEVEL_BYTE_MASK = 0x7F
-LEVEL_CLIP_FLAG = 0x80                 # HYPOTHESIS: set on tracks whose held 9a 01 level is >= 0 dB (mix dump 13:34)
+LEVEL_CLIP_FLAG = 0x80                 # CONFIRMED: drives the Clip LED correctly (user, hardware 2026-11-16)
 METER_SEND_INTERVAL_S = 0.033          # at most ~30 meter frames/s per unit, only when changed
