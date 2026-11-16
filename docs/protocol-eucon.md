@@ -7,6 +7,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | ID | File | Notes |
 |----|------|-------|
 | E1 | `captures/ipadctl__app_launch_connect__pt_quit.pcap` | Avid Control app (iPad, 192.0.2.124) launched and connected to EuControl 2026.4.0.23 on the Mac. PT quit. Captured live on en0 + en11 (iPad MAC + all mDNS). An older app connection (Mac:52923 → iPad:50678, SYN not captured) was still alive at the start. |
+| E2 | `captures/ipadctl__app_launch_connect__pt_quit__run2.pcap` | Same as E1, repeated after closing the app (new connection Mac:53273 → iPad:50691). Used to diff the handshake. |
 
 ## Phase 1 gate
 
@@ -15,7 +16,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | Transport | **TCP**. EuControl is the **client** and connects to the surface. Two connections per surface, both to the port advertised in mDNS | CONFIRMED (E1) |
 | Discovery | mDNS/Bonjour. The surface advertises `_EuConProxy._tcp` (instance `Avid Control (Avid Control-E6F3) E6F3`, SRV port 51251). EuControl advertises `_avid-dof._tcp` instances `EUCON_MC`, `EUCON_Workstation`, `EUCON_Node_Observer`, each suffixed with `60-3E-5F-8A-28-F4` | CONFIRMED (E1) |
 | Plaintext? | **Yes** for this device: entropy 2.0–2.8 bits/byte on every TCP flow, no TLS record headers, readable strings (`2026.4.0.23`, `Shanes-MacBook-Pro-2024`, `Connected`, `Avid Control-E6F3`, `Arial Bold`, icon names) | CONFIRMED (E1, `analysis/entropy.py`) |
-| Device authentication | **No evidence in one run.** The client hello carries version, hostname and a MAC. The surface reply carries its IP and an ID, and the client then streams state at once (+16 ms). No pairing prompt was reported. A challenge/response can't be ruled out from one run | HYPOTHESIS: none. Resolve: E2 (repeat connect; diff the hellos and replies) |
+| Device authentication | **No in-band challenge/response.** The only enrollment is a one-time manual **"Add"** of the surface in EuControl, which the user reports doing once (likely a whitelist keyed on the surface's identity; what EuControl stores is unknown) | CONFIRMED (E1 vs E2, see below) |
 | Hardware Artist surfaces use the same protocol? | Unknown | Needs one `artistctl__eucontrol_launch…` capture |
 
 ## Connection setup (E1, connection Mac:53106 → iPad:51251)
@@ -30,6 +31,15 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | 41.171+ | Mac→iPad | ~93 KB | State stream: runs of 8-byte records such as `00 13 0c 00 00 00 00 01`, plus strings (`Connected`, font names, icon names) |
 
 The surface reply has several 8-byte little-endian values such as `68 d4 29 07 01 00 00 00` (0x10729d468). These look like process-memory pointers, i.e. uninitialized struct fields. **When diffing two runs, expect these to differ even if there is no challenge.**
+
+## Handshake diff, E1 vs E2
+
+- Surface greeting (8 B): identical.
+- Client hello (111 B): differs only at offsets 55–56, 64 and 87–88. Each sits inside an 8-byte little-endian value of the form `0x0000000c_xxxxxxxx`, i.e. process heap pointers. Version, hostname and MAC are identical.
+- Surface reply (80 B): differs at bytes 2–3 (`38 05` vs `66 07`, unexplained) and inside pointer-shaped LE64 values.
+- **The client's next 4,861 bytes after the hello are byte-identical across runs.** The first difference, at stream offset 4972, is a single byte (`0x32`→`0x33`) inside a record, which looks like a counter or state value. A challenge/response would make the client's first post-hello bytes depend on per-run surface values; they don't.
+
+Verdict: EUCON (Avid Control app ↔ EuControl 2026.4.0.23) is **plaintext with no cryptographic device authentication**. Gate passed for this device type. The remaining gate risk is that hardware Artist surfaces could identify or handshake differently (see the open request in capture-requests.md).
 
 ## Leads (not evidence)
 
