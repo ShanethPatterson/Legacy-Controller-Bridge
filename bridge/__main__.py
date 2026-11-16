@@ -291,21 +291,22 @@ class Bridge:
         if param == PARAM_FOCUS_TRACK and value and self.controls.get(obj, {}).get(param) != value and not self.status:
             self.loop.create_task(self.sections.prime())     # EQ/DYN now follow another track
         self.controls.setdefault(obj, {})[param] = value
+        if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
+            # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
+            if param == PARAM_MUTE:
+                self.update_mute(track, bool(value))
+            else:
+                (self.soloed.add if value else self.soloed.discard)(track)
+                any_solo = bool(self.soloed)          # Solo Clear lights while anything is soloed
+                self.worker.command(MAIN_UNIT, lambda st: st.set_led(*SOLO_CLEAR, any_solo))
+            self.refresh_mute_leds()
         where = self.strip_for(obj)
         if where is None:
             return
         unit, strip = where
         if param == PARAM_FADER and where not in self.touched:
             self.worker.command(unit, lambda st: st.set_fader(strip, eucon_to_dcmd(value)))
-        elif param in (PARAM_MUTE, PARAM_SOLO):
-            track = self.track_for(obj)          # known: strip_for() succeeded above
-            if param == PARAM_MUTE:
-                self.update_mute(track, bool(value))
-            else:
-                (self.soloed.add if value else self.soloed.discard)(track)
-                self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_SOLO, bool(value)))
-            self.refresh_mute_leds()
-        elif param in STATE_TO_SWITCH:
+        elif param in STATE_TO_SWITCH and param != PARAM_MUTE:   # mute LEDs come from refresh_mute_leds()
             self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
 
     def meter_from_eucon(self, kind: str, obj: int, value: int) -> None:
