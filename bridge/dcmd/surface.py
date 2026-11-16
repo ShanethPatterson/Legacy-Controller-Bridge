@@ -56,9 +56,9 @@ def is_knob(a: int, b: int) -> bool:
 
 
 def is_fader_touch(event: Event) -> bool:
-    return isinstance(event, Switch) and event.b == FADER_TOUCH_B
+    return isinstance(event, Switch) and event.b == FADER_TOUCH_B and event.a < METER_STRIPS
 
 
 def is_touch(event: Event) -> bool:
     """Touch sensor (fader or knob) rather than a button."""
-    return isinstance(event, Switch) and (event.b == FADER_TOUCH_B or is_knob(event.a, event.b))
+    return isinstance(event, Switch) and (is_fader_touch(event) or is_knob(event.a, event.b))

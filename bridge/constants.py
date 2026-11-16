@@ -146,3 +146,19 @@ DYN_SECTION = 0x1B
 DYN_KNOBS = {   # role -> addr_b; roles are matched against EuControl knob labels
     "knee": 0x1F, "ratio": 0x22, "attack": 0x25, "release": 0x26, "gain": 0x27, "threshold": 0x2A,
 }
+
+# --- EUCON plug-in page knobs (0x8d; docs/protocol-eucon.md "Plugin / EQ page knobs") ---
+KNOB_LEAD = 0x8D
+KNOB_CTX = bytes.fromhex("f88d98")     # iPad's knob-page handle; fixed across sessions, registered by the replayed setup
+KNOB_KIND_TOUCH, KNOB_KIND_PUSH, KNOB_KIND_VALUE = 0x00, 0x01, 0x02
+KNOB_KIND_SELECT, KNOB_KIND_IN = 0x08, 0x09
+KNOB_KIND_POSITION = 0x64              # EuControl -> surface: knob position 0..999
+KNOB_KIND_ENTER_CHANNEL = 0x0B         # iPad sent 8d 0b 04 00 01 <ctx> .. 82 before its first page change (E9)
+ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE = 0x04, 0x82
+KNOB_GROUP, PAGE_GROUP = 0x00, 0x01
+PAGE_EQ, PAGE_DYNAMICS = 3, 2          # page-button indices (labels from 8e 67 01 N, E9)
+KNOB_MAX = 999
+KNOB_SLOTS = 8
+LABEL_LEAD = 0x8E
+LABEL_SUB_NAME, LABEL_SUB_VALUE = 0x67, 0x66
+ENCODER_STEP = 4                       # EuControl knob units per D-Command encoder count (tunable)

@@ -1,0 +1,159 @@
+"""D-Command EQ and DYN sections <-> the emulated Avid Control's plug-in knob page.
+
+Both sections share EuControl's single 8-knob page, so touching a knob first switches the page (EQ or
+Dynamics). D-Command knobs are matched to EuControl knob slots by label, so any plug-in works.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import struct
+from collections.abc import Callable
+
+from bridge.constants import (
+    DYN_KNOBS, DYN_SECTION, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_KNOBS, EQ_SECTION,
+    KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_POSITION, KNOB_KIND_SELECT, KNOB_KIND_TOUCH,
+    KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME, LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ,
+    PAGE_GROUP, KNOB_KIND_PUSH, RING_CCW_BIT, RING_LEDS,
+)
+from bridge.text import abbreviate
+
+log = logging.getLogger(__name__)
+KNOB_MSG = struct.Struct("!BBBBB3s8si")
+LABEL_WAIT_S = 0.15                    # time for EuControl to relabel after a page change (E9: same ms)
+SECTION_DISPLAY_CELL = 0x00            # S2: EQ value text at 1a/00, DYN at 1b/00
+EQ_BAND_LABEL = {"LF": "lo", "LMF": "lo mid", "HMF": "hi mid", "HF": "hi"}
+EQ_ROLE = ("q", "freq", "gain")
+TOGGLE_Q_BANDS = ("LMF", "HMF")      # EuControl EQ page: these slots toggle Freq <-> Q (E7)
+
+Send = Callable[[bytes], "asyncio.Future"]
+LedSink = Callable[[int, int, int | None], None]          # (section, addr_b, ring bit or None)
+TextSink = Callable[[int, int, str], None]                 # (section, cell, text)
+
+
+def knob_msg(kind: int, group: int, idx: int, value: int) -> bytes:
+    return KNOB_MSG.pack(KNOB_LEAD, kind, group, idx, 0, KNOB_CTX, bytes(8), value)
+
+
+def ring_bit(position: int) -> int:
+    return RING_CCW_BIT - round(max(0, min(KNOB_MAX, position)) * (RING_LEDS - 1) / KNOB_MAX)
+
+
+class Sections:
+    def __init__(self, send: Send, ring: LedSink, text: TextSink):
+        self.send, self.ring, self.text = send, ring, text
+        self.labels: dict[int, str] = {}       # slot -> knob name (lowercased)
+        self.values: dict[int, str] = {}       # slot -> value text
+        self.positions: dict[int, int] = {}    # slot -> 0..999
+        self.page: int | None = None
+        self.channel_mode = False
+        self.touched: dict[tuple[int, int], int] = {}     # (section, addr_b) -> slot while touched
+
+    # ---------- EuControl -> state ----------
+    def on_label(self, sub: int, group: int, idx: int, text: str) -> None:
+        if group != KNOB_GROUP or idx >= KNOB_SLOTS:
+            return
+        if sub == LABEL_SUB_NAME:
+            self.labels[idx] = text.strip().lower()
+        elif sub == LABEL_SUB_VALUE:
+            self.values[idx] = text.strip()
+            for (section, _b), slot in self.touched.items():
+                if slot == idx:
+                    self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.values[idx]))
+
+    def on_knob(self, kind: int, group: int, idx: int, value: int) -> None:
+        if kind == KNOB_KIND_POSITION and group == KNOB_GROUP:
+            self.positions[idx] = value
+            for section, addr_b in self.controls_for_slot(idx):
+                self.ring(section, addr_b, ring_bit(value))
+
+    # ---------- mapping ----------
+    def eq_target(self, addr_b: int) -> tuple[str, str] | None:
+        for band, roles in EQ_KNOBS.items():
+            if addr_b in roles:
+                return band, EQ_ROLE[roles.index(addr_b)]
+        return None
+
+    def find_slot(self, section: int, addr_b: int) -> int | None:
+        if section == EQ_SECTION and (target := self.eq_target(addr_b)):
+            band, role = target
+            prefix = EQ_BAND_LABEL[band]
+            # Lo/Hi Mid show Freq or Q in one slot (toggled by Select), so their Q knobs share the Freq slot.
+            accepted = {"q", "freq"} if role in ("q", "freq") and band in TOGGLE_Q_BANDS else {role}
+            for slot, name in self.labels.items():
+                if not name.startswith(prefix + " "):
+                    continue
+                rest = name[len(prefix) + 1:]
+                if prefix in ("lo", "hi") and rest.startswith("mid"):     # "lo freq" must not match "lo mid freq"
+                    continue
+                if rest.split()[0] in accepted:
+                    return slot
+            return None
+        if section == DYN_SECTION:
+            role = next((r for r, b in DYN_KNOBS.items() if b == addr_b), None)
+            matches = [s for s, n in self.labels.items() if role and role in n]
+            return min(matches, key=lambda s: (not self.labels[s].startswith("c "), s)) if matches else None
+        return None
+
+    def controls_for_slot(self, slot: int) -> list[tuple[int, int]]:
+        out = [(sec, b) for (sec, b), s in self.touched.items() if s == slot]
+        if out:
+            return out
+        if self.page == PAGE_EQ:
+            return [(EQ_SECTION, b) for roles in EQ_KNOBS.values() for b in roles
+                    if self.find_slot(EQ_SECTION, b) == slot and not self.eq_target(b)[1] == "q"]
+        if self.page == PAGE_DYNAMICS:
+            return [(DYN_SECTION, b) for b in DYN_KNOBS.values() if self.find_slot(DYN_SECTION, b) == slot]
+        return []
+
+    # ---------- D-Command -> EuControl ----------
+    async def ensure_page(self, section: int) -> None:
+        page = PAGE_EQ if section == EQ_SECTION else PAGE_DYNAMICS
+        if self.page == page:
+            return
+        if not self.channel_mode:
+            await self.send(knob_msg(KNOB_KIND_ENTER_CHANNEL, ENTER_CHANNEL_GROUP, 0, ENTER_CHANNEL_VALUE))
+            self.channel_mode = True
+        for pressed in (1, 0):
+            await self.send(knob_msg(KNOB_KIND_PUSH, PAGE_GROUP, page, pressed))
+        self.page = page
+        self.labels.clear()
+        await asyncio.sleep(LABEL_WAIT_S)
+        log.info("page %s -> labels %s", "EQ" if page == PAGE_EQ else "Dynamics", [self.labels.get(i) for i in range(KNOB_SLOTS)])
+
+    async def touch(self, section: int, addr_b: int, pressed: bool) -> None:
+        if pressed:
+            await self.ensure_page(section)
+            slot = self.find_slot(section, addr_b)
+            if slot is None:
+                log.info("no EuControl knob for %02x/%02x (labels %s)", section, addr_b, self.labels)
+                return
+            if section == EQ_SECTION and await self.fix_q_mode(addr_b, slot):
+                slot = self.find_slot(section, addr_b) or slot
+            self.touched[(section, addr_b)] = slot
+            log.info("knob %02x/%02x -> slot %d %r", section, addr_b, slot, self.labels.get(slot))
+            await self.send(knob_msg(KNOB_KIND_TOUCH, KNOB_GROUP, slot, 1))
+            if slot in self.values:
+                self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.values[slot]))
+        elif (slot := self.touched.pop((section, addr_b), None)) is not None:
+            await self.send(knob_msg(KNOB_KIND_TOUCH, KNOB_GROUP, slot, 0))
+
+    async def fix_q_mode(self, addr_b: int, slot: int) -> bool:
+        """Lo/Hi Mid share one slot for Freq and Q; flip it with the per-knob Select to match the touched knob."""
+        band, role = self.eq_target(addr_b)
+        want_q, is_q = role == "q", self.labels.get(slot, "").endswith(" q")
+        if band in TOGGLE_Q_BANDS and role in ("q", "freq") and want_q != is_q:
+            for pressed in (1, 0):
+                await self.send(knob_msg(KNOB_KIND_SELECT, KNOB_GROUP, slot, pressed))
+            await asyncio.sleep(LABEL_WAIT_S)
+            return True
+        return False
+
+    async def turn(self, section: int, addr_b: int, delta: int) -> None:
+        slot = self.touched.get((section, addr_b))
+        if slot is None:
+            return
+        target = self.positions.get(slot, KNOB_MAX // 2) + delta * ENCODER_STEP
+        self.positions[slot] = max(0, min(KNOB_MAX, target))
+        await self.send(knob_msg(KNOB_KIND_VALUE, KNOB_GROUP, slot, target))

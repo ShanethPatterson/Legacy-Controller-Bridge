@@ -20,16 +20,18 @@ import time
 from bridge.constants import (
     BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_OFF, LED_ON, NAME_CELL,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
-from bridge.dcmd.surface import FaderMove, Switch, is_fader_touch
+from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
 from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
+from bridge.sections import Sections
 from bridge.text import abbreviate
 
 log = logging.getLogger("bridge")
+SECTION_UNIT = "D-CMD-M"               # EQ and DYN sections live on the main unit
 
 SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT}
 STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT: SWITCH_SELECT}
@@ -57,12 +59,32 @@ class Bridge:
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
+        self.sections = Sections(self.surface_send, self.section_ring, self.section_text)
+        surface.on_label = self.sections.on_label
+        surface.on_knob = self.sections.on_knob
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
         self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event)))
 
+    async def surface_send(self, msg: bytes) -> None:
+        if self.surface.ready.is_set():
+            await self.surface.send_raw(msg)
+
+    def section_ring(self, section: int, addr_b: int, bit: int | None) -> None:
+        self.worker.command(SECTION_UNIT, lambda st: st.set_ring(section, addr_b, bit))
+
+    def section_text(self, section: int, cell: int, text: str) -> None:
+        self.worker.command(SECTION_UNIT, lambda st: st.set_text(section, cell, text))
+
     async def from_console(self, event) -> None:
+        if event.unit == SECTION_UNIT and not isinstance(event, FaderMove) and event.a in (EQ_SECTION, DYN_SECTION) \
+                and is_knob(event.a, event.b):
+            if isinstance(event, EncoderTurn):
+                await self.sections.turn(event.a, event.b, event.delta)
+            else:
+                await self.sections.touch(event.a, event.b, event.pressed)
+            return
         if isinstance(event, Switch) and is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)

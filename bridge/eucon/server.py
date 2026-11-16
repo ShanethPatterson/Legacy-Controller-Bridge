@@ -39,6 +39,10 @@ TAIL_DELAY_S = 0.5                       # replay the iPad's post-init messages 
 
 ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
 TextHandler = Callable[[int, int, str], None]         # (object, param, text)
+LabelHandler = Callable[[int, int, int, str], None]   # 0x8e: (sub, group, index, text)
+KnobHandler = Callable[[int, int, int, int], None]    # 0x8d: (kind, group, index, value)
+LABEL_LEAD = 0x8E
+KNOB_LEAD = 0x8D
 
 
 class Surface:
@@ -50,6 +54,8 @@ class Surface:
         self.focus = focus or []                      # strip-binding burst (iPad on PT focus), replayed last
         self.on_control = on_control or (lambda *_: None)
         self.on_text: TextHandler = lambda *_: None
+        self.on_label: LabelHandler = lambda *_: None
+        self.on_knob: KnobHandler = lambda *_: None
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
@@ -124,6 +130,11 @@ class Surface:
             if param == PARAM_TRACK_NUMBER and text.isdigit():
                 self.track_objects[int(text)] = obj
             self.on_text(obj, param, text)
+        elif msg[0] == LABEL_LEAD:
+            strlen = struct.unpack_from("!I", msg, 20)[0]
+            self.on_label(msg[1], msg[2], msg[3], msg[24:24 + strlen].decode("latin1"))
+        elif msg[0] == KNOB_LEAD:
+            self.on_knob(msg[1], msg[2], msg[3], struct.unpack_from("!i", msg, 16)[0])
         elif msg[0] == CONTROL_LEAD:
             _, _, obj, param, value = CONTROL.unpack(msg)
             if self.state.get((obj, param)) != value:
@@ -150,6 +161,12 @@ class Surface:
     async def _discard(reader: asyncio.StreamReader) -> None:
         while await reader.read(READ_SIZE):
             pass
+
+    async def send_raw(self, msg: bytes) -> None:
+        if self.data_writer is None or not self.ready.is_set():
+            raise ConnectionError("EuControl not connected")
+        self.data_writer.write(msg)
+        await self.data_writer.drain()
 
     async def send_control(self, obj: int, param: int, value: int, flags: bytes = CONTROL_FLAGS_SURFACE) -> None:
         if self.data_writer is None or not self.ready.is_set():
