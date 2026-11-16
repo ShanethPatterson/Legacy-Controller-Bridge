@@ -254,6 +254,32 @@ So a switch survey needs no capture: read `rgn`/`id` off the display. LEDs share
 Counter-mode LEDs `14/05`–`14/08` (H:M:S:MS, H:M:S:F, Feet:Frms, Bars:Beats): `14/08` = Bars:Beats CONFIRMED (webcam); the other three
 are mapped by order (HYPOTHESIS).
 
+## Main-unit button sweep, 2026-11-16 16:08:10–16:10:28 (`captures/run/live2.pcap`, panel-level narration)
+
+Every switch on the main unit, pressed once per panel in reading order. Names are the user's panel narration. Individual
+labels are confirmed per switch (test mode `rgn`/`id`) only when a switch gets mapped.
+
+| Panel | Addresses, in press order |
+|-------|---------------------------|
+| Strip mode button (×3) | `10/10` |
+| Strip buttons, each M strip `00`–`07` | `12` `18`, `13` `19`, `21` `20`, `26` `23`, `27` `22` (pairs per row); encoder touch `0c`, `0d` |
+| Page down/up, Inserts, Pan, Bypass, Spill | `10/04`, `10/1a` `1b` `1c` `1e`, `10/05` |
+| Focus channel (Flip, Auto, Auto Enable, Switch Mode, …) | `10/13` `14` `16` `18` `15` `17` `19` |
+| Middle section | `10/10` `11` `12` |
+| Global section | `10/2c` `2d` `2e` (Solo Clear) `1f` `20` (Do to Sel/All) `30` `21` `22` `31` `34`–`3a`, `10/3b`–`40` (auto modes) |
+| DYN knob touches | `1b/1f` `25` `27` `26` `22` `2a` |
+| DYN buttons | `1b/04` `08` `07` `09` `0b` `03` `0c` `0d` `0e` `06` `14` `39` `3a` `12` `13` `11` `10` `02` `05` `1e` |
+| EQ buttons | `1a/38` `25` (shape), `04` `08` `07` `09` `0b` `03` `0c` `0d` `0e` `06` `14` `12` `13` `11` `10`, In `2a` `2e` `36` `3d`, `02` `05` `43` |
+| Transport area | `18/13` `15`–`1a` `1c`–`1f`, `18/0e`–`12`, `18/08` `01` `02`, `18/03`–`07`; jog wheel = encoder turns on `18/00` |
+| Timeline: Counter, Link, Edit T-line | `20/04` `03` `02` |
+| Assign: Outputs/Sends/Inserts, Make Active, Plug-in Auto | `10/0c`–`0f`, `10/06`–`09`, `10/0a` `0b` |
+| Soft keys | `1f/18` `1a` `1c` `19` `1b` `1d`, `1f/00`–`04` `14`, `1f/05`–`09` `15`, `1f/0a` `0c` `0e` `10` `12` `16`, `1f/0b` `0d` `0f` `11` `16` `17` |
+| Management: automation, up/down, go to, clear clip, all notes off | `1e/02` `01` `03`–`07` |
+| Save, Redo, Undo, Window management | `1d/03`–`0b` |
+| Nudge / Bank | `13/00` `01` `04` `05` |
+| Zoom/Navigate, arrows, Zoom 1–5 | `19/00`–`0a` |
+| Shift, Ctrl, Option, Alt | `21/00`–`03` |
+
 ## Unit broadcast SysEx (type 0x00, unit→bcast)
 
 Seen from M only, at t≈6 s, before any session existed:
