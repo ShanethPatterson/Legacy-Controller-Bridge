@@ -106,8 +106,9 @@ class Bridge:
     def refresh_mute_leds(self) -> None:
         for track in self.surface.track_objects:           # every track: un-muted ones must turn off too
             if where := strip_of(track):
-                unit, strip, value = *where, self.mute_led(track)
-                self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_MUTE, value))
+                unit, strip = where
+                # Bind now: these run later on the worker thread, after the loop variables have moved on.
+                self.worker.command(unit, lambda st, s=strip, v=self.mute_led(track): st.set_led(s, SWITCH_MUTE, v))
 
     def from_eucon(self, obj: int, param: int, value: int) -> None:
         where = self.strip_for(obj)
