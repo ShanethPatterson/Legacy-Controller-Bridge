@@ -301,11 +301,8 @@ class Bridge:
             self.worker.command(unit, lambda st, s=strip, v=value: st.set_led(s, SWITCH_MUTE, v))
 
     def from_eucon(self, obj: int, param: int, value: int) -> None:
-        if param == PARAM_FOCUS_TRACK and value and self.controls.get(obj, {}).get(param) != value and not self.status:
-            self.loop.create_task(self.sections.prime())     # EQ/DYN now follow another track
-        if param == PARAM_FOCUS_TRACK and (value or obj == self.focus_obj):
-            self.focus_obj = obj if value else None
-            self.push_section_meters()
+        if param == PARAM_FOCUS_TRACK:
+            self.focus_changed(obj, bool(value))
         self.controls.setdefault(obj, {})[param] = value
         if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
             # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
@@ -329,6 +326,16 @@ class Bridge:
         """Stereo tracks: L/R on the two columns. Mono: level left, dynamics gain reduction right (manual p.89/130)."""
         self.meter_inputs.setdefault(obj, {})[kind] = value
         self.push_meter(obj)
+
+    def focus_changed(self, obj: int, focused: bool) -> None:
+        """EuControl sets param 17 on the newly focused track; it need not clear the old one, so compare with ours."""
+        if focused and obj != self.focus_obj:
+            self.focus_obj = obj
+            if not self.status:
+                self.loop.create_task(self.sections.prime())     # EQ/DYN now follow this track
+        elif not focused and obj == self.focus_obj:
+            self.focus_obj = None
+        self.push_section_meters()
 
     def push_section_meters(self) -> None:
         """EQ/DYN section meters follow the focused track: its level, and its dynamics gain reduction if it has one."""
