@@ -91,3 +91,17 @@ PARAM_FADER_TOUCH = 12
 PARAM_TRACK_NUMBER = 30                # 0x86 text: track number of an object (object ids are per connection)
 TEXT_LEAD = 0x86
 TRACK_MAP_TIMEOUT_S = 15.0
+
+# --- Fader taper: (dB, D-Command position, EUCON value). PT's own readouts on each protocol, isotonic fit of
+#     S7 (D-Command motor+text) and E-series/bridge dumps (EUCON param 9 + param 11 text). 0 dB on the
+#     D-Command is 772 (S6: PT's default for new tracks); the fit gave 767. ---
+TAPER_ANCHORS = (
+    (None, 0, 0),                      # -inf
+    (-60, 84, 70), (-40, 144, 135), (-30, 196, 256), (-20, 301, 380), (-15, 399, 441),
+    (-10, 522, 524), (-6, 622, 614), (-3, 697, 682), (0, 772, 750), (3, 836, 818),
+    (6, 901, 886), (9, 962, 955), (12, 1023, 1023),
+)
+
+# --- Strip -> track mapping (S6: F strips 0-15 = faders 1-16, M strips 0-7 = faders 17-24) ---
+STRIP_TRACKS = {"D-CMD-F": 1, "D-CMD-M": 17}   # unit -> track number of its strip 0
+UNIT_STRIPS = {"D-CMD-F": 16, "D-CMD-M": 8}
