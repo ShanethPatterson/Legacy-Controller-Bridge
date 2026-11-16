@@ -110,11 +110,12 @@ UNIT_STRIPS = {"D-CMD-F": 16, "D-CMD-M": 8}
 PARAM_TRACK_NAME = 8                   # 0x86 text (29-track iPad session: obj 27 = "Click 1.cm")
 PARAM_MUTE = 13                        # surface: tap = value 1; EuControl: state 1/0
 PARAM_SOLO = 14
-PARAM_SELECT_CMD = 18                  # surface command
-PARAM_SELECT_STATE = 17                # EuControl state
+PARAM_SELECT = 18                      # surface tap command AND EuControl's per-track selection state (1/0)
+PARAM_FOCUS_TRACK = 17                 # set only on one selected track (focus/primary); not the selection set
+PARAM_TRACK_COLOR = 27                 # packed colour (negative i32), observed per track
 CONTROL_FLAGS_TAP = {PARAM_MUTE: bytes.fromhex("000001"), PARAM_SOLO: bytes.fromhex("000000"),
-                     PARAM_SELECT_CMD: bytes.fromhex("000003")}   # flags the iPad used (E5)
-SELECT_TAP_VALUE = {PARAM_SELECT_CMD: 0}                          # iPad sent select with value 0
+                     PARAM_SELECT: bytes.fromhex("000003")}       # flags the iPad used (E5)
+SELECT_TAP_VALUE = {PARAM_SELECT: 0}                              # iPad sent select with value 0
 # Surface messages that are user actions, stripped from replayed captures (fader, touch, mute, solo,
 # select, pan, pan touch, reset) and 0x8d knob kinds (touch, push, value, select, in).
 USER_ACTION_PARAMS = {9, 12, 13, 14, 18, 44, 46, 89}

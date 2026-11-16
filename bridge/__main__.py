@@ -18,9 +18,9 @@ import signal
 import time
 
 from bridge.constants import (
-    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_OFF, LED_ON, NAME_CELL, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT_CMD,
-    PARAM_SELECT_STATE, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT,
-    SWITCH_SOLO, UNIT_STRIPS,
+    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_OFF, LED_ON, NAME_CELL,
+    PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
+    SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import FaderMove, Switch, is_fader_touch
 from bridge.dcmd.worker import ConsoleWorker
@@ -31,8 +31,8 @@ from bridge.text import abbreviate
 
 log = logging.getLogger("bridge")
 
-SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT_CMD}
-STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT_STATE: SWITCH_SELECT}
+SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT}
+STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT: SWITCH_SELECT}
 
 
 def strip_of(track: int) -> tuple[str, int] | None:
@@ -137,12 +137,6 @@ class Bridge:
                 (self.soloed.add if value else self.soloed.discard)(track)
                 self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_SOLO, bool(value)))
             self.refresh_mute_leds()
-        elif param == PARAM_SELECT_STATE and value:
-            # EuControl never reports deselection (E5); a plain select is exclusive, so clear the others.
-            for other, first in STRIP_TRACKS.items():
-                for s_ in range(UNIT_STRIPS[other]):
-                    on = (other, s_) == where
-                    self.worker.command(other, lambda st, s_=s_, on=on: st.set_led(s_, SWITCH_SELECT, on))
         elif param in STATE_TO_SWITCH:
             self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
 

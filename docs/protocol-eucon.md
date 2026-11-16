@@ -84,8 +84,9 @@ Columns: surface → EuControl ("command") and EuControl → surface ("state").
 | 12 | Fader touch 1/0 | Touch echo | CONFIRMED (E4, E5) |
 | 13 | **Mute** press: value 1 per tap, no release message | Mute state 1/0 (toggled by PT) | CONFIRMED (E5: taps 11:26:18.63/23.20 → state 1 then 0) |
 | 14 | **Solo** press: value 1 per tap | Solo state 1/0. While ch1 was soloed, EuControl also set **obj 2 param 13 = 1** | CONFIRMED (E5: 29.86/33.20). Why obj 2 changes is unknown (implicit solo-mute?) |
-| 18 | **Select** press: value 0, flags `00 00 03` | → param 17 = 1 on the selected object, with params 63/64 refreshed | CONFIRMED (E5: obj2 at 37.53, obj1 at 38.46) |
-| 17 | n/a | Select state | CONFIRMED (E5) |
+| 18 | **Select** press: value 0, flags `00 00 03` | **Selection state for every track (1/0)**, multi-select included; deselection is reported | CONFIRMED (Phase 4 bridge dump: with tracks 5 and 7 selected in PT, param 18 = 1 on exactly those two objects and 0 on the other 27) |
+| 17 | n/a | Set on one selected track only (focus/primary selection), not the selection set. The earlier "select state" reading was wrong | CONFIRMED (bridge dump: only track 5 of the 5+7 selection had 17 = 1) |
+| 27 | n/a | Track colour, packed into a negative i32 (likely ARGB); tracks of the same colour share a value | HYPOTHESIS |
 | 44 | **Pan** knob gesture value. 500 at touch start; runs outside 0..1000 (signed i32 seen: −137, 1046) | n/a | HYPOTHESIS: per-gesture accumulator around 500; relative vs absolute unresolved |
 | 46 | Pan knob touch 1/0 | n/a | CONFIRMED (brackets every param-44 run) |
 | 65 | n/a | **Pan position**: high 16 bits = u16, **0 = hard L, 0x8000 = center, 0xFFFF = hard R**; low 16 bits are 0 | CONFIRMED (E5: 0x0000 at hard L 48.51, 0xFFFF at hard R 54.42, 0x8000 after center 56.50) |
