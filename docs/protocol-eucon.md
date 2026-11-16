@@ -15,6 +15,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E8 | `captures/ipadctl__meters__ch1_gate_gr_bypass_on_range3db.pcap` | 11:43:05–11:43:40. Ch1 Signal Generator −20 dB into the bx_console **gate** (range 20 dB). User: gate bypassed ≈11:43:14, back on ≈11:43:20, range reduced to 3 dB ≈11:43:26. User reports the ch1 signal meter on the iPad showed **nothing**; only the GR meter was lit. |
 | E9 | `captures/ipadctl__dyn_page__ch1_bxconsole_comp_exp_all_knobs.pcap` | 11:45:55–11:47:30. Select ch1 → channel page → **Dynamics** (bx_console). Narrated: C release ↓↑, C attack off/on, C ratio 5:1 → 1:1 → ∞:1, C threshold → −20 then reset to +10, X release 0.1–4 s, X attack off/on, X ratio 0 / −30 dB, X threshold −60 → +10, then each knob's "in" and "select" buttons (no effect), then Sends. |
 | E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
+| E11 | `captures/ipadctl__fader17_neginf_plus12_unity.pcap` | 11:51:40–11:52:23. iPad on the Pro Tools layout, track 17 fader −∞ → +12 → unity (user narration, 11:51:49 onward). |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -168,7 +169,7 @@ Dynamics page labels for bx_console (E9, `8e 67 00 0..7`): C Release Time, C Att
 
 ## Channel coverage (E1–E10)
 
-EuControl publishes `0x82` state for **objects 1..24** (all 24 tracks of the session) on ~40 params (incl. 9 fader, 13 mute, 14 solo, 18 select, 44/65 pan), sends meters for channels 1..24, and a `0x95` list of 24 entries. CONFIRMED. HYPOTHESIS: a surface can **command** any object 1..24 directly (no 8-channel bank), so one emulated Avid Control covers all 24 D-Command faders. Resolve: move the iPad fader for track 17 and check the object number.
+EuControl publishes `0x82` state for **objects 1..24** (all 24 tracks of the session) on ~40 params (incl. 9 fader, 13 mute, 14 solo, 18 select, 44/65 pan), sends meters for channels 1..24, and a `0x95` list of 24 entries. CONFIRMED. A surface **commands any object 1..24 directly**, with no 8-channel bank. CONFIRMED (E11: the iPad fader for track 17 was sent as obj 17 param 9, 294 msgs 0→1023→739, plus touch param 12; EuControl echoed obj 17 and settled it at 750). One emulated Avid Control covers all 24 D-Command faders.
 
 `ctx` is `f8 8d 98` from the iPad and `00 00 00` from EuControl. HYPOTHESIS: a surface-side handle that EuControl ignores.
 
