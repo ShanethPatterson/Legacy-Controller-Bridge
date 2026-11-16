@@ -26,35 +26,30 @@ RING_START = RING_MAX // 2              # center LED (bit 24)
 
 
 class Echo:
+    """Input -> desired state; Console.sync() turns state changes into records."""
+
     def __init__(self, console: Console):
         self.console = console
-        self.leds: dict[tuple, bool] = defaultdict(bool)
-        self.rings: dict[tuple, int] = defaultdict(lambda: RING_START)
-        self.meters: dict[str, dict[int, int]] = defaultdict(dict)
-        self.pending: dict[str, list[bytes]] = defaultdict(list)
+        self.knob_counts: dict[tuple, int] = defaultdict(lambda: RING_START)
 
     def handle(self, event) -> None:
         logging.info("%s", event)
-        key = (event.unit, event.a, event.b) if not isinstance(event, FaderMove) else None
+        state = self.console.units[event.unit].state
         if isinstance(event, FaderMove):
-            self.meters[event.unit][event.strip] = event.position * METER_COLUMN_LEDS // (FADER_MAX + 1)
-            self.pending[event.unit].append(codec.text(event.strip, NAME_CELL, f"{event.position:>6}"))
+            segments = event.position * METER_COLUMN_LEDS // (FADER_MAX + 1)
+            state.set_meter(event.strip, (codec.thermometer(segments), 0, 0, 0))
+            state.set_text(event.strip, NAME_CELL, f"{event.position:>6}")
         elif isinstance(event, EncoderTurn):
-            self.rings[key] = max(0, min(RING_MAX, self.rings[key] + event.delta))
-            led = RING_CCW_BIT - self.rings[key] // ENCODER_COUNTS_PER_LED   # clockwise = lower bit
-            self.pending[event.unit].append(codec.ring(event.a, event.b, led))
+            key = (event.unit, event.a, event.b)
+            self.knob_counts[key] = max(0, min(RING_MAX, self.knob_counts[key] + event.delta))
+            state.set_ring(event.a, event.b, RING_CCW_BIT - self.knob_counts[key] // ENCODER_COUNTS_PER_LED)
         elif isinstance(event, Switch) and event.pressed and not is_touch(event):
-            self.leds[key] = not self.leds[key]
-            self.pending[event.unit].append(codec.led(event.a, event.b, self.leds[key]))
+            state.set_led(event.a, event.b, not state.leds.get((event.a, event.b), False))
 
     def flush(self) -> None:
-        for name, recs in self.pending.items():
-            if recs:
-                self.console.send(self.console.units[name], recs)
-        self.pending.clear()
-        for name, strips in self.meters.items():
-            slots = {s: (codec.thermometer(n), 0, bytes(8)) for s, n in strips.items()}
-            self.console.send_meters(self.console.units[name], codec.meter_body(slots))
+        for unit in self.console.units.values():
+            if unit.claimed or unit.state.leds or unit.state.texts:
+                self.console.sync(unit)
 
 
 def main() -> None:

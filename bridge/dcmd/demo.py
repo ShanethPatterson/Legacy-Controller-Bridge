@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import struct
 import time
 
 from bridge.constants import INTERFACE
@@ -42,7 +43,8 @@ def main() -> None:
 
     bars = parse_pairs(args.meter, int)
     spares = parse_pairs(args.spare, bytes.fromhex)
-    slots = {strip: (codec.thermometer(bars.get(strip, 0)), 0, spares.get(strip, bytes(SPARE_LEN)))
+    slots = {strip: (codec.thermometer(bars.get(strip, 0)), 0,
+                     *struct.unpack("!II", spares.get(strip, bytes(SPARE_LEN))))
              for strip in set(bars) | set(spares)}
 
     sock = RawSocket(INTERFACE)
