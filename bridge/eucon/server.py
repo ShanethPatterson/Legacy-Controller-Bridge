@@ -30,11 +30,12 @@ from bridge.eucon.framing import is_known_lead, message_length
 
 log = logging.getLogger(__name__)
 CLIENT_HELLO_LEAD = 0x0A
+FOCUS_CHANGE_LEAD = 0x99                 # EuControl re-sync when another app comes to the front
 CONTROL_LEAD = 0x82
 CONTROL = struct.Struct("!B3sIIi")       # lead, flags, object, param, value
 READ_SIZE = 65536
 STATS_INTERVAL_S = 5.0
-TAIL_DELAY_S = 0.5                       # experiment: replay the iPad's post-init messages
+TAIL_DELAY_S = 0.5                       # replay the iPad's post-init messages this long after init/re-sync
 
 ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
 TextHandler = Callable[[int, int, str], None]         # (object, param, text)
@@ -54,6 +55,7 @@ class Surface:
         self.received: Counter = Counter()
         self.state: dict[tuple[int, int], int] = {}   # (object, param) -> last value from EuControl
         self.track_objects: dict[int, int] = {}       # track number -> object id (assigned per connection)
+        self._resync: asyncio.Task | None = None
         self._connections = 0
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -105,16 +107,17 @@ class Surface:
             self.ready.set()
             log.info("handshake done: reply + %d init messages sent", len(script.init))
             if self.replay_tail:
-                await asyncio.sleep(TAIL_DELAY_S)
-                writer.write(b"".join(script.tail))
-                await writer.drain()
-                log.info("replayed %d tail messages (registrations/subscriptions)", len(script.tail))
+                await self._send_tail(script, writer, "connect")
             if self.focus:
                 await asyncio.sleep(TAIL_DELAY_S)
                 patched = surface_script.personalize(replace(script, tail=self.focus), script.lmac, script.ip).tail
                 writer.write(b"".join(patched))
                 await writer.drain()
                 log.info("replayed %d focus messages (strip binding)", len(patched))
+        elif msg[0] == FOCUS_CHANGE_LEAD and self.ready.is_set() and self.replay_tail:
+            # The iPad answers each focus change by re-sending its setup/subscriptions (E5 11:26:15).
+            if self._resync is None or self._resync.done():
+                self._resync = asyncio.create_task(self._send_tail(script, writer, "focus change"))
         elif msg[0] == TEXT_LEAD:
             obj, param, _, strlen = struct.unpack_from("!IIII", msg, 4)
             text = msg[20:20 + strlen].decode("latin1").strip()
@@ -126,6 +129,12 @@ class Surface:
             if self.state.get((obj, param)) != value:
                 self.state[(obj, param)] = value
                 self.on_control(obj, param, value)
+
+    async def _send_tail(self, script, writer: asyncio.StreamWriter, reason: str) -> None:
+        await asyncio.sleep(TAIL_DELAY_S)
+        writer.write(b"".join(script.tail))
+        await writer.drain()
+        log.info("replayed %d tail messages (%s)", len(script.tail), reason)
 
     async def _heartbeat(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         drain = asyncio.create_task(self._discard(reader))

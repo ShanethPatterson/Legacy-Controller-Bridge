@@ -94,12 +94,14 @@ class Bridge:
         where = self.strip_for(obj)
         if where and obj in self.names and param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER):
             unit, strip, name = *where, abbreviate(self.names[obj])
+            log.info("name: %s strip %d = %r (%r)", unit, strip, name, self.names[obj])
             self.worker.command(unit, lambda st: st.set_text(strip, NAME_CELL, name))
 
 
 async def main_async(args) -> None:
     loop = asyncio.get_running_loop()
-    surface = Surface(surface_script.load(args.capture, drop_binding=args.no_binding), replay_tail=True)
+    surface = Surface(surface_script.load(args.capture, drop_binding=args.no_binding), replay_tail=True,
+                      dump_path=args.dump)
     bridge = Bridge(loop, surface)
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
@@ -119,6 +121,7 @@ def main() -> None:
     parser.add_argument("--capture", required=True, help="iPad connect capture to replay the surface handshake from")
     parser.add_argument("--port", type=int, default=EUCON_PORT)
     parser.add_argument("--no-binding", action="store_true", help="don't replay the recorded strip-binding messages")
+    parser.add_argument("--dump", help="append every byte EuControl sends to this file (for analysis)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     try:
