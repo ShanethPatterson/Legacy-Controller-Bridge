@@ -34,6 +34,14 @@ tcpdump -i en11 -U -w captures/live.pcap 'ether proto 0x885f or (vlan and ether 
 Wireshark: copy `dissectors/*.lua` into your personal Lua plugins folder
 (Wireshark → About → Folders).
 
+## Bridge (Phase 3: native D-Command driver)
+
+```sh
+.venv/bin/python -m bridge.dcmd.echo --seconds 60        # claim both units; buttons/faders/knobs echo back
+.venv/bin/python -m bridge.dcmd.demo --meter 0=10 --motor 0=772 --text 0=HELLO
+.venv/bin/python -m unittest discover -s tests -t .      # offline regression tests (replay captures if present)
+```
+
 ## Docs
 
 - `docs/protocol-dcommand.md`, `docs/protocol-eucon.md`: field tables, each field tagged CONFIRMED or HYPOTHESIS.
