@@ -9,6 +9,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E1 | `captures/ipadctl__app_launch_connect__pt_quit.pcap` | Avid Control app (iPad, 192.0.2.124) launched and connected to EuControl 2026.4.0.23 on the Mac. PT quit. Captured live on en0 + en11 (iPad MAC + all mDNS). An older app connection (Mac:52923 → iPad:50678, SYN not captured) was still alive at the start. |
 | E2 | `captures/ipadctl__app_launch_connect__pt_quit__run2.pcap` | Same as E1, repeated after closing the app (new connection Mac:53273 → iPad:50691). Used to diff the handshake. |
 | E3 | `captures/ipadctl__fader1_unity_to_neginf_to_plus12_to_unity__real.pcap` | PT frontmost, 24-track session. iPad fader 1: unity → −∞ → +12 → unity, three separate touches. Extracted by wall clock (11:23:20–11:23:45) from the raw live files. The labeled cut `…__pt_front.pcap` missed the move (it happened before the reset) and only holds the tail. |
+| E5 | `captures/ipadctl__ch1_mute2_solo2_sel2then1_pan_LRC_fader_reset.pcap` | Wall clock 11:26:16–11:27:00, PT frontmost. Narrated order: ch1 Mute ×2, Solo ×2, Select ch2, Select ch1, pan hard L, hard R, center, fader reset to unity. Event times below are from this file. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -55,7 +56,7 @@ Fixed 16 bytes, the same format in both directions:
 | Off | Size | Field | Status |
 |-----|------|-------|--------|
 | 0 | u8 | `0x82` | CONFIRMED (E3) |
-| 1 | 3 | Surface→EuControl: `00 00 03`; EuControl→surface: `00 00 00` | CONFIRMED values. HYPOTHESIS: direction/intent flags |
+| 1 | 3 | Flags. In E3 the surface sent `00 00 03` and EuControl `00 00 00`, but E5 shows the surface sending `00 00 00`, `00 00 01` and `00 00 03`, and bulk messages with `4b 01 54`, `49 01 28`, `59 00 00` | Meaning unknown. **Do not treat it as a direction flag** |
 | 4 | u32 BE | Object, = channel strip (1 = fader 1 / Audio1) | HYPOTHESIS (strong) |
 | 8 | u32 BE | Parameter: **9 = fader**, **12 (0x0c) = fader touch** | CONFIRMED (E3) |
 | 12 | u32 BE | Value | CONFIRMED (E3) |
@@ -65,7 +66,29 @@ Fixed 16 bytes, the same format in both directions:
 - **EuControl echoes touch** (param 12) back to the surface within ≤10 ms of each change. CONFIRMED (E4: all six transitions echoed).
 - **Idle traffic (E4, t=0–17 s)**: the surface sends only the 4-byte heartbeat, while EuControl streams about 4 KB/s to the surface continuously with transport stopped. Content not yet decoded (mostly 912-byte segments). HYPOTHESIS: meters/display refresh.
 - **EuControl echoes** param 9 back to the surface (663 messages, same format, flags `00 00 00`). The echo before the move was 750. HYPOTHESIS: **EUCON unity = 750** (D-Command unity = 772, so the bridge may need a taper map). Resolve: set unity exactly in PT (option-click) and read the echo.
-- Other params seen from EuControl per object: 44 (value 500, HYPOTHESIS: pan center on a 0..1000 scale), 62/63/64 (per-channel, values 0/1), and object 0 param 69.
+- **Unity = 750.** A fader reset on the iPad (param 89, see below) made EuControl report param 9 = 750 (after a transient 762). CONFIRMED (E5, 11:26:58.07). D-Command unity is 772, so **the bridge needs a taper map**, not a copy.
+
+### Parameter table (object = channel strip)
+
+Columns: surface → EuControl ("command") and EuControl → surface ("state").
+
+| Param | Command (surface sends) | State (EuControl sends) | Status |
+|-------|-------------------------|-------------------------|--------|
+| 9 | Fader value 0..1023 | Fader value echo; 750 = 0 dB | CONFIRMED (E3–E5) |
+| 12 | Fader touch 1/0 | Touch echo | CONFIRMED (E4, E5) |
+| 13 | **Mute** press: value 1 per tap, no release message | Mute state 1/0 (toggled by PT) | CONFIRMED (E5: taps 11:26:18.63/23.20 → state 1 then 0) |
+| 14 | **Solo** press: value 1 per tap | Solo state 1/0. While ch1 was soloed, EuControl also set **obj 2 param 13 = 1** | CONFIRMED (E5: 29.86/33.20). Why obj 2 changes is unknown (implicit solo-mute?) |
+| 18 | **Select** press: value 0, flags `00 00 03` | → param 17 = 1 on the selected object, with params 63/64 refreshed | CONFIRMED (E5: obj2 at 37.53, obj1 at 38.46) |
+| 17 | n/a | Select state | CONFIRMED (E5) |
+| 44 | **Pan** knob gesture value. 500 at touch start; runs outside 0..1000 (signed i32 seen: −137, 1046) | n/a | HYPOTHESIS: per-gesture accumulator around 500; relative vs absolute unresolved |
+| 46 | Pan knob touch 1/0 | n/a | CONFIRMED (brackets every param-44 run) |
+| 65 | n/a | **Pan position**: high 16 bits = u16, **0 = hard L, 0x8000 = center, 0xFFFF = hard R**; low 16 bits are 0 | CONFIRMED (E5: 0x0000 at hard L 48.51, 0xFFFF at hard R 54.42, 0x8000 after center 56.50) |
+| 63 / 64 | n/a | Re-sent (0 / 1) alongside every pan and select update | unknown |
+| 89 | **Reset to default** (sent with a touch on/off, value 0) | → param 9 = 750 | CONFIRMED (E5, 11:26:58.06) |
+| 61 | Burst of 14 × value 1, flags `49 01 28`, right before the pan gestures | n/a | unknown (HYPOTHESIS: knob/page focus) |
+| 2, 3 | Bulk for objects 1..24 at 11:26:15 (flags `4b 01 54` / `00 00 00`) | n/a | unknown (HYPOTHESIS: re-sync when PT came to the front) |
+
+Note the asymmetry: Select is **commanded** with param 18 and **reported** as param 17, and pan is commanded with 44 and reported as 65. An emulated surface sends the command params and renders the state params.
 
 ## Leads (not evidence)
 
