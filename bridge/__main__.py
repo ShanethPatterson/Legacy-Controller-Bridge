@@ -18,14 +18,15 @@ import signal
 import time
 
 from bridge.constants import (
-    AUTO_CYCLE, AUTO_TRIM_BIT, COUNTER_MODE_LED, COUNTER_SHOWN, BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT,
-    CONTROL_FLAGS_AUTOMATION, CONTROL_FLAGS_TAP, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
-    EXPLICIT_MUTE_WINDOW_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GR_UNITY, LED_OFF, LED_ON, MAIN_UNIT, NAME_CELL,
-    NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK,
-    PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON,
-    STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE,
-    SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONTROL_FLAGS_AUTOMATION,
+    CONTROL_FLAGS_TAP, COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
+    EXPLICIT_MUTE_WINDOW_S, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, GR_UNITY, LED_OFF, LED_ON,
+    MAIN_UNIT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH,
+    PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME,
+    PARAM_TRACK_NUMBER, READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S,
+    STATUS_WAITING_EUCON, STRIP_AUTO_LEDS, STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, STRIP_TRACKS, SWITCH_AUTO_MODE,
+    SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -126,6 +127,7 @@ class Bridge:
         if isinstance(event, Switch) and event.unit == MAIN_UNIT and await self.main_switch(event):
             return
         if isinstance(event, Switch) and event.pressed and event.unit == BANK_UNIT and (event.a, event.b) in BANK_STEPS:
+            self.flash(event.unit, (event.a, event.b))
             self.bank(BANK_STEPS[(event.a, event.b)])
         elif isinstance(event, Switch) and event.pressed and event.b in (SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM) \
                 and event.a < UNIT_STRIPS[event.unit]:
@@ -262,6 +264,7 @@ class Bridge:
                 self.show_label(obj)
                 self.push_meter(obj)
         self.refresh_mute_leds()
+        self.refresh_auto_leds()
 
     # --- EUCON -> D-Command ---
     def track_for(self, obj: int) -> int | None:
@@ -278,14 +281,48 @@ class Bridge:
         return LED_ON if not implied or self.blink_on else LED_OFF
 
     async def blink(self) -> None:
-        """Toggle solo-implied mute LEDs (the D-Command has no hardware flash we know of)."""
+        """Software flash (the D-Command has no hardware flash we know of): solo-implied mutes and Write mode."""
         while True:
             await asyncio.sleep(BLINK_HALF_PERIOD_S)
-            if self.soloed:
+            writing = any(self.mode(o) & ~AUTO_TRIM_BIT == AUTO_WRITE for o in self.surface.track_objects.values())
+            if self.soloed or writing:
                 self.blink_on = not self.blink_on
-                self.refresh_mute_leds()
-            elif not self.blink_on:
+            elif self.blink_on:
+                continue
+            else:
                 self.blink_on = True
+            self.refresh_mute_leds()
+            self.refresh_auto_leds()
+
+    # --- Automation LEDs: strip RD/TC/LT/WR/TM and the global mode panel (focused track) ---
+    def auto_leds_lit(self, mode: int) -> set[int]:
+        lit = set(AUTO_MODE_LEDS.get(mode & ~AUTO_TRIM_BIT, ()))
+        if STRIP_AUTO_LED_WRITE in lit and not self.blink_on:
+            lit.discard(STRIP_AUTO_LED_WRITE)            # Write flashes, as in Pro Tools
+        if mode & AUTO_TRIM_BIT:
+            lit.add(STRIP_AUTO_LED_TRIM)
+        return lit
+
+    def refresh_auto_leds(self) -> None:
+        for unit, strip in ALL_STRIPS:
+            obj = self.object_for(unit, strip)
+            lit = self.auto_leds_lit(self.mode(obj)) if obj is not None else set()
+            self.worker.command(unit, lambda st, s=strip, l=lit: [st.set_led(s, b, b in l) for b in STRIP_AUTO_LEDS])
+        mode = self.mode(self.focus_obj) if self.focus_obj is not None else AUTO_OFF
+        base = mode & ~AUTO_TRIM_BIT
+        on = {address for address, m in GLOBAL_AUTO_MODES.items()
+              if m == base or (base == AUTO_TOUCH_LATCH and m in (AUTO_TOUCH, AUTO_LATCH))}
+        if base == AUTO_WRITE and not self.blink_on:
+            on = set()
+        if mode & AUTO_TRIM_BIT:
+            on.add(GLOBAL_AUTO_TRIM)
+        leds = [(address, address in on) for address in (*GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM)]
+        self.worker.command(MAIN_UNIT, lambda st: [st.set_led(a, b, lit) or st.set_led(GLOBAL_LED_MIRROR, b, lit)
+                                                   for (a, b), lit in leds])
+
+    def flash(self, unit: str, address: tuple[int, int]) -> None:
+        self.worker.command(unit, lambda st: st.set_led(*address, True))
+        self.loop.call_later(FLASH_S, lambda: self.worker.command(unit, lambda st: st.set_led(*address, False)))
 
     def update_mute(self, track: int, muted: bool) -> None:
         pressed = time.monotonic() - self.mute_pressed_at.get(track, 0.0) < EXPLICIT_MUTE_WINDOW_S
@@ -304,6 +341,8 @@ class Bridge:
         if param == PARAM_FOCUS_TRACK:
             self.focus_changed(obj, bool(value))
         self.controls.setdefault(obj, {})[param] = value
+        if param == PARAM_AUTOMATION:
+            self.refresh_auto_leds()
         if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
             # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
             if param == PARAM_MUTE:
@@ -336,6 +375,7 @@ class Bridge:
         elif not focused and obj == self.focus_obj:
             self.focus_obj = None
         self.push_section_meters()
+        self.refresh_auto_leds()
 
     def push_section_meters(self) -> None:
         """EQ/DYN section meters follow the focused track: its level, and its dynamics gain reduction if it has one."""

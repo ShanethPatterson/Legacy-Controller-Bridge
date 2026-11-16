@@ -153,6 +153,7 @@ CONTROL_FLAGS_TAP = {PARAM_MUTE: bytes.fromhex("000001"), PARAM_SOLO: bytes.from
                      PARAM_INPUT_MONITOR: bytes.fromhex("000003")}   # flags the iPad used (E5, E11)
 CONTROL_FLAGS_AUTOMATION = bytes.fromhex("110110")                  # E11
 AUTO_OFF, AUTO_READ, AUTO_TOUCH, AUTO_LATCH, AUTO_WRITE = 0x00, 0x01, 0x02, 0x04, 0x0C   # E11; Write by order only
+AUTO_TOUCH_LATCH = 0x08
 AUTO_TRIM_BIT = 0x20
 AUTO_CYCLE = (AUTO_READ, AUTO_TOUCH, AUTO_LATCH, AUTO_WRITE, AUTO_OFF)   # strip auto switch steps through these
 
@@ -175,6 +176,11 @@ SWITCH_REC_ENABLE = 0x42               # survey 2026-11-16 15:35:23 (strip 1)
 SWITCH_INPUT_MONITOR = 0x4E            # survey 15:35:20
 SWITCH_AUTO_MODE = 0x46                # survey 15:35:02 (cycles the strip's mode)
 SWITCH_AUTO_TRIM = 0x4C                # survey 15:35:15
+# Strip automation LEDs (PT-driven capture 16:16-16:17): WR 47, TC 48, LT 49, TM 4a, RD 4b; Touch/Latch = TC + LT.
+STRIP_AUTO_LED_WRITE, STRIP_AUTO_LED_TRIM = 0x47, 0x4A
+AUTO_MODE_LEDS = {AUTO_READ: (0x4B,), AUTO_TOUCH: (0x48,), AUTO_LATCH: (0x49,), AUTO_TOUCH_LATCH: (0x48, 0x49),
+                  AUTO_WRITE: (STRIP_AUTO_LED_WRITE,)}
+STRIP_AUTO_LEDS = (0x47, 0x48, 0x49, 0x4A, 0x4B)
 
 # --- D-Command main-unit switches (survey 2026-11-16 15:33-15:34; LED at the same address) ---
 MAIN_UNIT = "D-CMD-M"
@@ -182,6 +188,8 @@ CONSOLE_TRANSPORT = {(0x18, 0x06): TRANSPORT_PLAY, (0x18, 0x05): TRANSPORT_STOP}
 GLOBAL_AUTO_MODES = {(0x10, 0x3B): AUTO_WRITE, (0x10, 0x3D): AUTO_TOUCH, (0x10, 0x3E): AUTO_READ,
                      (0x10, 0x3F): AUTO_LATCH, (0x10, 0x40): AUTO_OFF}
 GLOBAL_AUTO_TRIM = (0x10, 0x3C)
+GLOBAL_LED_MIRROR = 0x11               # PT lit each global-section LED at 10/xx and 11/xx together (16:16-16:18)
+FLASH_S = 0.15                         # Nudge/Bank LED blip on press (PT flashed them briefly)
 DO_TO_ALL = (0x10, 0x20)               # held: global automation applies to every track, not just selected ones
 SOLO_CLEAR = (0x10, 0x2E)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
