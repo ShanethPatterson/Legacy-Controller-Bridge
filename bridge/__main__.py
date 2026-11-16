@@ -18,7 +18,7 @@ import signal
 import time
 
 from bridge.constants import (
-    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, FADER_READOUT_HOLD_S, LED_OFF, LED_ON,
+    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, GR_UNITY, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, FADER_READOUT_HOLD_S, LED_OFF, LED_ON,
     NAME_CELL, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
     DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
@@ -67,7 +67,7 @@ class Bridge:
         surface.on_label = self.sections.on_label
         surface.on_knob = self.sections.on_knob
         surface.on_meter = self.meter_from_eucon
-        self.meter_words: dict[tuple[str, int], list[int]] = {}   # (unit, strip) -> [left bar, 0, right bar, 0]
+        self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
@@ -181,17 +181,16 @@ class Bridge:
             self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
 
     def meter_from_eucon(self, kind: str, obj: int, value: int) -> None:
-        """Track level on the left column, dynamics gain reduction on the right (manual p.89/130)."""
+        """Stereo tracks: L/R on the two columns. Mono: level left, dynamics gain reduction right (manual p.89/130)."""
+        inputs = self.meter_inputs.setdefault(obj, {})
+        inputs[kind] = value
         where = self.strip_for(obj)
         if where is None:
             return
-        words = self.meter_words.setdefault(where, [0, 0, 0, 0])
-        if kind == "level":
-            words[0] = level_bits(value)
-        else:
-            words[2] = gr_bits(value)
-        unit, strip, snapshot = *where, tuple(words)
-        self.worker.command(unit, lambda st: st.set_meter(strip, snapshot))
+        clip = bool(inputs.get("clip"))
+        right = level_bits(inputs["right"], clip) if "right" in inputs else gr_bits(inputs.get("gr", GR_UNITY))
+        unit, strip, words = *where, (level_bits(inputs.get("left", 0), clip), 0, right, 0)
+        self.worker.command(unit, lambda st: st.set_meter(strip, words))
 
     def text_from_eucon(self, obj: int, param: int, text: str) -> None:
         if param == PARAM_TRACK_NAME:

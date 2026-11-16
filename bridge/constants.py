@@ -179,15 +179,17 @@ METER_SILENCE_CENTI_DB = -14400
 METER_SEGMENT_ANCHORS = ((-60.0, 1), (-40.0, 3), (-20.0, 10), (-16.0, 13), (-6.0, 23), (0.0, 31))
 METER_CLIP_BIT = 31
 GR_TOP_BIT = 30                        # gain reduction lights downward from just below Clip
-# 0x95 = live level stream (~30/s): [u32 len][u32 count] then count x [level u8][object u8][00 00].
-# The 9a 01 level records barely change (held/slow), so the left column uses this stream.
+# 9a 01 level samples: 10 01 (mono) has one 4-byte field at record offset 16, 10 02 (stereo) two (L, R at 16, 20).
+# Field = [00][level u8][? u8][? u8]; the level byte = 2 x the 0x95 byte + 1 and arrives ~8x as often.
+LEVEL_SAMPLE_OFFSETS = {0x01: (17,), 0x02: (17, 21)}   # stereo L/R order: HYPOTHESIS
+# Level byte -> dBFS. CONFIRMED (sig gen on ch1, bridge dump 13:39): -20 dB -> 171, 0 dB -> 255.
+# Linear between and below the two points is HYPOTHESIS (4.2 bytes/dB).
+LEVEL_BYTE_ANCHORS = ((171, -20.0), (255, 0.0))
+# 0x95 = per-track level stream: [u32 len][u32 count] then count x [level u8][object u8][00 00]; level = low
+# 7 bits (85 = -20 dB, 127 = 0 dB), bit 7 = clip. Used only for the clip flag; 9a samples are finer and faster.
 LEVEL_STREAM_LEAD = 0x95
 LEVEL_COUNT_OFFSET = 8
 LEVEL_ENTRIES_OFFSET = 12
 LEVEL_ENTRY_LEN = 4
-# Level byte (low 7 bits) -> dBFS. CONFIRMED: sig gen on ch1, -20 dB -> 85 (E6 + live 13:39), 0 dB -> 127 (live 13:39).
-# Linear between and below the two points is HYPOTHESIS (2.1 bytes/dB); 127 is the 7-bit maximum.
-LEVEL_BYTE_ANCHORS = ((85, -20.0), (127, 0.0))
-LEVEL_BYTE_MASK = 0x7F
 LEVEL_CLIP_FLAG = 0x80                 # CONFIRMED: drives the Clip LED correctly (user, hardware 2026-11-16)
 METER_SEND_INTERVAL_S = 0.033          # at most ~30 meter frames/s per unit, only when changed
