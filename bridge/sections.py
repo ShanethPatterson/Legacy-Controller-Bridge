@@ -18,7 +18,7 @@ from bridge.constants import (
     KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME, LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ,
     PAGE_GROUP, KNOB_KIND_PUSH, RING_CCW_BIT, RING_LEDS,
 )
-from bridge.text import abbreviate
+from bridge.text import fit_value
 
 log = logging.getLogger(__name__)
 KNOB_MSG = struct.Struct("!BBBBB3s8si")
@@ -71,7 +71,7 @@ class Sections:
                     self.latencies.clear()
             for (section, _b), slot in self.touched.items():
                 if slot == idx:
-                    self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.values[idx]))
+                    self.text(section, SECTION_DISPLAY_CELL, fit_value(self.values[idx]))
 
     def on_knob(self, kind: int, group: int, idx: int, value: int) -> None:
         if kind == KNOB_KIND_POSITION and group == KNOB_GROUP:
@@ -150,7 +150,7 @@ class Sections:
             log.info("knob %02x/%02x -> slot %d %r", section, addr_b, slot, self.labels.get(slot))
             await self.send(knob_msg(KNOB_KIND_TOUCH, KNOB_GROUP, slot, 1))
             if slot in self.values:
-                self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.values[slot]))
+                self.text(section, SECTION_DISPLAY_CELL, fit_value(self.values[slot]))
         elif (slot := self.touched.pop((section, addr_b), None)) is not None:
             await self.send(knob_msg(KNOB_KIND_TOUCH, KNOB_GROUP, slot, 0))
 
