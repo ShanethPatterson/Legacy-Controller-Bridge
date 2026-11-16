@@ -7,37 +7,15 @@ usage: python analysis/eucon.py captures/ipadctl__*.pcap [--types]
 from __future__ import annotations
 
 import argparse
-import struct
+import sys
 from collections import Counter
-from collections.abc import Iterator
+from pathlib import Path
 
-from constants import (
-    EUCON_FIXED_LEN, EUCON_HEADER_PLUS_LEN, EUCON_LEN_FIELD, EUCON_SYNC_MIN_RUN, EUCON_SYNC_PROBE_BYTES,
-)
-from tcpstream import tcp_streams
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root, for the bridge package
 
-
-def message_length(data: bytes, i: int) -> int | None:
-    """Size of the message starting at data[i], or None if the lead byte is unknown or it overruns."""
-    lead = data[i]
-    if lead in EUCON_FIXED_LEN:
-        n = EUCON_FIXED_LEN[lead]
-    elif lead in EUCON_LEN_FIELD and i + EUCON_LEN_FIELD[lead] + 4 <= len(data):
-        n = struct.unpack_from("!I", data, i + EUCON_LEN_FIELD[lead])[0]
-    elif lead in EUCON_HEADER_PLUS_LEN and i + EUCON_HEADER_PLUS_LEN[lead][0] <= len(data):
-        header, len_offset = EUCON_HEADER_PLUS_LEN[lead]
-        n = header + struct.unpack_from("!I", data, i + len_offset)[0]
-    else:
-        return None
-    return n if 4 <= n and i + n <= len(data) else None
-
-
-def iter_messages(data: bytes, start: int = 0) -> Iterator[tuple[int, bytes]]:
-    """Yield (offset, message) until the end or the first unframeable byte."""
-    i = start
-    while i < len(data) and (n := message_length(data, i)):
-        yield i, data[i:i + n]
-        i += n
+from bridge.eucon.framing import iter_messages, message_length   # noqa: E402,F401  (single source of truth)
+from constants import EUCON_SYNC_MIN_RUN, EUCON_SYNC_PROBE_BYTES   # noqa: E402
+from tcpstream import tcp_streams   # noqa: E402
 
 
 def walk_end(data: bytes, start: int = 0) -> int:

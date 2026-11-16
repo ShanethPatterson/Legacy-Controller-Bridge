@@ -91,17 +91,6 @@ DCMD_TYPE_METER = 0x02                 # own seq space, not acked
 DCMD_METER_HEADER_LEN = 4              # body bytes before the first strip slot (06 04 7d 00 in all captures)
 DCMD_METER_STRIP_STRIDE = 16           # [bar u32 BE][peak-hold u32 BE][8 bytes unknown]
 
-# --- EUCON framing (eucon.py) — per docs/protocol-eucon.md "Framing". Keyed by lead byte. ---
-EUCON_FIXED_LEN = {                    # message size is constant
-    0x00: 8, 0x03: 4, 0x04: 4, 0x23: 4, 0x0A: 80, 0x82: 16, 0x83: 12, 0x8D: 20, 0x90: 52, 0x93: 8,
-}
-EUCON_LEN_FIELD = {                    # u32 BE at this offset = total message size
-    0x80: 4, 0x84: 4, 0x88: 4, 0x89: 4, 0x8A: 4, 0x8B: 4, 0x95: 4, 0x9A: 4, 0x0B: 4, 0x0D: 4,
-    0x86: 12, 0x8E: 16, 0x8F: 20,
-}
-EUCON_HEADER_PLUS_LEN = {              # size = header + u32 BE payload length at offset
-    0x96: (16, 12),                    # (header size, length offset)
-    0x99: (12, 8),                     # container: payload is itself a message sequence
-}
+# --- EUCON sync search (eucon.py); the framing table itself lives in bridge/eucon/framing.py ---
 EUCON_SYNC_PROBE_BYTES = 4096          # how far to search for a message boundary in a mid-stream capture
 EUCON_SYNC_MIN_RUN = 2000              # bytes a candidate boundary must walk cleanly to be accepted
