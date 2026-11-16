@@ -10,6 +10,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E2 | `captures/ipadctl__app_launch_connect__pt_quit__run2.pcap` | Same as E1, repeated after closing the app (new connection Mac:53273 → iPad:50691). Used to diff the handshake. |
 | E3 | `captures/ipadctl__fader1_unity_to_neginf_to_plus12_to_unity__real.pcap` | PT frontmost, 24-track session. iPad fader 1: unity → −∞ → +12 → unity, three separate touches. Extracted by wall clock (11:23:20–11:23:45) from the raw live files. The labeled cut `…__pt_front.pcap` missed the move (it happened before the reset) and only holds the tail. |
 | E5 | `captures/ipadctl__ch1_mute2_solo2_sel2then1_pan_LRC_fader_reset.pcap` | Wall clock 11:26:16–11:27:00, PT frontmost. Narrated order: ch1 Mute ×2, Solo ×2, Select ch2, Select ch1, pan hard L, hard R, center, fader reset to unity. Event times below are from this file. |
+| E6 | `captures/ipadctl__meters__ch1_siggen_m20db.pcap` | Last ~150 s before 11:39:02. Signal Generator on ch 1 set to −20 dB. Ch1 meter: a run of −89.63 dB, then a steady −19.99 dB (the earlier value is presumably an intermediate state before the user settled on −20). |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -115,7 +116,7 @@ Message shapes decoded so far:
 | `8e` / `8f` | header + len@16 / len@20, then strlen + string | Labels / definitions (`"Pan"`, `"NEW\r\nWINDOW"`, icon names, `"Arial Bold"`); `8f 02 nn kk` sent per strip | HYPOTHESIS: layout description pushed to the surface at connect |
 | `89` | len@4, icon name + binary | Icon/image data | HYPOTHESIS |
 | `95` | `95 000000 [u32 len] [u32 count] [count × 4 B]` | Channel list (24 entries for the 24-track session) | HYPOTHESIS |
-| `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB** (`ffffc7c0` = −144.00 = silence) is a HYPOTHESIS. Resolve: signal-generator test on the iPad, like the D-Command R6 |
+| `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB**: CONFIRMED (E6: ch1 Signal Generator −20 dB → `-1999` = −19.99 dB; silent channels `-14400` = −144.00). Bytes 16–19 = `00000000` when silent, `00 ab ab ab` (with a few variants) when signal is present: meaning unknown. Bytes 8–11 always `08 00 30 0f` |
 | `99` | container, 12 + len@8 | Wraps a message sequence (seen at a PT focus change) | CONFIRMED framing |
 
 ## Leads (not evidence)
