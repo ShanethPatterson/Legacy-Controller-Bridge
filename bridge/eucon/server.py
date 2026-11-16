@@ -16,6 +16,8 @@ import signal
 import socket
 import struct
 from collections import Counter
+from dataclasses import replace
+from datetime import datetime
 from collections.abc import Callable
 
 from bridge.constants import (
@@ -38,10 +40,11 @@ ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
 
 class Surface:
     def __init__(self, script: surface_script.SurfaceScript, on_control: ControlHandler | None = None,
-                 replay_tail: bool = False, dump_path: str | None = None):
+                 replay_tail: bool = False, dump_path: str | None = None, focus: list[bytes] | None = None):
         self.base_script = script
         self.dump = open(dump_path, "ab") if dump_path else None   # raw EuControl bytes, for analysis
         self.replay_tail = replay_tail
+        self.focus = focus or []                      # strip-binding burst (iPad on PT focus), replayed last
         self.on_control = on_control or (lambda *_: None)
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
@@ -102,6 +105,12 @@ class Surface:
                 writer.write(b"".join(script.tail))
                 await writer.drain()
                 log.info("replayed %d tail messages (registrations/subscriptions)", len(script.tail))
+            if self.focus:
+                await asyncio.sleep(TAIL_DELAY_S)
+                patched = surface_script.personalize(replace(script, tail=self.focus), script.lmac, script.ip).tail
+                writer.write(b"".join(patched))
+                await writer.drain()
+                log.info("replayed %d focus messages (strip binding)", len(patched))
         elif msg[0] == CONTROL_LEAD:
             _, _, obj, param, value = CONTROL.unpack(msg)
             if self.state.get((obj, param)) != value:
@@ -157,8 +166,14 @@ async def fader_test(surface: Surface, obj: int = 1) -> None:
 
 async def main_async(args) -> None:
     script = surface_script.load(args.capture)
+    focus = []
+    if args.focus_window:
+        *paths, ip, start, end = args.focus_window.split(",")
+        focus = surface_script.load_window(paths, ip, datetime.fromisoformat(start).timestamp(),
+                                           datetime.fromisoformat(end).timestamp())
+        log.info("loaded %d focus messages", len(focus))
     surface = Surface(script, lambda o, p, v: log.info("EuControl: obj %d param %d = %d", o, p, v)
-                      if o == args.watch_object else None, replay_tail=args.replay_tail, dump_path=args.dump)
+                      if o == args.watch_object else None, replay_tail=args.replay_tail, dump_path=args.dump, focus=focus)
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     tasks = [asyncio.create_task(fader_test(surface))] if args.fader_test else []
@@ -181,6 +196,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=EUCON_PORT)
     parser.add_argument("--fader-test", action="store_true")
     parser.add_argument("--replay-tail", action="store_true", help="also replay the iPad's post-init messages")
+    parser.add_argument("--focus-window", help="PCAP[,PCAP...],SURFACE_IP,START,END (ISO times): replay that window")
     parser.add_argument("--dump", help="append every byte EuControl sends on the data connection to this file")
     parser.add_argument("--watch-object", type=int, default=1, help="log EuControl state changes for this object")
     args = parser.parse_args()

@@ -92,3 +92,30 @@ def personalize(script: SurfaceScript, lmac: bytes, ip: bytes) -> SurfaceScript:
 
     return replace(script, reply=patch(script.reply), init=[patch(m) for m in script.init],
                    tail=[patch(m) for m in script.tail], lmac=lmac, ip=ip)
+
+
+def load_window(paths: list[str | Path], surface_ip: str, start: float, end: float) -> list[bytes]:
+    """Surface -> EuControl messages sent between two wall-clock timestamps, from (live) captures that
+    may start mid-connection. Picks the surface's busiest stream in the window (the data connection)."""
+    segs: dict[tuple, dict[int, tuple[float, bytes]]] = defaultdict(dict)
+    for path in paths:
+        with open(path, "rb") as f:
+            try:
+                for ts, buf in dpkt.pcap.UniversalReader(f):
+                    if not start <= ts <= end:
+                        continue
+                    ip = dpkt.ethernet.Ethernet(buf).data
+                    if isinstance(ip, dpkt.ip.IP) and isinstance(ip.data, dpkt.tcp.TCP) and ip.data.data \
+                            and inet_to_str(ip.src) == surface_ip:
+                        segs[(ip.data.sport, ip.data.dport)].setdefault(ip.data.seq, (ts, bytes(ip.data.data)))
+            except dpkt.NeedData:              # live file: trailing partial record
+                pass
+    if not segs:
+        return []
+    by_seq = max(segs.values(), key=lambda d: sum(len(v[1]) for v in d.values()))
+    pos, data = min(by_seq), b""
+    while pos in by_seq:
+        data += by_seq[pos][1]
+        pos += len(by_seq[pos][1])
+    return [msg for _, msg in iter_messages(data)]
+
