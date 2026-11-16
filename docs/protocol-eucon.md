@@ -9,6 +9,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E1 | `captures/ipadctl__app_launch_connect__pt_quit.pcap` | Avid Control app (iPad, 192.0.2.124) launched and connected to EuControl 2026.4.0.23 on the Mac. PT quit. Captured live on en0 + en11 (iPad MAC + all mDNS). An older app connection (Mac:52923 → iPad:50678, SYN not captured) was still alive at the start. |
 | E2 | `captures/ipadctl__app_launch_connect__pt_quit__run2.pcap` | Same as E1, repeated after closing the app (new connection Mac:53273 → iPad:50691). Used to diff the handshake. |
 | E3 | `captures/ipadctl__fader1_unity_to_neginf_to_plus12_to_unity__real.pcap` | PT frontmost, 24-track session. iPad fader 1: unity → −∞ → +12 → unity, three separate touches. Extracted by wall clock (11:23:20–11:23:45) from the raw live files. The labeled cut `…__pt_front.pcap` missed the move (it happened before the reset) and only holds the tail. |
+| E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
 
@@ -60,7 +61,9 @@ Fixed 16 bytes, the same format in both directions:
 | 12 | u32 BE | Value | CONFIRMED (E3) |
 
 - **Fader (param 9): 10-bit, 0..1023.** The trajectory 735 → 0 → 1023 → 747 matches the narrated unity → −∞ → +12 → unity, and the turning points line up with the touch on/off times. CONFIRMED (E3).
-- **Touch (param 12)**: 1 on touch, 0 on release, three pairs at 10.36/12.47, 13.40/15.09, 15.93/17.36 s. CONFIRMED (E3).
+- **Touch (param 12)**: 1 on touch, 0 on release, three pairs at 10.36/12.47, 13.40/15.09, 15.93/17.36 s. CONFIRMED (E3). Reproduced in E4: iPad 715 → 0 → 1023 → 763, three touch pairs.
+- **EuControl echoes touch** (param 12) back to the surface within ≤10 ms of each change. CONFIRMED (E4: all six transitions echoed).
+- **Idle traffic (E4, t=0–17 s)**: the surface sends only the 4-byte heartbeat, while EuControl streams about 4 KB/s to the surface continuously with transport stopped. Content not yet decoded (mostly 912-byte segments). HYPOTHESIS: meters/display refresh.
 - **EuControl echoes** param 9 back to the surface (663 messages, same format, flags `00 00 00`). The echo before the move was 750. HYPOTHESIS: **EUCON unity = 750** (D-Command unity = 772, so the bridge may need a taper map). Resolve: set unity exactly in PT (option-click) and read the echo.
 - Other params seen from EuControl per object: 44 (value 500, HYPOTHESIS: pan center on a 0..1000 scale), 62/63/64 (per-channel, values 0/1), and object 0 param 69.
 
