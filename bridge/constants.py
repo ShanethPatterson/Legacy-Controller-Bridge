@@ -237,6 +237,13 @@ METER_RECORD_LEAD = 0x10
 GR_OBJECT_BASE = 0x1000_0000           # 10 03 record object = base + channel object
 GR_UNITY = 255                         # 10 03 value at 0 dB reduction (E8)
 GR_UNITS_PER_DB = 5.15                 # E8: ~152 at -20 dB GR; HYPOTHESIS beyond the two measured points
+# EQ / DYN section meters (PT-driven capture 16:11-16:14 + panel photos). Records, not meter frames:
+#   0a 06 1a 7d [b][b]  EQ Output        0b 08 1b 7d [u32]  DYN: top byte Gain Reduction, low byte Output
+SECTION_METER_ADDR = 0x7D
+KIND_EQ_METER, KIND_DYN_METER = 0x0A, 0x0B
+SECTION_OUTPUT_SCALE_DB = (-42.0, -30.0, -18.0, -12.0, -6.0, -3.0, -1.0, 0.0)   # bit 0 upward (panel labels)
+SECTION_GR_SCALE_DB = (0.0, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 20.0)   # bit 31 downward (C/Lim labels); "0" lit while active
+SECTION_GR_SHIFT = 24
 METER_SILENCE_CENTI_DB = -14400
 # dB -> lit segments, from steady-tone tests on the console (-40->3, -20->10, -16->13, -6->23) plus the
 # 0 dBFS lights every segment below Clip (user: the top two amber LEDs must light at 0 dB). -60 is approximate.

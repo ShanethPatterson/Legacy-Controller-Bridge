@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from bridge.constants import KIND_DYN_METER, KIND_EQ_METER
 from bridge.dcmd import codec
 
 MeterWords = tuple[int, int, int, int]      # left bar, left peak, right bar, right peak
@@ -17,6 +18,7 @@ class UnitState:
     rings: dict[tuple[int, int], int | None] = field(default_factory=dict)
     texts: dict[tuple[int, int], str] = field(default_factory=dict)
     counter: str | None = None
+    section_meters: dict[int, int] = field(default_factory=dict)    # record kind -> last value
     meters: dict[int, MeterWords] = field(default_factory=dict)
     pending: list[bytes] = field(default_factory=list)
     meters_dirty: bool = False
@@ -43,6 +45,12 @@ class UnitState:
         if text != self.counter:
             self.counter = text
             self.pending.append(codec.counter(text))
+
+    def set_section_meters(self, eq_bits: int, dyn_word: int) -> None:
+        for kind, value, rec in ((KIND_EQ_METER, eq_bits, codec.eq_meter), (KIND_DYN_METER, dyn_word, codec.dyn_meter)):
+            if self.section_meters.get(kind) != value:
+                self.section_meters[kind] = value
+                self.pending.append(rec(value))
 
     def set_meter(self, strip: int, words: MeterWords) -> None:
         if self.meters.get(strip) != words:   # meters go out as a whole frame, not as records

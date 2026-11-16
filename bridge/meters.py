@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from bridge.constants import (
     GR_OBJECT_BASE, GR_TOP_BIT, GR_UNITS_PER_DB, GR_UNITY, LEVEL_BYTE_ANCHORS, LEVEL_CLIP_FLAG, LEVEL_COUNT_OFFSET,
     LEVEL_ENTRIES_OFFSET, LEVEL_ENTRY_LEN, LEVEL_SAMPLE_OFFSETS, METER_CLIP_BIT, METER_RECORD_LEAD, METER_RECORD_LEN,
-    METER_SEGMENT_ANCHORS,
+    METER_SEGMENT_ANCHORS, SECTION_GR_SCALE_DB, SECTION_GR_SHIFT, SECTION_OUTPUT_SCALE_DB,
 )
 
 GR_RECORD = 0x03
@@ -56,6 +56,22 @@ def level_bits(level: int, clip: bool = False) -> int:
             segments = round(s0 + (s1 - s0) * (db - d0) / (d1 - d0))
             break
     return (1 << segments) - 1 | bits
+
+
+def section_output_bits(level: int) -> int:
+    """EQ/DYN Output meter byte: one LED per panel mark the level is above (PT: 0 dBFS sine -> 7f, the 0 LED dark)."""
+    db = level_db(level)
+    lit = 0 if db is None else sum(db > mark for mark in SECTION_OUTPUT_SCALE_DB)
+    return (1 << lit) - 1
+
+
+def section_gr_bits(raw: int | None) -> int:
+    """DYN Gain Reduction (top byte, drawn down from bit 31); None = no dynamics plug-in, meter dark."""
+    if raw is None:
+        return 0
+    reduction = max(0, GR_UNITY - raw) / GR_UNITS_PER_DB
+    lit = sum(reduction >= mark for mark in SECTION_GR_SCALE_DB)
+    return ((0xFF << (8 - lit)) & 0xFF) << SECTION_GR_SHIFT
 
 
 def gr_bits(raw: int) -> int:

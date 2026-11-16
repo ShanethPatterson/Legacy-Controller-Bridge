@@ -6,9 +6,9 @@ import struct
 from dataclasses import dataclass
 
 from bridge.constants import (
-    COUNTER_ADDR, COUNTER_DIGITS, COUNTER_SEPARATORS, ETHERTYPE_DCMD, HEADER_FORMAT, HEADER_LEN, KIND_FADER_MOTOR,
-    KIND_RING, KIND_SEGMENTS, KIND_SWITCH, KIND_TEXT, METER_HEADER, METER_SLOT_LEN, METER_STRIPS, SEVEN_SEGMENT,
-    TEXT_CELL_CHARS, TEXT_FLAG_ON,
+    COUNTER_ADDR, COUNTER_DIGITS, COUNTER_SEPARATORS, DYN_SECTION, EQ_SECTION, ETHERTYPE_DCMD, HEADER_FORMAT,
+    HEADER_LEN, KIND_DYN_METER, KIND_EQ_METER, KIND_FADER_MOTOR, KIND_RING, KIND_SEGMENTS, KIND_SWITCH, KIND_TEXT,
+    METER_HEADER, METER_SLOT_LEN, METER_STRIPS, SECTION_METER_ADDR, SEVEN_SEGMENT, TEXT_CELL_CHARS, TEXT_FLAG_ON,
 )
 
 ETH_HEADER = struct.Struct("!6s6sH")
@@ -81,6 +81,14 @@ def counter(text: str) -> bytes:
             dots |= 1 << (COUNTER_DIGITS - 1 - len(glyphs))   # dot bits count from the left; it sits right of a digit
     glyphs = (glyphs + [0] * COUNTER_DIGITS)[:COUNTER_DIGITS]
     return record(KIND_SEGMENTS, *COUNTER_ADDR, bytes([dots & 0xFF] + glyphs))
+
+
+def eq_meter(bits: int) -> bytes:
+    return record(KIND_EQ_METER, EQ_SECTION, SECTION_METER_ADDR, bytes([bits, bits]))   # PT sent both bytes equal
+
+
+def dyn_meter(word: int) -> bytes:
+    return record(KIND_DYN_METER, DYN_SECTION, SECTION_METER_ADDR, struct.pack("!I", word))
 
 
 def ring(a: int, b: int, led: int | None) -> bytes:

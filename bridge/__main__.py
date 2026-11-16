@@ -32,7 +32,7 @@ from bridge.dcmd.worker import ConsoleWorker
 from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
-from bridge.meters import gr_bits, level_bits
+from bridge.meters import gr_bits, level_bits, section_gr_bits, section_output_bits
 from bridge.sections import Sections
 from bridge.text import abbreviate, fit_value
 
@@ -66,6 +66,7 @@ class Bridge:
         self.controls: dict[int, dict[int, int]] = {}   # object -> param -> last EuControl value (repaint on bank)
         self.bank_offset = 0                           # tracks scrolled off the left edge
         self.do_to_all = False                         # Do to All held: global automation hits every track
+        self.focus_obj: int | None = None              # track shown in the EQ/DYN sections (EUCON param 17)
         self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
         # EuControl reports solo-implied mutes as plain mute=1; infer which mutes are explicit (ICON flashes implied).
         self.muted: set[int] = set()                  # tracks with mute state 1
@@ -302,6 +303,9 @@ class Bridge:
     def from_eucon(self, obj: int, param: int, value: int) -> None:
         if param == PARAM_FOCUS_TRACK and value and self.controls.get(obj, {}).get(param) != value and not self.status:
             self.loop.create_task(self.sections.prime())     # EQ/DYN now follow another track
+        if param == PARAM_FOCUS_TRACK and (value or obj == self.focus_obj):
+            self.focus_obj = obj if value else None
+            self.push_section_meters()
         self.controls.setdefault(obj, {})[param] = value
         if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
             # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
@@ -326,7 +330,16 @@ class Bridge:
         self.meter_inputs.setdefault(obj, {})[kind] = value
         self.push_meter(obj)
 
+    def push_section_meters(self) -> None:
+        """EQ/DYN section meters follow the focused track: its level, and its dynamics gain reduction if it has one."""
+        inputs = self.meter_inputs.get(self.focus_obj, {})
+        output = section_output_bits(max(inputs.get("left", 0), inputs.get("right", 0)))
+        word = section_gr_bits(inputs.get("gr")) | output
+        self.worker.command(SECTION_UNIT, lambda st: st.set_section_meters(output, word))
+
     def push_meter(self, obj: int) -> None:
+        if obj == self.focus_obj:
+            self.push_section_meters()
         inputs = self.meter_inputs.get(obj, {})
         where = self.strip_for(obj)
         if where is None:

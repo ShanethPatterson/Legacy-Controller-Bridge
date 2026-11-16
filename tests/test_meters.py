@@ -2,7 +2,7 @@
 
 import unittest
 
-from bridge.meters import gr_bits, level_bits, parse_clips, parse_container
+from bridge.meters import gr_bits, level_bits, parse_clips, parse_container, section_gr_bits, section_output_bits
 
 
 def segments(bits: int) -> int:
@@ -26,6 +26,18 @@ class GainReduction(unittest.TestCase):
         self.assertEqual(gr_bits(255), 0)
         self.assertEqual(gr_bits(242), 0x7000_0000)
         self.assertEqual(gr_bits(152), 0x7FFF_F800)
+
+
+class SectionMeters(unittest.TestCase):                 # PT-driven capture 16:11-16:14
+    def test_output_matches_pro_tools(self):
+        self.assertEqual(section_output_bits(171), 0x03)    # sig gen -20 dB
+        self.assertEqual(section_output_bits(255), 0x7F)    # 0 dB: all but the 0 LED
+        self.assertEqual(section_output_bits(0), 0)
+
+    def test_gain_reduction_top_down(self):
+        self.assertEqual(section_gr_bits(None), 0)          # no dynamics plug-in
+        self.assertEqual(section_gr_bits(255), 0x8000_0000)  # active, no reduction: the 0 LED
+        self.assertEqual(section_gr_bits(255 - round(18 * 5.15)), 0xFE00_0000)   # 18 dB: all but -20
 
 
 class Container(unittest.TestCase):
