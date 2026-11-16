@@ -29,7 +29,7 @@ then the 2×3 mode block (Pg Dn | Pg Up, Inserts | Pan, Byp·Spil | Sends). Coun
 | `18` | Encoder 1 B·M·P | HYPOTHESIS | order 2/10 |
 | `13` | Encoder 2 (bottom) Sel | HYPOTHESIS | order 3/10 |
 | `19` | Encoder 2 B·M·P | HYPOTHESIS | order 4/10 |
-| `21` | Pg Dn | HYPOTHESIS | order 5/10 |
+| `21` | Pg Dn | CONFIRMED | test mode rgn 7 id 33 (strip 24) |
 | `20` | Pg Up | HYPOTHESIS | order 6/10 |
 | `26` | Inserts | HYPOTHESIS | order 7/10 |
 | `23` | Pan | HYPOTHESIS | order 8/10 |
@@ -64,10 +64,10 @@ sweep grouping, not the narration.
 | `10/1e` | Auto Write To: End **or** AllEnab | HYPOTHESIS | order 5/6; `1d` missing (see Doubts) |
 | `10/05` | Flip (encoder row 2) | HYPOTHESIS | order 6/6 |
 | `10/13` | Auto Enable: Inserts | HYPOTHESIS | order 1/7 of `13 14 16 18 15 17 19` |
-| `10/14` | Auto Enable: Vol | HYPOTHESIS (strong) | column-wise press (see below); LED flashed during Write in PT session |
+| `10/14` | Auto Enable: Vol | CONFIRMED | test mode rgn 16 id 20 (so the panel was pressed column-wise) |
 | `10/16` | Auto Enable: Pan | HYPOTHESIS (strong) | column-wise; LED flashed during Write |
 | `10/18` | Auto Enable: Mute | HYPOTHESIS (strong) | column-wise; LED flashed during Write |
-| `10/15` | Auto Enable: Snd Vol | HYPOTHESIS | column-wise |
+| `10/15` | Auto Enable: Snd Vol | CONFIRMED | test mode rgn 16 id 21 |
 | `10/17` | Auto Enable: Snd Pan | HYPOTHESIS | column-wise |
 | `10/19` | Auto Enable: Snd Mute | HYPOTHESIS | column-wise |
 | `10/10` | SW Mode (Mute/Pre) | HYPOTHESIS | "middle section" order 1/3; also the switch pressed ×3 at sweep start (a toggle) |
@@ -152,7 +152,7 @@ four band **In** switches under the Gain knobs; Cycle, Bypass, Page. Sweep 24 = 
 
 | Address | Label | Status | Basis |
 |---|---|---|---|
-| `1a/25` | LF/HPF Shape (Notch/Shelf) | CONFIRMED | 13:09 survey (LF bell→shelf→HPF) |
+| `1a/25` | LF/HPF Shape (Notch/Shelf) | CONFIRMED | 13:09 survey; test mode rgn 26 id 37 |
 | `1a/38` | HF/LPF Shape (Notch/Shelf) | CONFIRMED | 13:09 survey (HF bell→shelf) |
 | `1a/04` | Lock | HYPOTHESIS (strong) | shared code = DYN `04`; EQ survey "lock" |
 | `1a/08` | Save | HYPOTHESIS (strong) | = DYN; survey |
@@ -161,7 +161,7 @@ four band **In** switches under the Gain knobs; Cycle, Bypass, Page. Sweep 24 = 
 | `1a/0b` | R | HYPOTHESIS (strong) | = DYN; survey |
 | `1a/03` | Save As | HYPOTHESIS (strong) | = DYN; survey |
 | `1a/0c` | Ls | HYPOTHESIS (strong) | = DYN; survey |
-| `1a/0d` | LFE | HYPOTHESIS | = DYN order (survey said "LCRS") |
+| `1a/0d` | LFE | CONFIRMED | test mode rgn 26 id 13 |
 | `1a/0e` | Rs | HYPOTHESIS | = DYN order (survey said "select") |
 | `1a/06` | Master Link | HYPOTHESIS (strong) | = DYN; survey |
 | `1a/14` | Select/Link/Bypass mode | HYPOTHESIS | = DYN order (EQ survey said "bypass", DYN survey "select") |
@@ -208,16 +208,17 @@ is the short one (11 addresses `13 15 16 17 18 19 1a 1c 1d 1e 1f`, gaps at `14` 
 | Address | Label | Status | Basis |
 |---|---|---|---|
 | `18/13` | Master Record | HYPOTHESIS | row 1 order 1/11 |
-| `18/15` | Audition | HYPOTHESIS | order 2/11 |
+| `18/15` | Audition | CONFIRMED | test mode rgn 24 id 21 |
 | `18/16` | Pre-Roll | HYPOTHESIS | order 3/11 |
 | `18/17` | Mark In | HYPOTHESIS | order 4/11 |
 | `18/18` | Mark Out | HYPOTHESIS | order 5/11 |
 | `18/19` | Post-Roll | HYPOTHESIS | order 6/11 |
-| `18/1a` | Pro Tools Online | HYPOTHESIS | order 7/11; may be off by one (see Doubts) |
-| `18/1c` | Machine | HYPOTHESIS | order 8/11; may be off by one |
-| `18/1d` | Transport = | HYPOTHESIS | order 9/11; may be off by one |
-| `18/1e` | Loop Playback | HYPOTHESIS | order 10/11; may be off by one |
-| `18/1f` | Track Punch | HYPOTHESIS | order 11/11; Quick Punch then has no swept address |
+| `18/1a` | Pro Tools Online | CONFIRMED | test mode rgn 24 id 26 |
+| `18/1b` | Machine or Transport = | HYPOTHESIS (strong) | not swept; addresses run in panel order between the `1a` and `1d` anchors |
+| `18/1c` | Transport = or Machine | HYPOTHESIS (strong) | between the `1a` and `1d` anchors |
+| `18/1d` | Loop Playback | CONFIRMED | test mode rgn 24 id 29 |
+| `18/1e` | Track Punch | HYPOTHESIS (strong) | between the `1d` and `1f` anchors |
+| `18/1f` | Quick Punch | CONFIRMED | test mode rgn 24 id 31 |
 | `18/0e` | RTZ (|◀) | CONFIRMED | survey ("all the way left") |
 | `18/0f` | End (▶|) | CONFIRMED | survey ("all the way right") |
 | `18/10` | Back | HYPOTHESIS (strong) | order 3/5; PT drove `18/10` LED as Back |
@@ -251,7 +252,7 @@ Layout: Go To, Clear Clip, All Notes Off, Publish, Save, Redo, Undo. Sweep `02 0
 ## Window management (`a=1d`; manual p.83)
 
 Layout 3×3: Workspace, MIDI Event List, Mic Pre / Mem Loc, Transport, Pan / Mix, Edit, Plug-In. Sweep `03`–`0b`: 9 = 9.
-**Conflict:** reading order gives Mix `09`, Edit `0a`, but the PT-session LED notes say Edit `1d/09`, Mix `1d/0a`.
+**Resolved:** test mode shows Mix = `1d/09`, so reading order was right and the PT-session LED note had them swapped.
 
 | Address | Label | Status | Basis |
 |---|---|---|---|
@@ -261,8 +262,8 @@ Layout 3×3: Workspace, MIDI Event List, Mic Pre / Mem Loc, Transport, Pan / Mix
 | `1d/06` | Mem Loc | HYPOTHESIS | order 4/9 |
 | `1d/07` | Transport | HYPOTHESIS | order 5/9 |
 | `1d/08` | Pan | HYPOTHESIS | order 6/9 |
-| `1d/09` | Mix (order) **vs** Edit (PT LED note) | HYPOTHESIS | order 7/9 conflicts with LED note |
-| `1d/0a` | Edit (order) **vs** Mix (PT LED note) | HYPOTHESIS | order 8/9 conflicts with LED note |
+| `1d/09` | Mix | CONFIRMED | test mode rgn 29 id 09 (reading order was right) |
+| `1d/0a` | Edit | HYPOTHESIS (strong) | exclusive partner of Mix `1d/09` |
 | `1d/0b` | Plug-In | HYPOTHESIS (strong) | order 9/9; S2: CF Win `10/39` drove this LED |
 
 ## Nudge / Bank (`a=13`; manual p.80)
@@ -364,3 +365,10 @@ no sweep entries. Whether they live on `a=1c`/another region or were skipped is 
 10. **Zoom/Navigate arrows:** order of `19/02`–`05` assumed Up, Prev, Next, Down; press ▼ (expect rgn 25 id 5).
 11. **Channel-strip mode block** has no anchor at all; one press of Pg Dn (expect id 33) and Sends (id 34) would fix
     the pair orientation for all strips.
+
+## Test-mode readings, 2026-11-16 ~16:35 (resolved doubts)
+
+Mix `1d/09`; Audition `18/15`; PT Online `18/1a`; Loop Playback `18/1d`; Quick Punch `18/1f`; strip Pg Dn `21`;
+Auto Enable Vol `10/14` and Snd Vol `10/15` (column-wise pressing confirmed); LF Shape `1a/25`; EQ LFE `1a/0d`.
+Transport row 1 fits panel order once these anchors are applied, and the unswept address is `18/1b`. Still open: the
+plug-in Sel/Link/Bypass mode switch (expected `1x/14`).
