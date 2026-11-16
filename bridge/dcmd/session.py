@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from bridge.constants import (
     ACK_TIMEOUT_S, ANNOUNCE_NAME_OFFSET, BROADCAST_MAC, DISCOVERY_TIMEOUT_S, FIRST_DATA_SEQ,
-    KEEPALIVE_INTERVAL_S, MAX_MESSAGE_LEN, MAX_RETRIES, REPAINT_AFTER_CLAIM_S, TYPE_ACK, TYPE_ANNOUNCE_CLAIMED, TYPE_ANNOUNCE_UNCLAIMED,
+    KEEPALIVE_INTERVAL_S, MAX_MESSAGE_LEN, MAX_RETRIES, METER_SEND_INTERVAL_S, REPAINT_AFTER_CLAIM_S, TYPE_ACK, TYPE_ANNOUNCE_CLAIMED, TYPE_ANNOUNCE_UNCLAIMED,
     TYPE_CLAIM, TYPE_DATA, TYPE_DISCOVER, TYPE_METER, TYPE_RELEASE,
 )
 from bridge.dcmd import codec
@@ -33,6 +33,7 @@ class Unit:
     acked: set[int] = field(default_factory=set)
     claimed: bool = False
     repaint_at: float = 0.0
+    meters_sent_at: float = 0.0
     state: UnitState = field(default_factory=UnitState)
 
 
@@ -111,8 +112,10 @@ class Console:
             unit.state.pending = unit.state.redraw()
         if recs := unit.state.take_pending():
             self.send(unit, recs)
-        if unit.state.meters:
+        now = time.monotonic()
+        if unit.state.meters_dirty and now - unit.meters_sent_at >= METER_SEND_INTERVAL_S:
             self.send_meters(unit, unit.state.meter_body())
+            unit.state.meters_dirty, unit.meters_sent_at = False, now
 
     def send_meters(self, unit: Unit, body: bytes) -> None:
         self._send(unit.mac, codec.encode(TYPE_METER, unit.meter_seq, body, 1))

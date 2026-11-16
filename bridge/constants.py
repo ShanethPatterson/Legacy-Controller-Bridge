@@ -163,3 +163,18 @@ LABEL_LEAD = 0x8E
 LABEL_SUB_NAME, LABEL_SUB_VALUE = 0x67, 0x66
 ENCODER_STEP = 6                       # EuControl knob units per encoder count at slow speed (4 too slow, 10 a bit fast)
 ENCODER_ACCEL = True                   # scale by |delta| too: the encoder already reports bigger deltas when spun fast
+
+# --- Meters (EUCON 0x9a/01 containers -> D-Command meter frames) ---
+METER_CONTAINER_LEAD, METER_CONTAINER_SUB = 0x9A, 0x01
+METER_RECORD_LEN = {0x01: 20, 0x02: 24, 0x03: 28}   # 10 01 mono, 10 02 wider (stereo?), 10 03 gain reduction
+METER_RECORD_LEAD = 0x10
+GR_OBJECT_BASE = 0x1000_0000           # 10 03 record object = base + channel object
+GR_UNITY = 255                         # 10 03 value at 0 dB reduction (E8)
+GR_UNITS_PER_DB = 5.15                 # E8: ~152 at -20 dB GR; HYPOTHESIS beyond the two measured points
+METER_SILENCE_CENTI_DB = -14400
+# dB -> lit segments, from steady-tone tests on the console (-40->3, -20->10, -16->13, -6->23) plus the
+# ~1 segment/dB slope near the top; endpoints approximate. Bit 31 (Clip) only above 0 dBFS.
+METER_SEGMENT_ANCHORS = ((-60.0, 1), (-40.0, 3), (-20.0, 10), (-16.0, 13), (-6.0, 23), (0.0, 29))
+METER_CLIP_BIT = 31
+GR_TOP_BIT = 30                        # gain reduction lights downward from just below Clip
+METER_SEND_INTERVAL_S = 0.033          # at most ~30 meter frames/s per unit, only when changed

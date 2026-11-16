@@ -22,11 +22,12 @@ from collections.abc import Callable
 
 from bridge.constants import (
     BRIDGE_LMAC, CONTROL_FLAGS_SURFACE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
-    EUCON_VERSION_TXT, INIT_DELAY_S, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
+    EUCON_VERSION_TXT, INIT_DELAY_S, METER_CONTAINER_LEAD, METER_CONTAINER_SUB, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
     TRACK_MAP_TIMEOUT_S,
 )
 from bridge.eucon import script as surface_script
 from bridge.eucon.framing import is_known_lead, message_length
+from bridge.meters import parse_container
 
 log = logging.getLogger(__name__)
 CLIENT_HELLO_LEAD = 0x0A
@@ -41,6 +42,7 @@ ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
 TextHandler = Callable[[int, int, str], None]         # (object, param, text)
 LabelHandler = Callable[[int, int, int, str], None]   # 0x8e: (sub, group, index, text)
 KnobHandler = Callable[[int, int, int, int], None]    # 0x8d: (kind, group, index, value)
+MeterHandler = Callable[[str, int, int], None]        # ("level"|"gr", object, value)
 LABEL_LEAD = 0x8E
 KNOB_LEAD = 0x8D
 
@@ -56,6 +58,7 @@ class Surface:
         self.on_text: TextHandler = lambda *_: None
         self.on_label: LabelHandler = lambda *_: None
         self.on_knob: KnobHandler = lambda *_: None
+        self.on_meter: MeterHandler = lambda *_: None
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
@@ -135,6 +138,9 @@ class Surface:
         elif msg[0] == LABEL_LEAD:
             strlen = struct.unpack_from("!I", msg, 20)[0]
             self.on_label(msg[1], msg[2], msg[3], msg[24:24 + strlen].decode("latin1"))
+        elif msg[0] == METER_CONTAINER_LEAD and msg[1] == METER_CONTAINER_SUB:
+            for record in parse_container(msg):
+                self.on_meter(*record)
         elif msg[0] == KNOB_LEAD:
             self.on_knob(msg[1], msg[2], msg[3], struct.unpack_from("!i", msg, 16)[0])
         elif msg[0] == CONTROL_LEAD:

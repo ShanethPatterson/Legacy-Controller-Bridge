@@ -27,6 +27,7 @@ from bridge.dcmd.worker import ConsoleWorker
 from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
+from bridge.meters import gr_bits, level_bits
 from bridge.sections import Sections
 from bridge.text import abbreviate
 
@@ -64,6 +65,8 @@ class Bridge:
         self.sections = Sections(self.surface_send, self.section_ring, self.section_text)
         surface.on_label = self.sections.on_label
         surface.on_knob = self.sections.on_knob
+        surface.on_meter = self.meter_from_eucon
+        self.meter_words: dict[tuple[str, int], list[int]] = {}   # (unit, strip) -> [left bar, 0, right bar, 0]
 
     # --- D-Command -> EUCON (events arrive on the worker thread) ---
     def from_console_thread(self, event) -> None:
@@ -170,6 +173,19 @@ class Bridge:
             self.refresh_mute_leds()
         elif param in STATE_TO_SWITCH:
             self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
+
+    def meter_from_eucon(self, kind: str, obj: int, value: int) -> None:
+        """Track level on the left column, dynamics gain reduction on the right (manual p.89/130)."""
+        where = self.strip_for(obj)
+        if where is None:
+            return
+        words = self.meter_words.setdefault(where, [0, 0, 0, 0])
+        if kind == "level":
+            words[0] = level_bits(value)
+        else:
+            words[2] = gr_bits(value)
+        unit, strip, snapshot = *where, tuple(words)
+        self.worker.command(unit, lambda st: st.set_meter(strip, snapshot))
 
     def text_from_eucon(self, obj: int, param: int, text: str) -> None:
         if param == PARAM_TRACK_NAME:

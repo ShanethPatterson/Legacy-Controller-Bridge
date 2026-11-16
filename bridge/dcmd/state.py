@@ -18,6 +18,7 @@ class UnitState:
     texts: dict[tuple[int, int], str] = field(default_factory=dict)
     meters: dict[int, MeterWords] = field(default_factory=dict)
     pending: list[bytes] = field(default_factory=list)
+    meters_dirty: bool = False
 
     def _set(self, table: dict, key, value, rec: bytes) -> None:
         if table.get(key) != value:
@@ -38,7 +39,9 @@ class UnitState:
         self._set(self.texts, (a, b), text, codec.text(a, b, text))
 
     def set_meter(self, strip: int, words: MeterWords) -> None:
-        self.meters[strip] = words      # meters go out as a whole frame, not as records
+        if self.meters.get(strip) != words:   # meters go out as a whole frame, not as records
+            self.meters[strip] = words
+            self.meters_dirty = True
 
     def take_pending(self) -> list[bytes]:
         recs, self.pending = self.pending, []
