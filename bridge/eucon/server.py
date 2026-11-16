@@ -80,6 +80,8 @@ class Surface:
             writer.close()
 
     async def _data(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        # Small control messages must go out immediately: Nagle + EuControl's delayed ACKs made knobs feel laggy.
+        writer.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         local_ip = socket.inet_aton(writer.get_extra_info("sockname")[0])
         script = surface_script.personalize(self.base_script, BRIDGE_LMAC, local_ip)
         self.data_writer = writer

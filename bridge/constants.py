@@ -161,5 +161,5 @@ KNOB_MAX = 999
 KNOB_SLOTS = 8
 LABEL_LEAD = 0x8E
 LABEL_SUB_NAME, LABEL_SUB_VALUE = 0x67, 0x66
-ENCODER_STEP = 10                      # EuControl knob units per encoder count at slow speed (4 felt far too slow)
+ENCODER_STEP = 6                       # EuControl knob units per encoder count at slow speed (4 too slow, 10 a bit fast)
 ENCODER_ACCEL = True                   # scale by |delta| too: the encoder already reports bigger deltas when spun fast
