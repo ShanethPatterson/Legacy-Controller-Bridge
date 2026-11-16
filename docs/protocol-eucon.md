@@ -12,6 +12,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E5 | `captures/ipadctl__ch1_mute2_solo2_sel2then1_pan_LRC_fader_reset.pcap` | Wall clock 11:26:16–11:27:00, PT frontmost. Narrated order: ch1 Mute ×2, Solo ×2, Select ch2, Select ch1, pan hard L, hard R, center, fader reset to unity. Event times below are from this file. |
 | E6 | `captures/ipadctl__meters__ch1_siggen_m20db.pcap` | Last ~150 s before 11:39:02. Signal Generator on ch 1 set to −20 dB. Ch1 meter: a run of −89.63 dB, then a steady −19.99 dB (the user attributes the earlier −89.63 dB to a plugin's noise floor before the signal started, so it's a real level and not an artifact). |
 | E7 | `captures/ipadctl__eq_page__ch1_chanstrip_bands_freq_gain_q.pcap` | 11:40:50–11:42:16, PT frontmost, plugin **bx_console SSL 4000 E** on track 1, Avid Control EQ page. Narrated: LF freq ↓↑, LF gain ↓↑ + reset, LMF freq ↓↑, LMF gain ↓↑ (several tries), HMF freq/gain, HF freq/gain ↓↑, then select buttons; LMF freq switched to Q, Q ↑ then ↓. |
+| E8 | `captures/ipadctl__meters__ch1_gate_gr_bypass_on_range3db.pcap` | 11:43:05–11:43:40. Ch1 Signal Generator −20 dB into the bx_console **gate** (range 20 dB). User: gate bypassed ≈11:43:14, back on ≈11:43:20, range reduced to 3 dB ≈11:43:26. User reports the ch1 signal meter on the iPad showed **nothing**; only the GR meter was lit. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -117,8 +118,19 @@ Message shapes decoded so far:
 | `8e` / `8f` | header + len@16 / len@20, then strlen + string | Labels / definitions (`"Pan"`, `"NEW\r\nWINDOW"`, icon names, `"Arial Bold"`); `8f 02 nn kk` sent per strip | HYPOTHESIS: layout description pushed to the surface at connect |
 | `89` | len@4, icon name + binary | Icon/image data | HYPOTHESIS |
 | `95` | `95 000000 [u32 len] [u32 count] [count × 4 B]` | Channel list (24 entries for the 24-track session) | HYPOTHESIS |
-| `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB**: CONFIRMED (E6: ch1 Signal Generator −20 dB → `-1999` = −19.99 dB; silent channels `-14400` = −144.00). Bytes 16–19 = `00000000` when silent, `00 ab ab ab` (with a few variants) when signal is present: meaning unknown. Bytes 8–11 always `08 00 30 0f` |
+| `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB**: CONFIRMED (E6: ch1 Signal Generator −20 dB → `-1999` = −19.99 dB; silent channels `-14400` = −144.00). **Which tap point is HYPOTHESIS**: in E8 this record stayed at −19.99 while the gate was cutting 20 dB and the iPad signal meter showed nothing, so it is probably pre-insert/input, not post-fader. Resolve: same tone with no plugin, fader at −10 dB. Bytes 16–19 = `00000000` when silent, `00 ab ab ab` (with a few variants) when signal is present: meaning unknown. Bytes 8–11 always `08 00 30 0f` |
 | `99` | container, 12 + len@8 | Wraps a message sequence (seen at a PT focus change) | CONFIRMED framing |
+
+## Meter container records (E8)
+
+`9a 01` containers hold back-to-back records with lead `0x10`; the size depends on the second byte:
+
+| Record | Size | Layout | Meaning | Status |
+|--------|------|--------|---------|--------|
+| `10 01 00 00` | 20 | `[u32 channel] 08 00 30 0f [i32 level 1/100 dB] [4 B flags]` | Channel level (see above) | CONFIRMED framing |
+| `10 03 00 00` | 28 | `[u32 obj = 0x1000_0000 + channel] 18 00 00 01 [80 00 00 00] [u32 GR] [u32 232] [u32 232]` | **Gain-reduction meter**. 255 = no reduction; ≈152 at −20 dB GR; rises toward 242 as range goes to −3 dB | CONFIRMED tracks GR (E8: 255 exactly while bypassed 12.15–16.89; ~152 with the gate on; a 153→242 ramp during the range change). The dB curve is HYPOTHESIS (≈5.1 steps/dB near −20, ≈4.3 near 0). The last two fields are constant 232 (unknown) |
+
+**Bridge implication:** GR for the D-Command second-meter idea is available per channel from EuControl.
 
 ## Plugin / EQ page knobs (E7)
 

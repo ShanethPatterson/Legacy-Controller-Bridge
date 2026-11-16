@@ -7,7 +7,7 @@ Empty until Phase 3.
 - **Emulate an Avid Control surface, not Artist Mix/Control.** Avid Control (iPad app) already exposes plugin control, mapped EQ/Dyn, sends, metering and user soft keys over EUCON, and it is the device type we have captured. EUCON for this device is plaintext with no challenge/response; enrollment is the one-time "Add" in EuControl (see docs/protocol-eucon.md).
 - **Bit-for-bit D-Command behavior is not a goal.** A **GUI app for user assignment of controls** is wanted.
 - **Must-have:** the dedicated D-Command **EQ and DYN sections** working as plugin control.
-- **Idea:** on mono tracks, drive the strip's second meter with **gain reduction** (as in D-Command focus-channel mode). Needs (a) a Phase 3 test of whether the meter slot's unused bytes 8–15 light the second meter and (b) a capture showing how EuControl delivers GR.
+- **Idea:** on mono tracks, drive the strip's second meter with **gain reduction** (as in D-Command focus-channel mode). EuControl delivers per-channel GR (docs/protocol-eucon.md, record `10 03`). Still needed: a Phase 3 test of whether the meter slot's unused bytes 8–15 light the second meter.
 - **Constraint:** Pro Tools runs either the D-Command or EUCON, not both. The bridge replaces the D-Command connection entirely.
 
 ## Planned module layout
