@@ -68,3 +68,20 @@ EPHEMERAL_PORT_MIN = 49152             # IANA/macOS dynamic range; normalized aw
 MAX_ROWS_PER_GROUP = 12                # packets shown per (flow, length) group in aligned dumps
 MAX_FIELD_CANDIDATES = 8               # narrowest-first; duplicates of a narrower reading are dropped
 TLV_HEADER_SKIPS = (0, 2, 4, 8, 16)     # candidate fixed-header sizes before a TLV run
+
+# --- D-Command decoding (dcmd.py) — field layout per docs/protocol-dcommand.md ---
+DCMD_HEADER_LEN = 16
+DCMD_TYPE_DATA = 0x00
+DCMD_TYPE_ACK = 0xA0
+DCMD_ANNOUNCE_TYPES = (0xE0, 0xE1)
+DCMD_ANNOUNCE_NAME_OFFSET = 24         # body offset of NUL-terminated unit name
+DCMD_KIND_TEXT = 0x05
+DCMD_KIND_ENCODER = 0x02
+DCMD_ENCODER_LEN = 5
+DCMD_ENCODER_BIAS = 0x40
+SYSEX_START = 0xF0
+
+# --- Live capture (cut.py) ---
+LIVE_CAPTURE = "captures/live.pcap"    # tcpdump -U -w target
+LIVE_CUT_STATE = "captures/live.cut"   # timestamp of the previous cut
+LIVE_MAX_HOST_LINES = 40                # host->unit lines printed per cut; unit->host lines are never capped
