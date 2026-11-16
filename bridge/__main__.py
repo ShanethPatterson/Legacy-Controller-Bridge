@@ -1,0 +1,101 @@
+"""The bridge: D-Command <-> emulated Avid Control <-> EuControl <-> Pro Tools. Phase 4 scope: faders.
+
+usage: python -m bridge --capture captures/ipadctl__app_launch_connect__pt_quit__run2.pcap
+
+  D-Command fader touch + move  -> EUCON touch (param 12) + fader value (param 9) for that strip's track
+  EuControl fader value         -> D-Command motor, unless that fader is being touched
+Close the Avid Control app first (EuControl accepts one Avid Control). Pro Tools must be in EUCON mode.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import signal
+
+from bridge.constants import EUCON_PORT, PARAM_FADER, PARAM_FADER_TOUCH, STRIP_TRACKS, UNIT_STRIPS
+from bridge.dcmd.surface import FaderMove, Switch, is_fader_touch
+from bridge.dcmd.worker import ConsoleWorker
+from bridge.eucon import script as surface_script
+from bridge.eucon.server import Surface, advertise
+from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
+
+log = logging.getLogger("bridge")
+
+
+def strip_of(track: int) -> tuple[str, int] | None:
+    for unit, first in STRIP_TRACKS.items():
+        if first <= track < first + UNIT_STRIPS[unit]:
+            return unit, track - first
+    return None
+
+
+class Bridge:
+    def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface):
+        self.loop = loop
+        self.surface = surface
+        self.touched: set[tuple[str, int]] = set()
+        self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
+        surface.on_control = self.from_eucon
+
+    # --- D-Command -> EUCON (events arrive on the worker thread) ---
+    def from_console_thread(self, event) -> None:
+        self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event)))
+
+    async def from_console(self, event) -> None:
+        if isinstance(event, Switch) and is_fader_touch(event):
+            key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
+            (self.touched.add if event.pressed else self.touched.discard)(key)
+            if obj is not None and self.surface.ready.is_set():
+                await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
+        elif isinstance(event, FaderMove):
+            obj = self.object_for(event.unit, event.strip)
+            if obj is not None and self.surface.ready.is_set():
+                await self.surface.send_control(obj, PARAM_FADER, dcmd_to_eucon(event.position))
+
+    def object_for(self, unit: str, strip: int) -> int | None:
+        return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip)
+
+    # --- EUCON -> D-Command ---
+    def from_eucon(self, obj: int, param: int, value: int) -> None:
+        if param != PARAM_FADER:
+            return
+        track = next((t for t, o in self.surface.track_objects.items() if o == obj), None)
+        where = strip_of(track) if track else None
+        if where and where not in self.touched:
+            unit, strip = where
+            self.worker.command(unit, lambda st: st.set_fader(strip, eucon_to_dcmd(value)))
+
+
+async def main_async(args) -> None:
+    loop = asyncio.get_running_loop()
+    surface = Surface(surface_script.load(args.capture), replay_tail=True)
+    bridge = Bridge(loop, surface)
+    server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
+    bonjour = await advertise(args.port)
+    bridge.worker.start()
+    loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        bonjour.terminate()
+        server.close()
+        bridge.worker.stopping.set()
+        await loop.run_in_executor(None, bridge.worker.join, 5)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--capture", required=True, help="iPad connect capture to replay the surface handshake from")
+    parser.add_argument("--port", type=int, default=EUCON_PORT)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    try:
+        asyncio.run(main_async(args))
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        pass
+
+
+if __name__ == "__main__":
+    main()
