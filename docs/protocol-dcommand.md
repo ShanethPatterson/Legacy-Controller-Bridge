@@ -120,6 +120,24 @@ All are `[kind][len=5][addr_a][addr_b][value]`.
 
 Encoder sequence seen every time: `00 05 aa bb 01` (touch) → `02 05 aa bb Δ`… → `00 05 aa bb 00` (release).
 
+## EQ section survey (live, 13:09:46–13:12:42, user narration)
+
+All on D-CMD-M, `addr_a = 0x1a`. Knobs report touch (kind 0x00) + deltas (kind 0x02) at their own address.
+
+| Band | Q | Freq | Gain | In | Mode |
+|------|---|------|------|----|------|
+| LF | `24` | `28` | `29` | `2a` | `25` (bell → shelf → HPF; LED shows LF vs HPF) |
+| LMF | `2b` | `2c` | `2d` | `2e` | — (LED: LMF vs MF) |
+| HMF | `33` | `34` | `35` | `36` | — |
+| HF | `1a` | `3b` | `3c` | `3d` | `38` (bell → shelf) |
+
+CONFIRMED by narration order (each knob turned left/right, In buttons pressed ×3). The 12 knob addresses equal the EQ ring
+addresses PT drove in S2. Each knob also has an "auto" LED (address unknown).
+
+Plug-in control buttons (also `a=1a`), pressed in this order after 13:12:24: `02 05 43 10 11 12 13 04 08 03 06 07 09 0b 0c 0d 0e 14`.
+Narrated labels in order: cycle, bypass, page, window, compare, auto, safe, lock, save, save as, link, L, C, R, LS, LCRS, select, bypass.
+HYPOTHESIS: one-to-one in that order. The tail (`0d` pressed twice, `0e`, `14`) needs individual confirmation.
+
 ## Phase 3 echo test (driver-claimed, no PT init)
 
 - **Input flows after a bare 0xE2 claim**: no PT setup burst is needed. CONFIRMED (live echo run 12:10:57–12:12:57: 107 encoder turns, fader moves/touches, switches on both units).

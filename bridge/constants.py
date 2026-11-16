@@ -132,3 +132,11 @@ LED_OFF, LED_ON = 0, 1                 # LED record value. Value 2 (PT wrote it 
 BLINK_HALF_PERIOD_S = 0.4              # software blink for solo-implied mutes; 0.25 felt too fast to the user
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
+
+# --- D-Command EQ section (D-CMD-M, addr_a 0x1A; live survey 13:09–13:12, docs/protocol-dcommand.md) ---
+EQ_SECTION = 0x1A
+EQ_KNOBS = {   # band -> (Q, freq, gain) addr_b
+    "LF": (0x24, 0x28, 0x29), "LMF": (0x2B, 0x2C, 0x2D), "HMF": (0x33, 0x34, 0x35), "HF": (0x1A, 0x3B, 0x3C),
+}
+EQ_IN_BUTTONS = {"LF": 0x2A, "LMF": 0x2E, "HMF": 0x36, "HF": 0x3D}
+EQ_MODE_BUTTONS = {"LF": 0x25, "HF": 0x38}
