@@ -11,13 +11,15 @@ def segments(bits: int) -> int:
 
 
 class Levels(unittest.TestCase):
-    def test_matches_measured_segments(self):          # docs/protocol-dcommand.md "Meters": sig-gen runs
-        for db, lit in {-40: 3, -20: 10, -16: 13, -6: 23}.items():
-            self.assertEqual(segments(level_bits(db * 100)), lit, db)
+    def test_measured_point(self):                     # sig gen -20 dB -> byte 85 -> 10 segments (PT showed 10)
+        self.assertEqual(segments(level_bits(85)), 10)
 
-    def test_silence_and_clip(self):
-        self.assertEqual(level_bits(-14400), 0)
-        self.assertTrue(level_bits(50) >> 31)
+    def test_zero_dbfs_fills_below_clip(self):         # byte 127 = 0 dB: every segment, Clip stays off
+        self.assertEqual(level_bits(127), 0x7FFF_FFFF)
+
+    def test_silence_and_clip_flag(self):
+        self.assertEqual(level_bits(0), 0)
+        self.assertEqual(level_bits(0x80 | 127), 0xFFFF_FFFF)
 
 
 class GainReduction(unittest.TestCase):
@@ -36,7 +38,7 @@ class Container(unittest.TestCase):
 
     def test_live_level_stream(self):                 # E6: ch1 sig gen -20 dB -> 0x55
         msg = bytes.fromhex("95000000" "00000014" "00000002" "55010000" "00020000")
-        self.assertEqual(list(parse_levels(msg)), [("level", 1, -2000), ("level", 2, -14400)])
+        self.assertEqual(list(parse_levels(msg)), [("level", 1, 0x55), ("level", 2, 0)])
 
 
 if __name__ == "__main__":

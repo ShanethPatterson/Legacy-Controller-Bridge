@@ -173,8 +173,8 @@ GR_UNITY = 255                         # 10 03 value at 0 dB reduction (E8)
 GR_UNITS_PER_DB = 5.15                 # E8: ~152 at -20 dB GR; HYPOTHESIS beyond the two measured points
 METER_SILENCE_CENTI_DB = -14400
 # dB -> lit segments, from steady-tone tests on the console (-40->3, -20->10, -16->13, -6->23) plus the
-# ~1 segment/dB slope near the top; endpoints approximate. Bit 31 (Clip) only above 0 dBFS.
-METER_SEGMENT_ANCHORS = ((-60.0, 1), (-40.0, 3), (-20.0, 10), (-16.0, 13), (-6.0, 23), (0.0, 29))
+# 0 dBFS lights every segment below Clip (user: the top two amber LEDs must light at 0 dB). -60 is approximate.
+METER_SEGMENT_ANCHORS = ((-60.0, 1), (-40.0, 3), (-20.0, 10), (-16.0, 13), (-6.0, 23), (0.0, 31))
 METER_CLIP_BIT = 31
 GR_TOP_BIT = 30                        # gain reduction lights downward from just below Clip
 # 0x95 = live level stream (~30/s): [u32 len][u32 count] then count x [level u8][object u8][00 00].
@@ -183,7 +183,9 @@ LEVEL_STREAM_LEAD = 0x95
 LEVEL_COUNT_OFFSET = 8
 LEVEL_ENTRIES_OFFSET = 12
 LEVEL_ENTRY_LEN = 4
-LEVEL_BYTE_REF, LEVEL_BYTE_REF_DB = 85, -20.0   # CONFIRMED: E6 sig gen -20 dB on ch1 -> 0x55
-LEVEL_BYTES_PER_DB = 2.0               # HYPOTHESIS: scale unmeasured; calibrate with a sig-gen sweep
-LEVEL_BYTE_MASK = 0x7F                 # HYPOTHESIS: values >= 128 seen; bit 7 meaning unknown
+# Level byte (low 7 bits) -> dBFS. CONFIRMED: sig gen on ch1, -20 dB -> 85 (E6 + live 13:39), 0 dB -> 127 (live 13:39).
+# Linear between and below the two points is HYPOTHESIS (2.1 bytes/dB); 127 is the 7-bit maximum.
+LEVEL_BYTE_ANCHORS = ((85, -20.0), (127, 0.0))
+LEVEL_BYTE_MASK = 0x7F
+LEVEL_CLIP_FLAG = 0x80                 # HYPOTHESIS: set on tracks whose held 9a 01 level is >= 0 dB (mix dump 13:34)
 METER_SEND_INTERVAL_S = 0.033          # at most ~30 meter frames/s per unit, only when changed

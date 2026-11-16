@@ -7,23 +7,25 @@ from collections.abc import Iterator
 
 from bridge.constants import (
     GR_OBJECT_BASE, GR_TOP_BIT, GR_UNITS_PER_DB, GR_UNITY, METER_CLIP_BIT, METER_RECORD_LEAD, METER_RECORD_LEN,
-    METER_SEGMENT_ANCHORS, METER_SILENCE_CENTI_DB, LEVEL_BYTE_MASK, LEVEL_BYTE_REF, LEVEL_BYTE_REF_DB,
-    LEVEL_BYTES_PER_DB, LEVEL_COUNT_OFFSET, LEVEL_ENTRIES_OFFSET, LEVEL_ENTRY_LEN,
+    METER_SEGMENT_ANCHORS, LEVEL_BYTE_ANCHORS, LEVEL_BYTE_MASK, LEVEL_CLIP_FLAG,
+    LEVEL_COUNT_OFFSET, LEVEL_ENTRIES_OFFSET, LEVEL_ENTRY_LEN,
 )
 
 
 def parse_levels(msg: bytes) -> Iterator[tuple[str, int, int]]:
-    """Yield ("level", object, centi-dB) from a 0x95 live level message."""
+    """Yield ("level", object, raw level byte) from a 0x95 live level message."""
     count = struct.unpack_from("!I", msg, LEVEL_COUNT_OFFSET)[0]
     for i in range(LEVEL_ENTRIES_OFFSET, min(len(msg), LEVEL_ENTRIES_OFFSET + count * LEVEL_ENTRY_LEN), LEVEL_ENTRY_LEN):
-        yield "level", msg[i + 1], level_byte_to_centi_db(msg[i])
+        yield "level", msg[i + 1], msg[i]
 
 
-def level_byte_to_centi_db(value: int) -> int:
-    value &= LEVEL_BYTE_MASK
+def level_db(raw: int) -> float | None:
+    """dBFS for a level byte; None = silence."""
+    value = raw & LEVEL_BYTE_MASK
     if value == 0:
-        return METER_SILENCE_CENTI_DB
-    return round(100 * (LEVEL_BYTE_REF_DB + (value - LEVEL_BYTE_REF) / LEVEL_BYTES_PER_DB))
+        return None
+    (b0, d0), (b1, d1) = LEVEL_BYTE_ANCHORS
+    return d0 + (value - b0) * (d1 - d0) / (b1 - b0)
 
 
 def parse_container(msg: bytes) -> Iterator[tuple[str, int, int]]:
@@ -36,19 +38,18 @@ def parse_container(msg: bytes) -> Iterator[tuple[str, int, int]]:
         i += METER_RECORD_LEN[kind]
 
 
-def level_bits(centi_db: int) -> int:
-    """Thermometer bitmask for a level; Clip LED above 0 dBFS."""
-    if centi_db <= METER_SILENCE_CENTI_DB:
-        return 0
-    db = centi_db / 100
-    if db > 0:
-        return (1 << (METER_SEGMENT_ANCHORS[-1][1])) - 1 | (1 << METER_CLIP_BIT)
-    segments = 0
+def level_bits(raw: int) -> int:
+    """Thermometer bitmask for a 0x95 level byte, plus the Clip LED when its clip flag is set."""
+    clip = (1 << METER_CLIP_BIT) if raw & LEVEL_CLIP_FLAG else 0
+    db = level_db(raw)
+    if db is None:
+        return clip
+    segments = METER_SEGMENT_ANCHORS[-1][1] if db >= 0 else 0
     for (d0, s0), (d1, s1) in zip(METER_SEGMENT_ANCHORS, METER_SEGMENT_ANCHORS[1:]):
         if d0 <= db <= d1:
             segments = round(s0 + (s1 - s0) * (db - d0) / (d1 - d0))
             break
-    return (1 << segments) - 1
+    return (1 << segments) - 1 | clip
 
 
 def gr_bits(raw: int) -> int:
