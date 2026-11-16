@@ -54,6 +54,10 @@ COUNTER_SEPARATORS = ":.|"
 # 01 = "1:06.313" (min:sec), bridge dump 34. Which one is PT's main counter is HYPOTHESIS.
 COUNTER_LEAD, COUNTER_KIND = 0x80, 0x14
 COUNTER_SHOWN = 0x00
+# Counter mode LEDs left of the display, top to bottom: 14/05 H:M:S:MS, 14/06 H:M:S:F, 14/07 Feet:Frms, 14/08 Bars:Beats.
+# 14/08 lit Bars:Beats alone (webcam 15:59); the other three step down in order but each photo also showed the LED
+# below lit, so their exact mapping is HYPOTHESIS.
+COUNTER_MODE_LED = {0x00: (0x14, 0x08), 0x01: (0x14, 0x05)}   # EuControl counter -> mode LED
 
 TEXT_CELL_CHARS = 6
 TEXT_FLAG_ON = 0x01

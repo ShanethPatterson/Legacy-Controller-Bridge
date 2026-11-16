@@ -18,7 +18,7 @@ import signal
 import time
 
 from bridge.constants import (
-    AUTO_CYCLE, AUTO_TRIM_BIT, COUNTER_SHOWN, BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT,
+    AUTO_CYCLE, AUTO_TRIM_BIT, COUNTER_MODE_LED, COUNTER_SHOWN, BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT,
     CONTROL_FLAGS_AUTOMATION, CONTROL_FLAGS_TAP, DO_TO_ALL, DYN_SECTION, EQ_SECTION, EUCON_PORT,
     EXPLICIT_MUTE_WINDOW_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GR_UNITY, LED_OFF, LED_ON, MAIN_UNIT, NAME_CELL,
     NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK,
@@ -196,7 +196,7 @@ class Bridge:
 
     def counter_from_eucon(self, which: int, text: str) -> None:
         if which == COUNTER_SHOWN:
-            self.worker.command(MAIN_UNIT, lambda st: st.set_counter(text))
+            self.worker.command(MAIN_UNIT, lambda st: (st.set_counter(text), st.set_led(*COUNTER_MODE_LED[which], True)))
 
     def transport_from_eucon(self, button: int, state: int) -> None:
         if button in TRANSPORT_SWITCH:
