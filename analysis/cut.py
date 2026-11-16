@@ -4,6 +4,8 @@
   tcpdump -i en11 -U -w captures/live.pcap 'ether proto 0x885f'    # running in background
   python analysis/cut.py LABEL [--device dcmd]    # writes captures/<device>__<LABEL>.pcap
   python analysis/cut.py --discard                # advance the cut without saving (clear noise)
+  python analysis/cut.py LABEL --device artistctl --live captures/eucon_en0.pcap --live captures/eucon_en11.pcap
+                                                  # several live files are merged by timestamp
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from pathlib import Path
 
 import dpkt
 
-from constants import ETHERTYPE_DCMD, LIVE_CAPTURE, LIVE_CUT_STATE, LIVE_MAX_HOST_LINES
+from constants import ETHERTYPE_DCMD, LIVE_CAPTURE, LIVE_MAX_HOST_LINES
 from dcmd import announce_name, describe
 from frames import parse_frame
 
@@ -32,9 +34,9 @@ def read_growing(path: str) -> list[tuple[float, bytes]]:
     return packets
 
 
-def read_cut() -> float:
+def read_cut(state: Path) -> float:
     try:
-        return float(Path(LIVE_CUT_STATE).read_text())
+        return float(state.read_text())
     except FileNotFoundError:
         return 0.0
 
@@ -66,24 +68,27 @@ def print_events(all_packets: list[tuple[float, bytes]], sliced: list[tuple[floa
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("label", nargs="?")
-    parser.add_argument("--device", default="dcmd", choices=("dcmd", "artistctl", "ctldesktop"))
+    parser.add_argument("--device", default="dcmd", choices=("dcmd", "artistctl", "ctldesktop", "ipadctl"))
     parser.add_argument("--discard", action="store_true")
+    parser.add_argument("--live", action="append", help=f"live pcap(s) to slice (default {LIVE_CAPTURE})")
     parser.add_argument("-v", "--verbose", action="store_true", help="print every host->unit line")
     args = parser.parse_args()
     if not args.label and not args.discard:
         parser.error("give a LABEL or --discard")
 
-    packets = read_growing(LIVE_CAPTURE)
-    last_cut = read_cut()
+    live = [Path(p) for p in args.live or [LIVE_CAPTURE]]
+    state = live[0].with_suffix(".cut")
+    packets = sorted((pkt for path in live for pkt in read_growing(path)), key=lambda pkt: pkt[0])
+    last_cut = read_cut(state)
     sliced = [(ts, buf) for ts, buf in packets if ts > last_cut]
     if not sliced:
         sys.exit("no new packets since the last cut")
-    Path(LIVE_CUT_STATE).write_text(repr(sliced[-1][0]))
+    state.write_text(repr(sliced[-1][0]))
     if args.discard:
         print(f"discarded {len(sliced)} packets")
         return
 
-    out = Path(LIVE_CAPTURE).parent / f"{args.device}__{args.label}.pcap"
+    out = live[0].parent / f"{args.device}__{args.label}.pcap"
     if out.exists():
         sys.exit(f"{out} already exists; pick another label")
     with open(out, "wb") as f:

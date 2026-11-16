@@ -6,7 +6,7 @@ Packet captures are gitignored; only this README is tracked.
 
 ```
 <device>__<action>__<notes>.pcapng
-device: dcmd | artistctl | ctldesktop
+device: dcmd | artistctl | ctldesktop | ipadctl (Avid Control app on iPad)
 ```
 
 Examples:
