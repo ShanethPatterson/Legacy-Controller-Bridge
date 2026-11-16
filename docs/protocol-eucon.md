@@ -90,6 +90,34 @@ Columns: surface → EuControl ("command") and EuControl → surface ("state").
 
 Note the asymmetry: Select is **commanded** with param 18 and **reported** as param 17, and pan is commanded with 44 and reported as 65. An emulated surface sends the command params and renders the state params.
 
+## Framing (E1–E5)
+
+Each TCP stream is a back-to-back sequence of messages with **no outer envelope**. The first byte (lead) decides how the size is found. All multi-byte integers are big-endian. CONFIRMED: `analysis/eucon.py` frames **every** byte of all 16 reassembled streams in E1–E5 (≈2.8 MB, 24 lead types). The only exceptions are the points where tcpdump missed segments, which is a capture gap, not a framing failure. The table lives in `analysis/constants.py` (`EUCON_*`).
+
+| Size rule | Leads |
+|-----------|-------|
+| Fixed | `00`=8, `03`=4, `04`=4, `23`=4, `0a`=80, `82`=16, `83`=12, `8d`=20, `90`=52, `93`=8 |
+| u32 total length at offset 4 | `80 84 88 89 8a 8b 95 9a 0b 0d` |
+| u32 total length at offset 12 / 16 / 20 | `86` / `8e` / `8f` |
+| header + u32 payload length | `96`: 16 + len@12; `99`: 12 + len@8 (container whose payload is itself a message sequence) |
+
+Message shapes decoded so far:
+
+| Lead | Layout | Meaning | Status |
+|------|--------|---------|--------|
+| `00` | `00 [grp] [idx] [sub] [u32 value]` | Small state records (e.g. `00 13 xx 00 0000000v`, `00 06 nn 01 …`) | framing CONFIRMED; meaning unknown |
+| `03` / `04` / `23` | 4 bytes | `03` = heartbeat on the 2nd connection | `03` CONFIRMED (E1); others unknown |
+| `0a` / `0b` | 80 B | Client hello struct / surface reply (`0b` has len@4 = 80) | CONFIRMED (E1, E2) |
+| `0d` | len@4 | Surface → EuControl, contains the name `Avid Control-E6F3` (1028 B) | HYPOTHESIS: device descriptor |
+| `80` | `80 [sub] 00 00 [u32 len] [u32 strlen] [string]` | String message (`2026.4.0.23`, `Connected`, `Pro Tools 26Mac`) | CONFIRMED |
+| `82` | `82 [3 flag B] [u32 obj] [u32 param] [u32 value]` | Control value/command (see the parameter table) | CONFIRMED |
+| `86` | `86 000000 [u32 obj] [u32 param] [u32 len] [u32 strlen] [text]` | Text value for a control, e.g. obj 1 param 11 = `"  1.3 dB"` (fader readout) | CONFIRMED shape; param meanings HYPOTHESIS |
+| `8e` / `8f` | header + len@16 / len@20, then strlen + string | Labels / definitions (`"Pan"`, `"NEW\r\nWINDOW"`, icon names, `"Arial Bold"`); `8f 02 nn kk` sent per strip | HYPOTHESIS: layout description pushed to the surface at connect |
+| `89` | len@4, icon name + binary | Icon/image data | HYPOTHESIS |
+| `95` | `95 000000 [u32 len] [u32 count] [count × 4 B]` | Channel list (24 entries for the 24-track session) | HYPOTHESIS |
+| `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB** (`ffffc7c0` = −144.00 = silence) is a HYPOTHESIS. Resolve: signal-generator test on the iPad, like the D-Command R6 |
+| `99` | container, 12 + len@8 | Wraps a message sequence (seen at a PT focus change) | CONFIRMED framing |
+
 ## Leads (not evidence)
 
 - Records like `00 13 xx 00 00 00 00 vv` and `00 12 02 nn 00 00 00 00` dominate the state stream. HYPOTHESIS: fixed 8-byte control records. Framing is not yet determined.
