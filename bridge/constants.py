@@ -72,3 +72,19 @@ SECTION_KNOBS = {                      # addr_a -> addr_b set, from PT ring writ
 
 # --- Batching ---
 MAX_MESSAGE_LEN = 300                  # largest data message PT ever sent (all captures); stay within it
+
+# --- EUCON surface emulation (bridge/eucon) — docs/protocol-eucon.md ---
+EUCON_SERVICE = "_EuConProxy._tcp"     # advertised by the surface (E1)
+EUCON_VERSION_TXT = "2026.4.0"         # TXT "version" the iPad advertised
+EUCON_PORT = 50777                     # our listening port (the iPad used an ephemeral one)
+BRIDGE_LMAC = bytes.fromhex("0244434d4401")   # locally administered surface ID for the bridge
+IPAD_LMAC = bytes.fromhex("673399cce6f3")     # iPad surface ID seen in TXT lmac and the 0x0b reply (E1, E2)
+SURFACE_NAME_PREFIX = "Avid Control-"  # descriptor/instance names are prefix + last 2 ID bytes in hex (E1)
+GREETING_LEN = 8
+INIT_WINDOW_S = 1.0                    # surface messages within this window after its reply = init burst
+INIT_DELAY_S = 0.15                    # the iPad sent its init ~150 ms after its reply (E2)
+EUCON_HEARTBEAT = bytes.fromhex("03000000")   # surface -> EuControl on the 2nd connection (E1)
+EUCON_HEARTBEAT_S = 5.0
+CONTROL_FLAGS_SURFACE = bytes.fromhex("000003")   # flags the iPad used on fader 0x82 (E3)
+PARAM_FADER = 9
+PARAM_FADER_TOUCH = 12

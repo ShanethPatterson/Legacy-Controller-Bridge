@@ -1,0 +1,91 @@
+"""Surface-side handshake replayed from a local iPad capture, re-personalized for the bridge.
+
+The bytes come from the user's own capture at runtime (captures/ is not committed). Identity fields
+(surface ID, IP, name) are swapped for the bridge's own.
+"""
+
+from __future__ import annotations
+
+import socket
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import dpkt
+from dpkt.utils import inet_to_str
+
+from bridge.constants import GREETING_LEN, INIT_WINDOW_S, IPAD_LMAC, SURFACE_NAME_PREFIX
+from bridge.eucon.framing import iter_messages
+
+GREETING_LEAD = bytes.fromhex("00031c")
+HELLO_REPLY_LEAD = 0x0B
+
+
+@dataclass(frozen=True)
+class SurfaceScript:
+    greeting: bytes
+    reply: bytes
+    init: list[bytes]
+    lmac: bytes
+    ip: bytes
+
+    @property
+    def name(self) -> bytes:
+        return surface_name(self.lmac).encode()
+
+
+def surface_name(lmac: bytes) -> str:
+    return SURFACE_NAME_PREFIX + lmac[-2:].hex().upper()
+
+
+def _surface_streams(path: Path) -> list[tuple[str, list[tuple[float, bytes]]]]:
+    """(surface IP, [(ts, segment)] in order) for each surface->host stream that starts with a greeting."""
+    segs: dict[tuple, dict[int, tuple[float, bytes]]] = defaultdict(dict)
+    isn: dict[tuple, int] = {}
+    with open(path, "rb") as f:
+        for ts, buf in dpkt.pcap.UniversalReader(f):
+            ip = dpkt.ethernet.Ethernet(buf).data
+            if not isinstance(ip, dpkt.ip.IP) or not isinstance(ip.data, dpkt.tcp.TCP):
+                continue
+            tcp, key = ip.data, (inet_to_str(ip.src), ip.data.sport, ip.data.dport)
+            if tcp.flags & dpkt.tcp.TH_SYN:
+                isn[key] = tcp.seq + 1
+            elif tcp.data:
+                segs[key].setdefault(tcp.seq, (ts, bytes(tcp.data)))
+    out = []
+    for key, by_seq in segs.items():
+        pos, ordered = isn.get(key), []
+        while pos in by_seq:
+            ordered.append(by_seq[pos])
+            pos += len(by_seq[pos][1])
+        if ordered and ordered[0][1].startswith(GREETING_LEAD):
+            out.append((key[0], ordered))
+    return out
+
+
+def load(path: str | Path) -> SurfaceScript:
+    streams = _surface_streams(Path(path))
+    if not streams:
+        raise ValueError(f"{path}: no surface data connection with a greeting (needs the SYN)")
+    surface_ip, segments = streams[0]
+    data, starts = b"", []
+    for ts, seg in segments:
+        starts.append((len(data), ts))
+        data += seg
+    ts_of = lambda off: max(t for o, t in starts if o <= off)
+    messages = [(ts_of(off), msg) for off, msg in iter_messages(data)]
+    reply_ts, reply = next((t, m) for t, m in messages if m[0] == HELLO_REPLY_LEAD)
+    init = [m for t, m in messages if reply_ts < t <= reply_ts + INIT_WINDOW_S]
+    return SurfaceScript(data[:GREETING_LEN], reply, init, IPAD_LMAC, socket.inet_aton(surface_ip))
+
+
+def personalize(script: SurfaceScript, lmac: bytes, ip: bytes) -> SurfaceScript:
+    """Swap surface ID, IP and name in every replayed message."""
+    swaps = [(script.lmac, lmac), (script.ip, ip), (script.name, surface_name(lmac).encode())]
+
+    def patch(msg: bytes) -> bytes:
+        for old, new in swaps:
+            msg = msg.replace(old, new)
+        return msg
+
+    return replace(script, reply=patch(script.reply), init=[patch(m) for m in script.init], lmac=lmac, ip=ip)
