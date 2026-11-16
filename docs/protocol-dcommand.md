@@ -13,6 +13,7 @@ Status tags:
 |----|------|--------------|
 | S1 | `captures/dcmd__unlabeled__site-capture-1.pcap` (orig. `site-capture-1.pcap`) | **Unlabeled.** 59.3 s, 475 frames, VLAN 10 SPAN. Action unknown; see capture-requests R0. |
 | S2 | `captures/dcmd__new_session_12trk_plugin_eqcomp__multi_action.pcap` (orig. `…_IF-1-2-3.pcap`) | **Labeled, multi-action.** 116 s, 2173 frames. According to you: open a new PTX, create 12 tracks, assign a plugin, use the dedicated EQ/COMP controls. Because it holds several actions, an individual event can only be tied to an action by inference. |
+| S3 | `captures/dcmd__coldboot_handshake__pt_launch.pcap` | **Labeled (R1)**, captured live on the host's en11. Console running with PT quit → console power-cycled → idle → PT launched → session opened. 222 s. |
 
 ## Endpoints (S1)
 
@@ -26,7 +27,7 @@ Status tags:
 ## Transport
 
 - Raw Ethernet II, ethertype **0x885F**, no IP. CONFIRMED (S1, 319/319 frames).
-- 802.1Q-tagged on VLAN 10 in S1, but that tag comes from the switch/SPAN setup and not from the protocol. HYPOTHESIS: units send untagged. Resolve: R1 on an untagged access port.
+- Units send **untagged** frames. The VLAN 10 tag in S1/S2 came from the SPAN. CONFIRMED (S3, captured on the host's access port).
 - Short messages are padded to the 46-byte Ethernet minimum; the header length field marks the real end. CONFIRMED (S1).
 
 ## Header (16 bytes, big-endian)
@@ -50,10 +51,11 @@ Sequence spaces:
 
 | Type | Dir | Body | Observed meaning | Status |
 |------|-----|------|------------------|--------|
-| 0xE0 | unit→bcast | 34 B announce | Periodic announce before the unit is bound to a host | HYPOTHESIS |
-| 0xE1 | unit→bcast | 34 B announce, first 6 B = host MAC | Announce after binding to `02:00:00:00:00:0a` | HYPOTHESIS (MAC match CONFIRMED) |
-| 0xB0 | host→bcast | none | Host discovery probe (seen once at t=2.4 s) | HYPOTHESIS |
-| 0xE2 / 0xE3 | host→unit | none | Session control. Host sends E2 on seeing E1; E3 also seen | HYPOTHESIS. Resolve: R1, R2 |
+| 0xE0 | unit→bcast | 34 B announce | Announce while **unclaimed** | CONFIRMED (S3) |
+| 0xE1 | unit→bcast | 34 B announce | Announce while **claimed** by a host (starts right after the unit acks 0xE2) | CONFIRMED (S3) |
+| 0xB0 | host→bcast | none | Sent by the host at PT launch, 2 ms before its first 0xE2 | CONFIRMED (S3). Whether a unit *requires* it is untested (Phase 3) |
+| 0xE2 | host→unit | none | **Claim**: the unit acks and switches 0xE0→0xE1. Uses host seq 1 | CONFIRMED (S3) |
+| 0xE3 | host→unit | none | Seen in S1 only (seq 2, mid-session). Not in S3 | HYPOTHESIS: re-claim/resync. Resolve: R2b |
 | 0xA0 | unit→host | none | Ack (ack field = acked seq). The only unit→host unicast type in S1 | HYPOTHESIS (strong) |
 | 0x00 | host→unit | TLV records | LED, LED ring, display, and 7-segment writes | HYPOTHESIS (strong; see below) |
 | 0x00 | unit→host | TLV records, one per message in S2 | Input events: switches, touches, encoder deltas | HYPOTHESIS (strong; see below) |
@@ -66,7 +68,7 @@ S1 contains no unit→host input events. S2 contains 181 of them (all type 0x00,
 
 | Body off | Size | Content in S1 | Status |
 |----------|------|---------------|--------|
-| 0 | 6 | 0xE0: zeros. 0xE1: host MAC | CONFIRMED |
+| 0 | 6 | MAC of the current or last host. Zeros after a console power cycle; kept through a PT quit (still present in 0xE0 announces) | CONFIRMED (S3) |
 | 6 | 4 | `00000003` | CONFIRMED value; meaning unknown |
 | 10 | 4 | F: `0000000d`, M: `0000000c` | CONFIRMED value; HYPOTHESIS: unit/product ID |
 | 14 | NUL-term | `v10.0.0.0` | CONFIRMED. HYPOTHESIS: firmware/protocol version |
@@ -148,6 +150,13 @@ f0 13 00 70 00 52 33 31 32 39 f7   "R3129"
 f0 13 00 70 00 58 f7               "X"
 ```
 F0…F7 framing is CONFIRMED. HYPOTHESIS: MIDI SysEx, with 0x13 as a manufacturer ID. Meaning unknown. In S2 only `F0 13 00 70 00 55 F7` ("U") appears, at t = 79.96, 91.30, 101.14 and 111.26 s, about every 10 s while the session is up. HYPOTHESIS: periodic status from M, not tied to button presses. Resolve: R2.
+
+## Claim handshake (S3, CONFIRMED)
+
+1. After power-on, each unit sends 0xE0 (host MAC = zeros) every 5–9 s. The unit seq restarts after power-on (first seen value: 2).
+2. PT launch: the host broadcasts **0xB0** (seq 1), then sends **0xE2** (seq 1) to F. 2 ms later, F acks (ack=1) and immediately sends 0xE1 with the host MAC. M is claimed the same way 3 s later.
+3. Host data starts at seq 2: `04 08 00 0c 00000000`, then the bulk state write. Type 0x02 starts its own seq at 1.
+4. **No host keepalive is needed**: there were host silences of more than 10 s (t=155–165 and 212–222) while both units stayed in 0xE1. Units keep sending 0xE1 every 5–9 s. The unit-side timeout is unknown (R2b).
 
 ## Observed session sequence (S1, both units)
 
