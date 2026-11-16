@@ -6,9 +6,10 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 
-from bridge.constants import INTERFACE
+from bridge.constants import INTERFACE, RECLAIM_BACKOFF_S
 from bridge.dcmd.session import Console
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import Event, decode_events
@@ -34,25 +35,38 @@ class ConsoleWorker(threading.Thread):
     def run(self) -> None:
         sock = RawSocket(INTERFACE)
         console = Console(sock)
+        pending: dict[str, list[Command]] = {n: [] for n in self.units}   # commands for units not seen yet
+        next_claim: dict[str, float] = {n: 0.0 for n in self.units}
         try:
-            console.discover(self.units)
-            by_mac = {console.units[n].mac: n for n in self.units}
-            for name in self.units:
-                console.claim(console.units[name])
             while not self.stopping.is_set():
                 console.pump(POLL_S)
+                by_mac = {u.mac: n for n, u in console.units.items()}
                 for msg in console.events:
                     for event in decode_events(by_mac.get(msg.src, "?"), msg):
                         self.on_event(event)
                 console.events.clear()
                 while not self.commands.empty():
                     name, fn = self.commands.get_nowait()
-                    fn(console.units[name].state)
+                    pending[name].append(fn)
                 for name in self.units:
-                    console.sync(console.units[name])
+                    unit = console.units.get(name)     # appears once it has announced itself
+                    if unit is None:
+                        continue
+                    for fn in pending[name]:
+                        fn(unit.state)
+                    pending[name].clear()
+                    if not unit.claimed and time.monotonic() < next_claim[name]:
+                        continue
+                    try:
+                        console.sync(unit)              # claims (or reclaims + repaints) as needed
+                    except TimeoutError as e:
+                        log.warning("%s: %s; retrying in %.0f s", name, e, RECLAIM_BACKOFF_S)
+                        unit.claimed = False
+                        next_claim[name] = time.monotonic() + RECLAIM_BACKOFF_S
                 console.keepalive_due()
             for name in self.units:
-                console.release(console.units[name])
+                if name in console.units and console.units[name].claimed:
+                    console.release(console.units[name])
         except Exception:
             log.exception("D-Command worker failed")
         finally:

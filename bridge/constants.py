@@ -126,3 +126,4 @@ SWITCH_MUTE = 0x45                     # CONFIRMED (S8)
 SWITCH_SOLO = 0x44                     # HYPOTHESIS: yellow switch (echo test photo)
 SWITCH_SELECT = 0x43                   # CONFIRMED (S8)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
+RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit

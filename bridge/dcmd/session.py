@@ -115,8 +115,12 @@ class Console:
 
     def keepalive_due(self) -> None:
         for unit in self.units.values():
-            if unit.last_sent and time.monotonic() - unit.last_sent >= KEEPALIVE_INTERVAL_S:
-                self.send(unit, [])
+            if unit.claimed and time.monotonic() - unit.last_sent >= KEEPALIVE_INTERVAL_S:
+                try:
+                    self.send(unit, [])
+                except TimeoutError:
+                    log.warning("%s: keepalive not acked; will reclaim", unit.name)
+                    unit.claimed = False
 
     def release(self, unit: Unit) -> None:
         """Best effort: a unit that has gone silent will drop the claim on its own (~30–45 s)."""
