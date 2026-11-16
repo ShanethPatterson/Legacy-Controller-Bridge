@@ -179,6 +179,34 @@ as `0x86` text **param 30**, so the bridge builds track→object from that (`Sur
 (bridge run 7: fader commands to the object labelled "1" were echoed as param 9 and moved PT track 1; the user
 confirmed D-Command fader 1 → PT and PT → motor).
 
+## Track subscription (E11, `ipadctl__batchB__transport_rec_auto_eq_in_bypass_hpf_lpf.pcap`)
+
+| Message | Meaning | Status |
+|---------|---------|--------|
+| `82 [xx 01 54] [obj] 00000002 00000000` | Surface subscribes a track object. Sent once or twice per object (58 sends for objects 54–82) right after EuControl announces track numbers (`86` param 30). EuControl starts that track's full state (names, fader, mute/solo, meters) 1 ms later | CONFIRMED (15:04:21.793 sends → 15:04:21.794 first fader/name). Flags byte 1 varies (`7c`, `99`, `9a`); meaning unknown |
+
+Replaying a recorded subscription names the recording's object ids. They matched the live session only until Pro Tools restarted and renumbered its tracks (25–53 → 54–82), after which EuControl sent changes only. CONFIRMED (bridge runs 32–35).
+
+## Batch B surface → EuControl commands (E11, narrated 15:09–15:13)
+
+| Action | Message | Status |
+|--------|---------|--------|
+| Play | `00 06 01 00 00000001` | CONFIRMED (15:09:13.9) |
+| Stop | `00 06 02 00 00000001` | CONFIRMED (15:09:17.9) |
+| Loop button | `00 06 06 00 00000001`, one per press | CONFIRMED that the loop presses send it (15:09:22–30); whether it is loop playback or loop record is HYPOTHESIS |
+| Record enable (track) | `82 000002 [obj] 0000000f 00000001` (tap) | CONFIRMED (obj 0x37 = track 2, 15:09:42 and 15:09:47) |
+| Input monitor | `82 000003 [obj] 00000013 00000001` (tap) | CONFIRMED (15:09:49 on, 15:09:52 off) |
+| Automation mode | `82 110110 [obj] 00000014 [mode]`: Off 0x00, Read 0x01, Touch 0x02, Latch 0x04, Touch/Latch 0x08, Write 0x0c, Trim bit 0x20 (Read+Trim 0x21) | CONFIRMED order (15:10:03–15:10:22). The first send used flags `000110`; Write = 0x0c by sequence position only |
+| Page buttons | `8d 01 01 [page]` push/release: 0 Inserts, 2 Dynamics, 3 EQ | CONFIRMED (15:11:24, 15:12:27, 15:10:49) |
+| Plug-in page 2 | `8d 06 00 00 ... 00000001` | HYPOTHESIS (15:12:00, then HPF/LPF knobs); value 0 = page 1 |
+| EQ band In | `8d 09 00 [knob] ...` press 1 / release 0, knob = the band's top knob slot: 1 LF, 3 LMF, 5 HMF, 7 HF | CONFIRMED (15:10:53–15:10:58, user saw each band toggle) |
+| Whole EQ / Dynamics section In | `8d 09 06 00 ...` press/release (title row) | CONFIRMED on EQ (15:11:13–22, user: bypasses the EQ section, not the plug-in) and Dynamics (15:12:35–47) |
+| Insert bypass | Inserts page, `8d 09 00 [slot] ...` press/release | CONFIRMED for slot 1 (15:11:28–31, user: bypasses the whole plug-in) |
+| HPF/LPF (page 2) | Knob touch/value `8d 00/02 00 [slot]`, In `8d 09 00 [slot]` | CONFIRMED that these knobs move HPF/LPF freq/slope (15:12:05–21); slot → parameter map not resolved |
+| Unknown | `82 000000 [obj 0x3e/0x3f] 00000007 0/1`, `82 000030 [0x38] 00000057 1/0` | unknown |
+
+EuControl → surface counter text: `80 14 01 ... "1:06.313"` (min:sec) and `80 14 00 ... "38| 2| 262"` (bars|beats|ticks) while playing. CONFIRMED shape (bridge dump 34); which counter mode is which sub is HYPOTHESIS.
+
 ## Channel coverage (E1–E10)
 
 EuControl publishes `0x82` state for **objects 1..24** (all 24 tracks of the session) on ~40 params (incl. 9 fader, 13 mute, 14 solo, 18 select, 44/65 pan), sends meters for channels 1..24, and a `0x95` list of 24 entries. CONFIRMED. A surface **commands any object 1..24 directly**, with no 8-channel bank. CONFIRMED (E11: the iPad fader for track 17 was sent as obj 17 param 9, 294 msgs 0→1023→739, plus touch param 12; EuControl echoed obj 17 and settled it at 750). One emulated Avid Control covers all 24 D-Command faders.
