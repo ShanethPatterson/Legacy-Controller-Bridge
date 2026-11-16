@@ -128,5 +128,6 @@ SWITCH_SELECT = 0x43                   # CONFIRMED (S8)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
 RECLAIM_BACKOFF_S = 3.0                # min seconds between claim attempts on an unresponsive unit
 LED_OFF, LED_ON = 0, 1                 # LED record value. Value 2 (PT wrote it in S2) shows SOLID on hardware, not flashing
-BLINK_HALF_PERIOD_S = 0.25             # software blink for solo-implied mutes (no hardware flash found)
+BLINK_HALF_PERIOD_S = 0.4              # software blink for solo-implied mutes; 0.25 felt too fast to the user
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
+REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)

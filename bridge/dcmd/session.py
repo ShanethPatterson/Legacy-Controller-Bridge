@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from bridge.constants import (
     ACK_TIMEOUT_S, ANNOUNCE_NAME_OFFSET, BROADCAST_MAC, DISCOVERY_TIMEOUT_S, FIRST_DATA_SEQ,
-    KEEPALIVE_INTERVAL_S, MAX_MESSAGE_LEN, MAX_RETRIES, TYPE_ACK, TYPE_ANNOUNCE_CLAIMED, TYPE_ANNOUNCE_UNCLAIMED,
+    KEEPALIVE_INTERVAL_S, MAX_MESSAGE_LEN, MAX_RETRIES, REPAINT_AFTER_CLAIM_S, TYPE_ACK, TYPE_ANNOUNCE_CLAIMED, TYPE_ANNOUNCE_UNCLAIMED,
     TYPE_CLAIM, TYPE_DATA, TYPE_DISCOVER, TYPE_METER, TYPE_RELEASE,
 )
 from bridge.dcmd import codec
@@ -32,6 +32,7 @@ class Unit:
     last_sent: float = 0.0
     acked: set[int] = field(default_factory=set)
     claimed: bool = False
+    repaint_at: float = 0.0
     state: UnitState = field(default_factory=UnitState)
 
 
@@ -103,6 +104,10 @@ class Console:
         """Push the unit's pending state changes and its meter frame; reclaim + repaint if it dropped."""
         if not unit.claimed:
             self.claim(unit)
+            unit.state.pending = unit.state.redraw()
+            unit.repaint_at = time.monotonic() + REPAINT_AFTER_CLAIM_S
+        elif unit.repaint_at and time.monotonic() >= unit.repaint_at:
+            unit.repaint_at = 0.0
             unit.state.pending = unit.state.redraw()
         if recs := unit.state.take_pending():
             self.send(unit, recs)

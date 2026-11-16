@@ -137,6 +137,12 @@ class Bridge:
                 (self.soloed.add if value else self.soloed.discard)(track)
                 self.worker.command(unit, lambda st: st.set_led(strip, SWITCH_SOLO, bool(value)))
             self.refresh_mute_leds()
+        elif param == PARAM_SELECT_STATE and value:
+            # EuControl never reports deselection (E5); a plain select is exclusive, so clear the others.
+            for other, first in STRIP_TRACKS.items():
+                for s_ in range(UNIT_STRIPS[other]):
+                    on = (other, s_) == where
+                    self.worker.command(other, lambda st, s_=s_, on=on: st.set_led(s_, SWITCH_SELECT, on))
         elif param in STATE_TO_SWITCH:
             self.worker.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
 
