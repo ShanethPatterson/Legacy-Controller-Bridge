@@ -1,0 +1,50 @@
+"""Bridge constants. Protocol facts cite docs/protocol-dcommand.md."""
+
+# --- Network ---
+INTERFACE = "en11"                     # the Pro Tools Mac's access-port interface to the console switch
+BROADCAST_MAC = b"\xff" * 6
+ETHERTYPE_DCMD = 0x885F
+
+# --- BPF (macOS <net/bpf.h>; _IOW/_IOR encodings for 64-bit) ---
+BIOCSETIF = 0x8020426C                 # _IOW('B', 108, struct ifreq)  (ifreq = 32 bytes)
+BIOCIMMEDIATE = 0x80044270             # _IOW('B', 112, u_int)
+BIOCSHDRCMPLT = 0x80044275             # _IOW('B', 117, u_int): we supply the source MAC
+BIOCSSEESENT = 0x80044277              # _IOW('B', 119, u_int): don't loop our own frames back
+BIOCGBLEN = 0x40044266                 # _IOR('B', 102, u_int)
+BPF_DEVICE_COUNT = 256
+BPF_ALIGNMENT = 4                      # BPF_WORDALIGN on macOS
+IFREQ_SIZE = 32
+
+# --- D-Command framing ---
+HEADER_FORMAT = "!HHIIHBB"             # len, checksum, seq, ack, reserved, type, count
+HEADER_LEN = 16
+TYPE_DATA = 0x00
+TYPE_METER = 0x02
+TYPE_ACK = 0xA0
+TYPE_DISCOVER = 0xB0
+TYPE_ANNOUNCE_UNCLAIMED = 0xE0
+TYPE_ANNOUNCE_CLAIMED = 0xE1
+TYPE_CLAIM = 0xE2
+TYPE_RELEASE = 0xE3
+ANNOUNCE_NAME_OFFSET = 24              # body offset of the NUL-terminated unit name
+FIRST_DATA_SEQ = 2                     # claim uses seq 1; data starts at 2 (S3)
+
+# --- Session timing ---
+KEEPALIVE_INTERVAL_S = 30.0            # host sends an empty data message per unit (S4)
+ACK_TIMEOUT_S = 0.25
+MAX_RETRIES = 4
+DISCOVERY_TIMEOUT_S = 12.0             # unit announces every 5–9 s
+
+# --- Records (kind, len) ---
+KIND_SWITCH = 0x00                     # LED out / switch+touch in; [kind][5][a][b][0|1]
+KIND_FADER_POS = 0x01                  # unit->host position, 10-bit = hi << 2 | lo
+KIND_FADER_MOTOR = 0x03                # host->unit motor target
+KIND_RING = 0x04                       # u32 one-hot LED ring
+KIND_TEXT = 0x05                       # [flag][6 chars]
+TEXT_CELL_CHARS = 6
+TEXT_FLAG_ON = 0x01
+
+# --- Meters (type 0x02 to a 16-strip unit) ---
+METER_HEADER = bytes.fromhex("06047d00")   # constant in every capture; meaning unknown
+METER_STRIPS = 16
+METER_SLOT_LEN = 16                    # [bar u32][peak u32][8 bytes unknown]
