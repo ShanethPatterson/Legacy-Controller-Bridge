@@ -280,6 +280,35 @@ labels are confirmed per switch (test mode `rgn`/`id`) only when a switch gets m
 | Zoom/Navigate, arrows, Zoom 1–5 | `19/00`–`0a` |
 | Shift, Ctrl, Option, Alt | `21/00`–`03` |
 
+## PT-driven session 2026-11-16 16:11–16:19 (`captures/dcmd__pt_native__section_meters_gr_auto_leds_transport_2026-11-16.pcap`)
+
+Pro Tools in D-Command mode, user narrating; panel photos of the meter scales.
+
+**EQ / DYN section meters** (records, not meter frames). CONFIRMED against the signal generator and the compressor:
+
+| Record | Meaning |
+|--------|---------|
+| `0a 06 1a 7d [b1] [b2]` | EQ Output meter. Each byte is a bottom-up thermometer: bit 0 = −42, then −30, −18, −12, −6, −3, −1, bit 7 = 0 dB (panel label order). The bytes were always equal. Sig gen −20 → `03`, 0 dB → `7f` ("all but zero") |
+| `0b 08 1b 7d [u32]` | DYN meters. Low byte = Output, same scale as EQ. Top byte = Gain Reduction drawn top-down: bit 31 = "0", then −1, −2, −3, −5, −7, −10, bit 24 = −20 (C/Lim labels; the Exp/G labels on the same LEDs are 0, −1, −3, −6, −12, −18, −30, −42). Bit 31 stays lit while a compressor is active, even with no reduction. 18 dB GR → `fe`. Compressor bypassed → top byte 0 |
+
+The 68 B meter frame (header `07 44 7d 01`, words 0 and 2 stereo thermometers with peak bits, word 3 `80000000`) ran only 16:12:01–16:12:11. HYPOTHESIS: master/monitor meter (XMON-driven in this studio).
+
+**LEDs** (switch address unless noted):
+
+| LED | Address | Notes |
+|-----|---------|-------|
+| Strip auto WR / TC / LT / TM / RD | `47` / `48` / `49` / `4a` / `4b` on the strip | Touch/Latch = `48`+`49`; Off = none; WR flashes in Write (PT toggles it) |
+| Pan-pot auto LED | `1f` on the strip (encoder address) | value 1 green (read), 2 yellow (armed), 3 orange (writing), per manual p.36 |
+| Global auto mode | `10/3b`–`10/40`, mirrored at `11/3b`–`11/40` | Write flashes |
+| Focus/auto-enable area | `10/14` `10/16` `10/18` (+ `11/`) | flash during Write |
+| Group | `4d` on every strip | all-group enabled at 16:17:30 |
+| Transport | `18/05` Stop (lit while stopped), `18/06` Play, `18/04` FF and `18/03` Rewind (lit while held), `18/07` Record (PT flashes it), `18/10` Back, `18/11` Back & Play (brief) | |
+| Counter mode | `14/05` Min:Sec, `14/08` Bars:Beats | CONFIRMED (PT switched at 16:14:15) |
+| Clear Clip | `1e/01` | |
+| Edit / Mix window | `1d/09` / `1d/0a` | exclusive |
+| Nudge / Bank | own address | brief flash on press |
+| `10/2c` + `11/2c` | | flashed after Play with an error; meaning unknown |
+
 ## Unit broadcast SysEx (type 0x00, unit→bcast)
 
 Seen from M only, at t≈6 s, before any session existed:
