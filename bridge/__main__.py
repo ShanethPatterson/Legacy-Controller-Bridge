@@ -18,7 +18,7 @@ import signal
 import time
 
 from bridge.constants import (
-    CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_FLASH, LED_OFF, LED_ON, NAME_CELL, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT_CMD,
+    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, LED_OFF, LED_ON, NAME_CELL, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT_CMD,
     PARAM_SELECT_STATE, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT,
     SWITCH_SOLO, UNIT_STRIPS,
 )
@@ -53,6 +53,7 @@ class Bridge:
         self.soloed: set[int] = set()
         self.explicit_mutes: set[int] = set()
         self.mute_pressed_at: dict[int, float] = {}
+        self.blink_on = True
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
@@ -95,7 +96,18 @@ class Bridge:
     def mute_led(self, track: int) -> int:
         if track not in self.muted:
             return LED_OFF
-        return LED_ON if track in self.explicit_mutes or not self.soloed else LED_FLASH
+        implied = self.soloed and track not in self.explicit_mutes
+        return LED_ON if not implied or self.blink_on else LED_OFF
+
+    async def blink(self) -> None:
+        """Toggle solo-implied mute LEDs (the D-Command has no hardware flash we know of)."""
+        while True:
+            await asyncio.sleep(BLINK_HALF_PERIOD_S)
+            if self.soloed:
+                self.blink_on = not self.blink_on
+                self.refresh_mute_leds()
+            elif not self.blink_on:
+                self.blink_on = True
 
     def update_mute(self, track: int, muted: bool) -> None:
         pressed = time.monotonic() - self.mute_pressed_at.get(track, 0.0) < EXPLICIT_MUTE_WINDOW_S
@@ -146,10 +158,12 @@ async def main_async(args) -> None:
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     bridge.worker.start()
+    blinker = asyncio.create_task(bridge.blink())
     loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     try:
         await asyncio.Event().wait()
     finally:
+        blinker.cancel()
         bonjour.terminate()
         server.close()
         bridge.worker.stopping.set()
