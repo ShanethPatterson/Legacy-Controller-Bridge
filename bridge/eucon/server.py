@@ -1,0 +1,177 @@
+"""Emulated Avid Control surface: Bonjour advertisement + EuControl's two TCP connections.
+
+usage: python -m bridge.eucon.server --capture captures/ipadctl__app_launch_connect__pt_quit__run2.pcap [--fader-test]
+
+EuControl (the client) opens a data connection and then a heartbeat connection to our port. On the
+data connection we greet, answer its hello with the replayed reply, then send the replayed init burst.
+Close the iPad app first: EuControl accepts only one Avid Control, and the new surface must be Added once.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import socket
+import struct
+from collections import Counter
+from collections.abc import Callable
+
+from bridge.constants import (
+    BRIDGE_LMAC, CONTROL_FLAGS_SURFACE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
+    EUCON_VERSION_TXT, INIT_DELAY_S, PARAM_FADER, PARAM_FADER_TOUCH,
+)
+from bridge.eucon import script as surface_script
+from bridge.eucon.framing import is_known_lead, message_length
+
+log = logging.getLogger(__name__)
+CLIENT_HELLO_LEAD = 0x0A
+CONTROL_LEAD = 0x82
+CONTROL = struct.Struct("!B3sIIi")       # lead, flags, object, param, value
+READ_SIZE = 65536
+STATS_INTERVAL_S = 5.0
+
+ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
+
+
+class Surface:
+    def __init__(self, script: surface_script.SurfaceScript, on_control: ControlHandler | None = None):
+        self.base_script = script
+        self.on_control = on_control or (lambda *_: None)
+        self.data_writer: asyncio.StreamWriter | None = None
+        self.ready = asyncio.Event()                  # init burst sent
+        self.received: Counter = Counter()
+        self.state: dict[tuple[int, int], int] = {}   # (object, param) -> last value from EuControl
+        self._connections = 0
+
+    async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self._connections += 1
+        peer = writer.get_extra_info("peername")
+        is_data = self.data_writer is None or self.data_writer.is_closing()
+        log.info("connection %d from %s (%s)", self._connections, peer, "data" if is_data else "heartbeat")
+        try:
+            if is_data:
+                await self._data(reader, writer)
+            else:
+                await self._heartbeat(reader, writer)
+        except (ConnectionError, asyncio.IncompleteReadError) as e:
+            log.warning("connection from %s ended: %s", peer, e)
+        finally:
+            writer.close()
+
+    async def _data(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        local_ip = socket.inet_aton(writer.get_extra_info("sockname")[0])
+        script = surface_script.personalize(self.base_script, BRIDGE_LMAC, local_ip)
+        self.data_writer, self.ready = writer, asyncio.Event()
+        writer.write(script.greeting)
+        await writer.drain()
+        buffer = b""
+        while chunk := await reader.read(READ_SIZE):
+            buffer += chunk
+            i = 0
+            while i < len(buffer) and (n := message_length(buffer, i)):
+                await self._on_message(buffer[i:i + n], script, writer)
+                i += n
+            if i < len(buffer) and not is_known_lead(buffer[i]):
+                log.error("unknown lead 0x%02x; dropping %d buffered bytes", buffer[i], len(buffer) - i)
+                i = len(buffer)
+            buffer = buffer[i:]
+        log.warning("EuControl closed the data connection")
+
+    async def _on_message(self, msg: bytes, script, writer: asyncio.StreamWriter) -> None:
+        self.received[msg[0]] += 1
+        if msg[0] == CLIENT_HELLO_LEAD and not self.ready.is_set():
+            writer.write(script.reply)
+            await writer.drain()
+            await asyncio.sleep(INIT_DELAY_S)
+            writer.write(b"".join(script.init))
+            await writer.drain()
+            self.ready.set()
+            log.info("handshake done: reply + %d init messages sent", len(script.init))
+        elif msg[0] == CONTROL_LEAD:
+            _, _, obj, param, value = CONTROL.unpack(msg)
+            if self.state.get((obj, param)) != value:
+                self.state[(obj, param)] = value
+                self.on_control(obj, param, value)
+
+    async def _heartbeat(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        drain = asyncio.create_task(self._discard(reader))
+        try:
+            while not drain.done():
+                writer.write(EUCON_HEARTBEAT)
+                await writer.drain()
+                await asyncio.sleep(EUCON_HEARTBEAT_S)
+        finally:
+            drain.cancel()
+
+    @staticmethod
+    async def _discard(reader: asyncio.StreamReader) -> None:
+        while await reader.read(READ_SIZE):
+            pass
+
+    async def send_control(self, obj: int, param: int, value: int) -> None:
+        if self.data_writer is None or not self.ready.is_set():
+            raise ConnectionError("EuControl not connected")
+        self.data_writer.write(CONTROL.pack(CONTROL_LEAD, CONTROL_FLAGS_SURFACE, obj, param, value))
+        await self.data_writer.drain()
+
+
+async def advertise(port: int) -> asyncio.subprocess.Process:
+    """Register the Bonjour service with macOS's built-in dns-sd (no extra dependency)."""
+    name = surface_script.surface_name(BRIDGE_LMAC)
+    lmac = "-".join(f"{b:02X}" for b in BRIDGE_LMAC)
+    txt = ["d=1", "hbs=1", f"lmac={lmac}", f"Port={port}", f"version={EUCON_VERSION_TXT}"]
+    instance = f"Avid Control ({name}) {name[-4:]}"
+    log.info("advertising %r on %s port %d", instance, EUCON_SERVICE, port)
+    return await asyncio.create_subprocess_exec(
+        "dns-sd", "-R", instance, EUCON_SERVICE, "local", str(port), *txt,
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+
+
+async def fader_test(surface: Surface, obj: int = 1) -> None:
+    """Touch, sweep fader `obj` down and back to unity (750), release."""
+    await surface.ready.wait()
+    await asyncio.sleep(3)
+    log.info("fader test on object %d", obj)
+    await surface.send_control(obj, PARAM_FADER_TOUCH, 1)
+    for value in [*range(750, 399, -25), *range(400, 751, 25)]:
+        await surface.send_control(obj, PARAM_FADER, value)
+        await asyncio.sleep(0.05)
+    await surface.send_control(obj, PARAM_FADER_TOUCH, 0)
+    log.info("fader test done")
+
+
+async def main_async(args) -> None:
+    script = surface_script.load(args.capture)
+    surface = Surface(script, lambda o, p, v: log.info("EuControl: obj %d param %d = %d", o, p, v)
+                      if o == args.watch_object else None)
+    server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
+    bonjour = await advertise(args.port)
+    tasks = [asyncio.create_task(fader_test(surface))] if args.fader_test else []
+    try:
+        async with server:
+            while True:
+                await asyncio.sleep(STATS_INTERVAL_S)
+                log.info("received by lead: %s", {f"0x{k:02x}": v for k, v in sorted(surface.received.items())})
+    finally:
+        bonjour.terminate()
+        for t in tasks:
+            t.cancel()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--capture", required=True, help="iPad connect capture (with SYN) to replay the handshake from")
+    parser.add_argument("--port", type=int, default=EUCON_PORT)
+    parser.add_argument("--fader-test", action="store_true")
+    parser.add_argument("--watch-object", type=int, default=1, help="log EuControl state changes for this object")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        asyncio.run(main_async(args))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
