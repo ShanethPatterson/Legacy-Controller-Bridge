@@ -26,6 +26,7 @@ class SurfaceScript:
     greeting: bytes
     reply: bytes
     init: list[bytes]
+    tail: list[bytes]                  # everything the surface sent after the init window
     lmac: bytes
     ip: bytes
 
@@ -76,7 +77,8 @@ def load(path: str | Path) -> SurfaceScript:
     messages = [(ts_of(off), msg) for off, msg in iter_messages(data)]
     reply_ts, reply = next((t, m) for t, m in messages if m[0] == HELLO_REPLY_LEAD)
     init = [m for t, m in messages if reply_ts < t <= reply_ts + INIT_WINDOW_S]
-    return SurfaceScript(data[:GREETING_LEN], reply, init, IPAD_LMAC, socket.inet_aton(surface_ip))
+    tail = [m for t, m in messages if t > reply_ts + INIT_WINDOW_S]
+    return SurfaceScript(data[:GREETING_LEN], reply, init, tail, IPAD_LMAC, socket.inet_aton(surface_ip))
 
 
 def personalize(script: SurfaceScript, lmac: bytes, ip: bytes) -> SurfaceScript:
@@ -88,4 +90,5 @@ def personalize(script: SurfaceScript, lmac: bytes, ip: bytes) -> SurfaceScript:
             msg = msg.replace(old, new)
         return msg
 
-    return replace(script, reply=patch(script.reply), init=[patch(m) for m in script.init], lmac=lmac, ip=ip)
+    return replace(script, reply=patch(script.reply), init=[patch(m) for m in script.init],
+                   tail=[patch(m) for m in script.tail], lmac=lmac, ip=ip)

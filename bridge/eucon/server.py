@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import signal
 import socket
 import struct
 from collections import Counter
@@ -30,13 +31,17 @@ CONTROL_LEAD = 0x82
 CONTROL = struct.Struct("!B3sIIi")       # lead, flags, object, param, value
 READ_SIZE = 65536
 STATS_INTERVAL_S = 5.0
+TAIL_DELAY_S = 0.5                       # experiment: replay the iPad's post-init messages
 
 ControlHandler = Callable[[int, int, int], None]      # (object, param, value)
 
 
 class Surface:
-    def __init__(self, script: surface_script.SurfaceScript, on_control: ControlHandler | None = None):
+    def __init__(self, script: surface_script.SurfaceScript, on_control: ControlHandler | None = None,
+                 replay_tail: bool = False, dump_path: str | None = None):
         self.base_script = script
+        self.dump = open(dump_path, "ab") if dump_path else None   # raw EuControl bytes, for analysis
+        self.replay_tail = replay_tail
         self.on_control = on_control or (lambda *_: None)
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
@@ -62,11 +67,15 @@ class Surface:
     async def _data(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         local_ip = socket.inet_aton(writer.get_extra_info("sockname")[0])
         script = surface_script.personalize(self.base_script, BRIDGE_LMAC, local_ip)
-        self.data_writer, self.ready = writer, asyncio.Event()
+        self.data_writer = writer
+        self.ready.clear()                            # same Event object: waiters keep working
         writer.write(script.greeting)
         await writer.drain()
         buffer = b""
         while chunk := await reader.read(READ_SIZE):
+            if self.dump:
+                self.dump.write(chunk)
+                self.dump.flush()
             buffer += chunk
             i = 0
             while i < len(buffer) and (n := message_length(buffer, i)):
@@ -88,6 +97,11 @@ class Surface:
             await writer.drain()
             self.ready.set()
             log.info("handshake done: reply + %d init messages sent", len(script.init))
+            if self.replay_tail:
+                await asyncio.sleep(TAIL_DELAY_S)
+                writer.write(b"".join(script.tail))
+                await writer.drain()
+                log.info("replayed %d tail messages (registrations/subscriptions)", len(script.tail))
         elif msg[0] == CONTROL_LEAD:
             _, _, obj, param, value = CONTROL.unpack(msg)
             if self.state.get((obj, param)) != value:
@@ -144,17 +158,19 @@ async def fader_test(surface: Surface, obj: int = 1) -> None:
 async def main_async(args) -> None:
     script = surface_script.load(args.capture)
     surface = Surface(script, lambda o, p, v: log.info("EuControl: obj %d param %d = %d", o, p, v)
-                      if o == args.watch_object else None)
+                      if o == args.watch_object else None, replay_tail=args.replay_tail, dump_path=args.dump)
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     tasks = [asyncio.create_task(fader_test(surface))] if args.fader_test else []
+    main_task = asyncio.current_task()
+    asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, main_task.cancel)   # clean up dns-sd too
     try:
-        async with server:
-            while True:
-                await asyncio.sleep(STATS_INTERVAL_S)
-                log.info("received by lead: %s", {f"0x{k:02x}": v for k, v in sorted(surface.received.items())})
+        while True:
+            await asyncio.sleep(STATS_INTERVAL_S)
+            log.info("received by lead: %s", {f"0x{k:02x}": v for k, v in sorted(surface.received.items())})
     finally:
-        bonjour.terminate()
+        bonjour.terminate()          # withdraw the advertisement first
+        server.close()               # don't wait for EuControl's open connections
         for t in tasks:
             t.cancel()
 
@@ -164,12 +180,14 @@ def main() -> None:
     parser.add_argument("--capture", required=True, help="iPad connect capture (with SYN) to replay the handshake from")
     parser.add_argument("--port", type=int, default=EUCON_PORT)
     parser.add_argument("--fader-test", action="store_true")
+    parser.add_argument("--replay-tail", action="store_true", help="also replay the iPad's post-init messages")
+    parser.add_argument("--dump", help="append every byte EuControl sends on the data connection to this file")
     parser.add_argument("--watch-object", type=int, default=1, help="log EuControl state changes for this object")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
         asyncio.run(main_async(args))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         pass
 
 
