@@ -11,6 +11,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E3 | `captures/ipadctl__fader1_unity_to_neginf_to_plus12_to_unity__real.pcap` | PT frontmost, 24-track session. iPad fader 1: unity → −∞ → +12 → unity, three separate touches. Extracted by wall clock (11:23:20–11:23:45) from the raw live files. The labeled cut `…__pt_front.pcap` missed the move (it happened before the reset) and only holds the tail. |
 | E5 | `captures/ipadctl__ch1_mute2_solo2_sel2then1_pan_LRC_fader_reset.pcap` | Wall clock 11:26:16–11:27:00, PT frontmost. Narrated order: ch1 Mute ×2, Solo ×2, Select ch2, Select ch1, pan hard L, hard R, center, fader reset to unity. Event times below are from this file. |
 | E6 | `captures/ipadctl__meters__ch1_siggen_m20db.pcap` | Last ~150 s before 11:39:02. Signal Generator on ch 1 set to −20 dB. Ch1 meter: a run of −89.63 dB, then a steady −19.99 dB (the user attributes the earlier −89.63 dB to a plugin's noise floor before the signal started, so it's a real level and not an artifact). |
+| E7 | `captures/ipadctl__eq_page__ch1_chanstrip_bands_freq_gain_q.pcap` | 11:40:50–11:42:16, PT frontmost, plugin **bx_console SSL 4000 E** on track 1, Avid Control EQ page. Narrated: LF freq ↓↑, LF gain ↓↑ + reset, LMF freq ↓↑, LMF gain ↓↑ (several tries), HMF freq/gain, HF freq/gain ↓↑, then select buttons; LMF freq switched to Q, Q ↑ then ↓. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -118,6 +119,37 @@ Message shapes decoded so far:
 | `95` | `95 000000 [u32 len] [u32 count] [count × 4 B]` | Channel list (24 entries for the 24-track session) | HYPOTHESIS |
 | `9a` | `9a [sub] 00 00 [u32 len] [records]` | Container; with sub `01` holds 20-byte **meter records**: `10 01 00 00 [u32 channel] 08 00 30 0f [i32 level] 00000000` | Meter level = **i32 in 1/100 dB**: CONFIRMED (E6: ch1 Signal Generator −20 dB → `-1999` = −19.99 dB; silent channels `-14400` = −144.00). Bytes 16–19 = `00000000` when silent, `00 ab ab ab` (with a few variants) when signal is present: meaning unknown. Bytes 8–11 always `08 00 30 0f` |
 | `99` | container, 12 + len@8 | Wraps a message sequence (seen at a PT focus change) | CONFIRMED framing |
+
+## Plugin / EQ page knobs (E7)
+
+Knobs on a plugin page use **`0x8d`** (20 B), not `0x82`:
+
+```
+8d [kind] [grp] [knob] 00 [ctx 3 B] [8 × 00] [i32 value]
+```
+
+| Direction | kind | Meaning | Status |
+|-----------|------|---------|--------|
+| surface → EC | `02` | Knob gesture value: starts near 500 at gesture start and runs past any absolute range (−268…1358 seen). **EuControl uses the change between messages (relative)** | CONFIRMED order/mapping vs narration; HYPOTHESIS: relative semantics (absolute range violated, restarts at ~500) |
+| surface → EC | `00` | Knob touch 1/0 | CONFIRMED (brackets gestures) |
+| surface → EC | `01` | Knob press/release (1 then 0), during the "reset" tries | HYPOTHESIS: knob push = reset to default |
+| surface → EC | `08` | Button under knob N, press/release | CONFIRMED (select buttons, knobs 2–6) |
+| surface → EC | `09`, grp `06` | Toggle 1/0 ×2 before the select presses | unknown |
+| EC → surface | `64` | **Knob position, absolute 0..999** (clamped), per knob | CONFIRMED (all 8 knobs swept 0↔999) |
+| EC → surface | `08` / `cc` | On/off state for knobs 2 and 4 (Freq⇄Q switch lamp) | CONFIRMED |
+
+`ctx` is `f8 8d 98` from the iPad and `00 00 00` from EuControl. HYPOTHESIS: a surface-side handle that EuControl ignores.
+
+Labels and readouts arrive as **`0x8e`** text (`8e [sub] [grp] [idx] …`, strlen@20, text@24):
+
+| sub / grp | Content (E7) |
+|-----------|--------------|
+| `67` / `00`, idx 0–7 | Knob names: Lo Freq, Lo Gain, Lo Mid Freq ⇄ **Lo Mid Q**, Lo Mid Gain, Hi Mid Freq ⇄ Hi Mid Q, Hi Mid Gain, Hi Freq, Hi Gain |
+| `66` / `00`, idx 0–7 | Value text: `200.0 Hz`…`450.0 Hz`, `-0.2 dB`…`+15.0 dB`, `1.0k Hz`, `16.0k Hz` |
+| `67` / `01`, idx 0–8 | Page/section buttons: Inserts, Input, Dynamics, EQ, Sends, Pan, Group, Mix, HEAT |
+| `67` / `06`, idx 3 | Plugin name: `bx_console SSL 4000 E` |
+
+**Bridge implication:** D-Command EQ encoders already send relative deltas (`0x40 ± n`), so they map directly onto `8d kind 02`. The rings come from `8d kind 64` (0..999), and the 6-character displays from the `8e` name/value text.
 
 ## Leads (not evidence)
 
