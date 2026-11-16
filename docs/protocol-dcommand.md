@@ -138,6 +138,16 @@ Plug-in control buttons (also `a=1a`), pressed in this order after 13:12:24: `02
 Narrated labels in order: cycle, bypass, page, window, compare, auto, safe, lock, save, save as, link, L, C, R, LS, LCRS, select, bypass.
 HYPOTHESIS: one-to-one in that order. The tail (`0d` pressed twice, `0e`, `14`) needs individual confirmation.
 
+## DYN section survey (live, 13:13:51–13:14:22, user narration)
+
+D-CMD-M, `addr_a = 0x1b`. Knobs (multi-function labels): `1f` Knee/Hysteresis/Cut, `22` Ratio/Range/Freq, `25` Attack/Q,
+`26` Release/Freq, `27` Gain/Hold/In, `2a` Threshold/Out. CONFIRMED (narration order; equals the S2 DYN ring addresses).
+
+Plug-in control buttons use the **same addr_b codes as the EQ section** in the same narrated order, which corroborates both:
+`02` cycle, `05` bypass, `11` compare, `10` window, `12` auto, `13` safe, `04` lock, `08` save, `03` save as, `06` link,
+`07` L, `09` C, `0b` R, `0c` LS, `0d` surround format, `0e` (format bypass?), `14` select. Section-specific: page `43` (EQ) / `1e` (DYN);
+DYN only: `39` external key, `3a` listen. The section also has meters (user; details pending the manual).
+
 ## Phase 3 echo test (driver-claimed, no PT init)
 
 - **Input flows after a bare 0xE2 claim**: no PT setup burst is needed. CONFIRMED (live echo run 12:10:57–12:12:57: 107 encoder turns, fader moves/touches, switches on both units).

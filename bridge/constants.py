@@ -140,3 +140,9 @@ EQ_KNOBS = {   # band -> (Q, freq, gain) addr_b
 }
 EQ_IN_BUTTONS = {"LF": 0x2A, "LMF": 0x2E, "HMF": 0x36, "HF": 0x3D}
 EQ_MODE_BUTTONS = {"LF": 0x25, "HF": 0x38}
+
+# --- D-Command DYN section (D-CMD-M, addr_a 0x1B; live survey 13:13–13:14) ---
+DYN_SECTION = 0x1B
+DYN_KNOBS = {   # role -> addr_b; roles are matched against EuControl knob labels
+    "knee": 0x1F, "ratio": 0x22, "attack": 0x25, "release": 0x26, "gain": 0x27, "threshold": 0x2A,
+}
