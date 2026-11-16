@@ -18,7 +18,7 @@ import signal
 import time
 
 from bridge.constants import (
-    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, GR_UNITY, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, FADER_READOUT_HOLD_S, LED_OFF, LED_ON,
+    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, GR_UNITY, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, READOUT_HOLD_S, LED_OFF, LED_ON,
     NAME_CELL, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
     DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
@@ -105,7 +105,7 @@ class Bridge:
                 if event.pressed:
                     self.show_label(obj)
                 else:
-                    self.loop.call_later(FADER_READOUT_HOLD_S, self.show_label, obj)
+                    self.loop.call_later(READOUT_HOLD_S, self.show_label, obj)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
         elif isinstance(event, Switch) and event.pressed and event.b in SWITCH_TO_PARAM and event.a < UNIT_STRIPS[event.unit]:

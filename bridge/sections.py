@@ -16,9 +16,9 @@ from bridge.constants import (
     DYN_KNOBS, DYN_SECTION, ENCODER_ACCEL, ENCODER_STEP, ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE, EQ_KNOBS, EQ_SECTION,
     KNOB_CTX, KNOB_GROUP, KNOB_KIND_ENTER_CHANNEL, KNOB_KIND_POSITION, KNOB_KIND_SELECT, KNOB_KIND_TOUCH,
     KNOB_KIND_VALUE, KNOB_LEAD, KNOB_MAX, KNOB_SLOTS, LABEL_SUB_NAME, LABEL_SUB_VALUE, PAGE_DYNAMICS, PAGE_EQ,
-    PAGE_GROUP, KNOB_KIND_PUSH, RING_CCW_BIT, RING_LEDS,
+    PAGE_GROUP, KNOB_KIND_PUSH, READOUT_HOLD_S, RING_CCW_BIT, RING_LEDS, TITLE_GROUP,
 )
-from bridge.text import fit_value
+from bridge.text import abbreviate, fit_value
 
 log = logging.getLogger(__name__)
 KNOB_MSG = struct.Struct("!BBBBB3s8si")
@@ -28,6 +28,7 @@ LATENCY_REPORT_EVERY = 30
 EQ_BAND_LABEL = {"LF": "lo", "LMF": "lo mid", "HMF": "hi mid", "HF": "hi"}
 EQ_ROLE = ("q", "freq", "gain")
 TOGGLE_Q_BANDS = ("LMF", "HMF")      # EuControl EQ page: these slots toggle Freq <-> Q (E7)
+PAGE_SECTION = {PAGE_EQ: EQ_SECTION, PAGE_DYNAMICS: DYN_SECTION}
 
 Send = Callable[[bytes], "asyncio.Future"]
 LedSink = Callable[[int, int, int | None], None]          # (section, addr_b, ring bit or None)
@@ -53,9 +54,14 @@ class Sections:
         self.touched: dict[tuple[int, int], int] = {}     # (section, addr_b) -> slot while touched
         self.sent_at: dict[int, float] = {}               # slot -> time of our last value send (latency probe)
         self.latencies: list[float] = []
+        self.plugin_names: dict[int, str] = {}           # section -> focused plug-in name
 
     # ---------- EuControl -> state ----------
     def on_label(self, sub: int, group: int, idx: int, text: str) -> None:
+        if sub == LABEL_SUB_NAME and group == TITLE_GROUP and idx in PAGE_SECTION:
+            self.plugin_names[PAGE_SECTION[idx]] = text.strip()
+            self.show_plugin_name(PAGE_SECTION[idx])
+            return
         if group != KNOB_GROUP or idx >= KNOB_SLOTS:
             return
         if sub == LABEL_SUB_NAME:
@@ -153,6 +159,12 @@ class Sections:
                 self.text(section, SECTION_DISPLAY_CELL, fit_value(self.values[slot]))
         elif (slot := self.touched.pop((section, addr_b), None)) is not None:
             await self.send(knob_msg(KNOB_KIND_TOUCH, KNOB_GROUP, slot, 0))
+            asyncio.get_running_loop().call_later(READOUT_HOLD_S, self.show_plugin_name, section)
+
+    def show_plugin_name(self, section: int) -> None:
+        """Idle section display = plug-in name (manual pp.64, 71); values only while a knob is touched."""
+        if section in self.plugin_names and not any(sec == section for sec, _b in self.touched):
+            self.text(section, SECTION_DISPLAY_CELL, abbreviate(self.plugin_names[section]))
 
     async def fix_q_mode(self, addr_b: int, slot: int) -> bool:
         """Lo/Hi Mid share one slot for Freq and Q; flip it with the per-knob Select to match the touched knob."""
