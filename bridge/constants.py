@@ -105,6 +105,9 @@ TAPER_ANCHORS = (
 # --- Strip -> track mapping (S6: F strips 0-15 = faders 1-16, M strips 0-7 = faders 17-24) ---
 STRIP_TRACKS = {"D-CMD-F": 1, "D-CMD-M": 17}   # unit -> track number of its strip 0
 UNIT_STRIPS = {"D-CMD-F": 16, "D-CMD-M": 8}
+# Bank/Nudge switches on M (survey 2026-11-16 13:49:45, three presses each): bank by all strips, nudge by one.
+BANK_UNIT = "D-CMD-M"
+BANK_LEFT, BANK_RIGHT, NUDGE_LEFT, NUDGE_RIGHT = (0x13, 0x04), (0x13, 0x05), (0x13, 0x00), (0x13, 0x01)
 
 # --- EUCON channel params (docs/protocol-eucon.md parameter table) ---
 PARAM_TRACK_NAME = 8                   # 0x86 text (29-track iPad session: obj 27 = "Click 1.cm")

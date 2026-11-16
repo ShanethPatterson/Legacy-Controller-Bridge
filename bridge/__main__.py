@@ -20,7 +20,7 @@ import time
 from bridge.constants import (
     BLINK_HALF_PERIOD_S, CONTROL_FLAGS_TAP, GR_UNITY, EUCON_PORT, EXPLICIT_MUTE_WINDOW_S, READOUT_HOLD_S, LED_OFF, LED_ON,
     NAME_CELL, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, NUDGE_LEFT, NUDGE_RIGHT, DYN_SECTION, EQ_SECTION, SELECT_TAP_VALUE, STRIP_TRACKS, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -37,13 +37,9 @@ LAG_REPORT_EVERY = 30
 
 SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT}
 STATE_TO_SWITCH = {PARAM_MUTE: SWITCH_MUTE, PARAM_SOLO: SWITCH_SOLO, PARAM_SELECT: SWITCH_SELECT}
-
-
-def strip_of(track: int) -> tuple[str, int] | None:
-    for unit, first in STRIP_TRACKS.items():
-        if first <= track < first + UNIT_STRIPS[unit]:
-            return unit, track - first
-    return None
+BANK_STRIPS = sum(UNIT_STRIPS.values())
+BANK_STEPS = {BANK_LEFT: -BANK_STRIPS, BANK_RIGHT: BANK_STRIPS, NUDGE_LEFT: -1, NUDGE_RIGHT: 1}
+ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in range(count)]
 
 
 class Bridge:
@@ -53,6 +49,8 @@ class Bridge:
         self.touched: set[tuple[str, int]] = set()
         self.names: dict[int, str] = {}               # object -> track name (may arrive before its track number)
         self.fader_texts: dict[int, str] = {}         # object -> fader dB readout
+        self.controls: dict[int, dict[int, int]] = {}   # object -> param -> last EuControl value (repaint on bank)
+        self.bank_offset = 0                           # tracks scrolled off the left edge
         # EuControl reports solo-implied mutes as plain mute=1; infer which mutes are explicit (ICON flashes implied).
         self.muted: set[int] = set()                  # tracks with mute state 1
         self.soloed: set[int] = set()
@@ -98,7 +96,9 @@ class Bridge:
             else:
                 await self.sections.touch(event.a, event.b, event.pressed)
             return
-        if isinstance(event, Switch) and is_fader_touch(event):
+        if isinstance(event, Switch) and event.pressed and event.unit == BANK_UNIT and (event.a, event.b) in BANK_STEPS:
+            self.bank(BANK_STEPS[(event.a, event.b)])
+        elif isinstance(event, Switch) and is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)
             if obj is not None:
@@ -111,7 +111,7 @@ class Bridge:
         elif isinstance(event, Switch) and event.pressed and event.b in SWITCH_TO_PARAM and event.a < UNIT_STRIPS[event.unit]:
             obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
             if param == PARAM_MUTE:
-                self.mute_pressed_at[STRIP_TRACKS[event.unit] + event.a] = time.monotonic()
+                self.mute_pressed_at[STRIP_TRACKS[event.unit] + event.a + self.bank_offset] = time.monotonic()
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
         elif isinstance(event, FaderMove):
@@ -123,7 +123,40 @@ class Bridge:
                 await self.surface.send_control(obj, PARAM_FADER, dcmd_to_eucon(event.position))
 
     def object_for(self, unit: str, strip: int) -> int | None:
-        return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip)
+        return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip + self.bank_offset)
+
+    def strip_of(self, track: int) -> tuple[str, int] | None:
+        for unit, first in STRIP_TRACKS.items():
+            if 0 <= track - self.bank_offset - first < UNIT_STRIPS[unit]:
+                return unit, track - self.bank_offset - first
+        return None
+
+    # --- Bank / Nudge: the bridge scrolls its strip -> track map; EuControl already streams every track ---
+    def bank(self, step: int) -> None:
+        last_track = max(self.surface.track_objects, default=0)
+        offset = max(0, min(self.bank_offset + step, last_track - BANK_STRIPS))
+        if offset != self.bank_offset and not self.touched:
+            self.bank_offset = offset
+            log.info("bank: strips now start at track %d", offset + 1)
+            self.repaint_strips()
+
+    def repaint_strips(self) -> None:
+        for unit, strip in ALL_STRIPS:
+            obj = self.object_for(unit, strip)
+            controls = self.controls.get(obj, {})
+            fader = eucon_to_dcmd(controls[PARAM_FADER]) if PARAM_FADER in controls else 0
+            solo, select = bool(controls.get(PARAM_SOLO)), bool(controls.get(PARAM_SELECT))
+            def paint(st, s=strip, f=fader, so=solo, se=select):
+                st.set_fader(s, f)
+                st.set_led(s, SWITCH_SOLO, so)
+                st.set_led(s, SWITCH_SELECT, se)
+                st.set_text(s, NAME_CELL, "")
+                st.set_meter(s, (0, 0, 0, 0))
+            self.worker.command(unit, paint)
+            if obj is not None:
+                self.show_label(obj)
+                self.push_meter(obj)
+        self.refresh_mute_leds()
 
     # --- EUCON -> D-Command ---
     def track_for(self, obj: int) -> int | None:
@@ -131,7 +164,7 @@ class Bridge:
 
     def strip_for(self, obj: int) -> tuple[str, int] | None:
         track = self.track_for(obj)
-        return strip_of(track) if track else None
+        return self.strip_of(track) if track else None
 
     def mute_led(self, track: int) -> int:
         if track not in self.muted:
@@ -156,13 +189,14 @@ class Bridge:
             (self.explicit_mutes.add if muted else self.explicit_mutes.discard)(track)
 
     def refresh_mute_leds(self) -> None:
-        for track in self.surface.track_objects:           # every track: un-muted ones must turn off too
-            if where := strip_of(track):
-                unit, strip = where
-                # Bind now: these run later on the worker thread, after the loop variables have moved on.
-                self.worker.command(unit, lambda st, s=strip, v=self.mute_led(track): st.set_led(s, SWITCH_MUTE, v))
+        for unit, strip in ALL_STRIPS:                     # every strip: un-muted ones must turn off too
+            track = STRIP_TRACKS[unit] + strip + self.bank_offset
+            value = self.mute_led(track) if track in self.surface.track_objects else LED_OFF
+            # Bind now: these run later on the worker thread, after the loop variables have moved on.
+            self.worker.command(unit, lambda st, s=strip, v=value: st.set_led(s, SWITCH_MUTE, v))
 
     def from_eucon(self, obj: int, param: int, value: int) -> None:
+        self.controls.setdefault(obj, {})[param] = value
         where = self.strip_for(obj)
         if where is None:
             return
@@ -182,8 +216,11 @@ class Bridge:
 
     def meter_from_eucon(self, kind: str, obj: int, value: int) -> None:
         """Stereo tracks: L/R on the two columns. Mono: level left, dynamics gain reduction right (manual p.89/130)."""
-        inputs = self.meter_inputs.setdefault(obj, {})
-        inputs[kind] = value
+        self.meter_inputs.setdefault(obj, {})[kind] = value
+        self.push_meter(obj)
+
+    def push_meter(self, obj: int) -> None:
+        inputs = self.meter_inputs.get(obj, {})
         where = self.strip_for(obj)
         if where is None:
             return
