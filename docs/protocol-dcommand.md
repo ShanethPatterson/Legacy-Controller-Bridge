@@ -176,7 +176,7 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 | F | 0x00–0x0B | 0x07 | Strip text: track name (`Audio1`…`Audi12` for the 12 new tracks) | HYPOTHESIS (strong) |
 | F | 0x00–0x0B | 0x06 | Strip text: parameter (`Pan LR`). Physically the display **beside the first knob** of the strip | CONFIRMED on hardware (`docs/img/phase3_scribble_cells_06_top_07_bot.jpg`) |
 | F | strip | 0x07 location | The `0x07` name cell is the display **next to the fader's button group** | CONFIRMED on hardware (same photo) |
-| F | strip | ? | A third display beside the second knob stays dark with cells 06/07 written; its cell address is unknown | OPEN |
+| F | strip | 0x05 | **Top-row display** (beside the second knob). Strips have three 6-char cells: 0x05 top, 0x06 middle, 0x07 bottom | CONFIRMED on hardware (`docs/img/phase3_scribble_cell_05_top_row.jpg`). Displays are blank again after a release/reclaim: the console clears them, so the host must redraw |
 | F, M | strip | 0x43 | **Select** switch + LED. Pressing it makes PT light the LED and show the track name at M `10/45` and the plugin state on the EQ/Dyn displays | CONFIRMED (S8: F `01/43` = fader 2 Select) |
 | F, M | strip | 0x45 | **Mute** switch + LED. The unit reports raw press/release; PT latches the state and drives the LED (2 ms after the press) | CONFIRMED (S8: F `00/45` = fader 1 Mute) |
 | M | 0x10 | 0x45 | Text cell showing the selected track's name | CONFIRMED (S8) |

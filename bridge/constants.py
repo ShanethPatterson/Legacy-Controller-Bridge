@@ -43,6 +43,7 @@ KIND_RING = 0x04                       # u32 one-hot LED ring
 KIND_TEXT = 0x05                       # [flag][6 chars]
 TEXT_CELL_CHARS = 6
 TEXT_FLAG_ON = 0x01
+STRIP_TEXT_CELLS = (0x05, 0x06, 0x07)   # top, middle, bottom strip displays (hardware-verified)
 
 # --- Meters (type 0x02 to a 16-strip unit) ---
 METER_HEADER = bytes.fromhex("06047d00")   # constant in every capture; meaning unknown
