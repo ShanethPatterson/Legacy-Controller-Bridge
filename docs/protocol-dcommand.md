@@ -123,7 +123,7 @@ Encoder sequence seen every time: `00 05 aa bb 01` (touch) → `02 05 aa bb Δ`�
 ## Phase 3 echo test (driver-claimed, no PT init)
 
 - **Input flows after a bare 0xE2 claim**: no PT setup burst is needed. CONFIRMED (live echo run 12:10:57–12:12:57: 107 encoder turns, fader moves/touches, switches on both units).
-- Strip knob rows: `addr_b 0x0c` (upper) and `0x0d` (lower) on strip `a`. Encoder deltas ±1–3 per message at normal turning speed.
+- Strip knob rows: `addr_b 0x0c` and `0x0d` on strip `a`. Encoder deltas ±1–3 per message at normal turning speed. **Strip knobs are touch-sensitive**: touch/release arrive as a switch (kind 0x00) at the knob's own address, like the EQ/DYN knobs in S2. CONFIRMED (echo runs: switch events at a/0x0d and a/0x0c bracketing turns). With the ring fix (15 LEDs, 4 counts/LED, CW = lower bit), the user confirmed the rings track correctly.
 - Strip switches identified by lit LED on camera (each LED shares its switch's address): `0x45` red (Mute), `0x44` yellow (Solo?), `0x43` green (Select), `0x4e` upper-right green, `0x42` lower-right red (Rec?). Names other than Mute/Select are HYPOTHESIS by colour/position.
 
 ## Faders (S5–S7)

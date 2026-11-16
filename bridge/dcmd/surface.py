@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from bridge.constants import (
     ENCODER_BIAS, ENCODER_RECORD_LEN, FADER_RECORD_LEN, FADER_TOUCH_B, KIND_ENCODER, KIND_FADER_POS,
-    KIND_SWITCH, SWITCH_RECORD_LEN,
+    KIND_SWITCH, METER_STRIPS, SECTION_KNOBS, STRIP_KNOB_ROWS, SWITCH_RECORD_LEN,
 )
 from bridge.dcmd import codec
 
@@ -51,5 +51,14 @@ def decode_events(unit: str, msg: codec.Message) -> list[Event]:
     return events
 
 
+def is_knob(a: int, b: int) -> bool:
+    return (a < METER_STRIPS and b in STRIP_KNOB_ROWS) or b in SECTION_KNOBS.get(a, ())
+
+
 def is_fader_touch(event: Event) -> bool:
     return isinstance(event, Switch) and event.b == FADER_TOUCH_B
+
+
+def is_touch(event: Event) -> bool:
+    """Touch sensor (fader or knob) rather than a button."""
+    return isinstance(event, Switch) and (event.b == FADER_TOUCH_B or is_knob(event.a, event.b))

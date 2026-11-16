@@ -61,3 +61,10 @@ RING_CCW_BIT = 31                      # fully counter-clockwise LED; PT only ev
 RING_LEDS = 15                         # bits 31 (CCW) down to 17 (CW); bit 24 = center (pan center)
 ENCODER_COUNTS_PER_LED = 4             # encoder counts per ring step; 1 felt far too fast on hardware
 FADER_MAX = 1023
+
+# --- Touch-sensitive knob addresses (touch arrives as a switch at the knob's own address) ---
+STRIP_KNOB_ROWS = (0x0C, 0x0D)         # addr_b of the two strip knob rows (echo test 12:10–12:15)
+SECTION_KNOBS = {                      # addr_a -> addr_b set, from PT ring writes in S2
+    0x1A: {0x1A, 0x24, 0x28, 0x29, 0x2B, 0x2C, 0x2D, 0x33, 0x34, 0x35, 0x3B, 0x3C},   # EQ
+    0x1B: {0x1F, 0x22, 0x25, 0x26, 0x27, 0x2A},                                         # Dynamics
+}

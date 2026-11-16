@@ -16,7 +16,7 @@ from collections import defaultdict
 from bridge.constants import ENCODER_COUNTS_PER_LED, FADER_MAX, INTERFACE, METER_COLUMN_LEDS, RING_CCW_BIT, RING_LEDS
 from bridge.dcmd import codec
 from bridge.dcmd.session import Console
-from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, decode_events, is_fader_touch
+from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, decode_events, is_touch
 from bridge.l2io import RawSocket
 
 FRAME_S = 0.03                         # batch outgoing records at ~33 Hz
@@ -30,7 +30,6 @@ class Echo:
         self.console = console
         self.leds: dict[tuple, bool] = defaultdict(bool)
         self.rings: dict[tuple, int] = defaultdict(lambda: RING_START)
-        self.knobs: set[tuple] = set()
         self.meters: dict[str, dict[int, int]] = defaultdict(dict)
         self.pending: dict[str, list[bytes]] = defaultdict(list)
 
@@ -41,11 +40,10 @@ class Echo:
             self.meters[event.unit][event.strip] = event.position * METER_COLUMN_LEDS // (FADER_MAX + 1)
             self.pending[event.unit].append(codec.text(event.strip, NAME_CELL, f"{event.position:>6}"))
         elif isinstance(event, EncoderTurn):
-            self.knobs.add(key)
             self.rings[key] = max(0, min(RING_MAX, self.rings[key] + event.delta))
             led = RING_CCW_BIT - self.rings[key] // ENCODER_COUNTS_PER_LED   # clockwise = lower bit
             self.pending[event.unit].append(codec.ring(event.a, event.b, led))
-        elif isinstance(event, Switch) and event.pressed and not is_fader_touch(event) and key not in self.knobs:
+        elif isinstance(event, Switch) and event.pressed and not is_touch(event):
             self.leds[key] = not self.leds[key]
             self.pending[event.unit].append(codec.led(event.a, event.b, self.leds[key]))
 
