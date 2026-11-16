@@ -12,10 +12,11 @@ from dataclasses import dataclass, field
 
 from bridge.constants import (
     ACK_TIMEOUT_S, ANNOUNCE_NAME_OFFSET, BROADCAST_MAC, DISCOVERY_TIMEOUT_S, FIRST_DATA_SEQ,
-    KEEPALIVE_INTERVAL_S, MAX_RETRIES, TYPE_ACK, TYPE_ANNOUNCE_CLAIMED, TYPE_ANNOUNCE_UNCLAIMED,
+    KEEPALIVE_INTERVAL_S, MAX_MESSAGE_LEN, MAX_RETRIES, TYPE_ACK, TYPE_ANNOUNCE_CLAIMED, TYPE_ANNOUNCE_UNCLAIMED,
     TYPE_CLAIM, TYPE_DATA, TYPE_DISCOVER, TYPE_METER, TYPE_RELEASE,
 )
 from bridge.dcmd import codec
+from bridge.dcmd.state import UnitState
 from bridge.l2io import RawSocket
 
 log = logging.getLogger(__name__)
@@ -30,6 +31,8 @@ class Unit:
     meter_seq: int = 1
     last_sent: float = 0.0
     acked: set[int] = field(default_factory=set)
+    claimed: bool = False
+    state: UnitState = field(default_factory=UnitState)
 
 
 class Console:
@@ -49,7 +52,10 @@ class Console:
                 continue
             if msg.type in ANNOUNCE_TYPES and len(msg.body) > ANNOUNCE_NAME_OFFSET:
                 name = msg.body[ANNOUNCE_NAME_OFFSET:].split(b"\0", 1)[0].decode("latin1").strip()
-                self.units.setdefault(name, Unit(msg.src, name))
+                unit = self.units.setdefault(name, Unit(msg.src, name))
+                if unit.claimed and msg.type == TYPE_ANNOUNCE_UNCLAIMED:
+                    log.warning("%s dropped the claim (power blip or timeout)", name)
+                    unit.claimed = False
             elif msg.dst != self.sock.mac:
                 continue
             elif msg.type == TYPE_ACK:
@@ -84,12 +90,24 @@ class Console:
         self._send(BROADCAST_MAC, codec.encode(TYPE_DISCOVER, 1))
         self._reliable(unit, codec.encode(TYPE_CLAIM, 1), 1)
         unit.seq = FIRST_DATA_SEQ
+        unit.claimed = True
         log.info("claimed %s", unit.name)
 
     def send(self, unit: Unit, recs: list[bytes]) -> None:
-        seq = unit.seq
-        self._reliable(unit, codec.encode(TYPE_DATA, seq, b"".join(recs), len(recs)), seq)
-        unit.seq += max(len(recs), 1)
+        for group in codec.batch(recs, MAX_MESSAGE_LEN) or [[]]:      # [[]] = keepalive
+            seq = unit.seq
+            self._reliable(unit, codec.encode(TYPE_DATA, seq, b"".join(group), len(group)), seq)
+            unit.seq += max(len(group), 1)
+
+    def sync(self, unit: Unit) -> None:
+        """Push the unit's pending state changes and its meter frame; reclaim + repaint if it dropped."""
+        if not unit.claimed:
+            self.claim(unit)
+            unit.state.pending = unit.state.redraw()
+        if recs := unit.state.take_pending():
+            self.send(unit, recs)
+        if unit.state.meters:
+            self.send_meters(unit, unit.state.meter_body())
 
     def send_meters(self, unit: Unit, body: bytes) -> None:
         self._send(unit.mac, codec.encode(TYPE_METER, unit.meter_seq, body, 1))
@@ -103,6 +121,7 @@ class Console:
     def release(self, unit: Unit) -> None:
         """Best effort: a unit that has gone silent will drop the claim on its own (~30–45 s)."""
         seq = unit.seq
+        unit.claimed = False
         try:
             self._reliable(unit, codec.encode(TYPE_RELEASE, seq), seq)
             log.info("released %s", unit.name)

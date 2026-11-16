@@ -69,3 +69,6 @@ SECTION_KNOBS = {                      # addr_a -> addr_b set, from PT ring writ
     0x1A: {0x1A, 0x24, 0x28, 0x29, 0x2B, 0x2C, 0x2D, 0x33, 0x34, 0x35, 0x3B, 0x3C},   # EQ
     0x1B: {0x1F, 0x22, 0x25, 0x26, 0x27, 0x2A},                                         # Dynamics
 }
+
+# --- Batching ---
+MAX_MESSAGE_LEN = 300                  # largest data message PT ever sent (all captures); stay within it

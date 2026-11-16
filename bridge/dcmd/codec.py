@@ -79,13 +79,27 @@ def motor(strip: int, position: int) -> bytes:
     return record(KIND_FADER_MOTOR, strip, 0, bytes([position & 0x3, position >> 2]))
 
 
-def meter_body(slots: dict[int, tuple[int, int, bytes]]) -> bytes:
-    """slots: strip -> (bar bitmask, peak bitmask, 8 spare bytes)."""
+def meter_body(slots: dict[int, tuple[int, int, int, int]]) -> bytes:
+    """slots: strip -> (left bar, left peak, right bar, right peak) bitmasks."""
     body = bytearray(METER_HEADER + bytes(METER_STRIPS * METER_SLOT_LEN))
-    for strip, (bar, peak, spare) in slots.items():
+    for strip, words in slots.items():
         off = len(METER_HEADER) + strip * METER_SLOT_LEN
-        body[off:off + METER_SLOT_LEN] = struct.pack("!II8s", bar, peak, spare)
+        body[off:off + METER_SLOT_LEN] = struct.pack("!IIII", *words)
     return bytes(body)
+
+
+def batch(recs: list[bytes], max_message_len: int) -> list[list[bytes]]:
+    """Split records into groups whose encoded message stays within max_message_len."""
+    groups, current, size = [], [], HEADER_LEN
+    for r in recs:
+        if current and size + len(r) > max_message_len:
+            groups.append(current)
+            current, size = [], HEADER_LEN
+        current.append(r)
+        size += len(r)
+    if current:
+        groups.append(current)
+    return groups
 
 
 def thermometer(segments: int) -> int:
