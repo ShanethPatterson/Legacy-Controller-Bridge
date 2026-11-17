@@ -34,7 +34,7 @@ Pro Tools restarts, EuControl reconnects and console Ethernet adapter drops (use
 - ✅ **P1** Record Enable — arm track; flashes when stopped, solid while recording — p.39 — *LED flashes*
 - ⬜ **P2** Cmd + Rec — record safe — p.39
 - ✅ **P2** Input Monitor switch — Auto Input / Input Only, lit = Input Only — p.39
-- 🔶 **P1** Channel Auto switch — cycle Write/Touch/Latch/Read/Off; Shift = backward — p.40, 113 — *forward cycle Read→Touch→Latch→Write→Off; Shift-backward needs modifiers*
+- 🔶 **P1** Channel Auto switch — cycle Write/Touch/Latch/Read/Off; Shift = backward — p.40, 113 — *forward verified; Shift-backward built 2026-11-16 night, not yet tested on the console*
 - ✅ **P2** Channel Trim switch — toggle Trim variant of current auto mode — p.40
 - ⬜ **P2** GRP LED — track is in an active mix/edit group — p.41
 - ⬜ **P2** AutoMatch arrow LEDs — direction to move fader to match automation — p.41
@@ -92,7 +92,7 @@ Pro Tools restarts, EuControl reconnects and console Ethernet adapter drops (use
 - ⬜ **P2** Cmd + Nudge/Bank — move track focus by 1 / 8 channels — p.80, 109
 
 ### Modes and modifiers
-- ⬜ **P1** Modifier keys — Shift, Ctrl, Option, Cmd on every unit — p.10, 42
+- 🔶 **P1** Modifier keys — Shift, Ctrl, Option, Cmd on every unit — p.10, 42 — *built (main unit `21/00`–`03`, held state; Option + fader touch = 0 dB via EUCON reset, Option / Option+Shift = all / selected); not yet tested on the console*
 - ⬜ **P1** Select/Focus mode switch — Select = select tracks, Focus = focus channel — p.46
 - ✅ **P1** Solo Clear — clear all solos; flashes while any solo — p.48 — *LED lit (steady) while any track is soloed*
 - ⬜ **P1** Escape — exit modes, cancel dialogs; flashes when usable — p.46
@@ -103,8 +103,8 @@ Pro Tools restarts, EuControl reconnects and console Ethernet adapter drops (use
 - ⬜ **P3** Switch Info — show B/M/P function on encoder displays — p.45
 
 ### Do To All / Do To Selected / Default
-- 🔶 **P1** Do To All / Do To Selected — next action (tap), held, or latched (double) — p.46 — *Do To All held only (with the global auto mode switches); no tap/latch, no DTS*
-- 🔶 **P1** DTA/DTS + Mute/Solo/Rec/Auto/Select — apply across all/selected tracks — p.46 — *only Do To All held + a global automation mode switch; not Mute/Solo/Rec/Select, no DTS*
+- 🔶 **P1** Do To All / Do To Selected — next action (tap), held, or latched (double) — p.46 — *held only (DTA `10/20`, DTS `10/1f`); no tap/latch yet*
+- 🔶 **P1** DTA/DTS + Mute/Solo/Rec/Auto/Select — apply across all/selected tracks — p.46 — *Mute/Solo/Rec/Input + automation modes built (target tracks set to the pressed track's new state), not yet tested on the console; Select not done*
 - ⬜ **P2** DTA/DTS + strip mode switch — set Pan/Inserts/Sends view on all strips — p.47
 - ⬜ **P2** Set to Default — reset visible params (vol, pan, send, plug-in) — p.47
 - ⬜ **P3** DTA/DTS + assign/activate/mic pre — bulk assignments and toggles — p.46–47
@@ -126,7 +126,7 @@ Pro Tools restarts, EuControl reconnects and console Ethernet adapter drops (use
 
 ### Transport keys
 - 🔶 **P1** Play / Stop / Rewind / Fast Forward / Record — PT transport — p.75 — *Play/Stop + LEDs and Rew/FF (hold) work; Record needs its EUCON code*
-- ⬜ **P1** Loop Playback switch — toggle loop playback, lit when on — p.78 — *console address `18/1d` known; EUCON `00 06 06` captured but loop play vs record unresolved*
+- 🔶 **P1** Loop Playback switch — toggle loop playback, lit when on — p.78 — *`18/1d` mapped to EUCON transport `06` (the iPad's loop button); loop play vs record unconfirmed, untested on the console*
 - ⬜ **P2** FF/Rew latch — hold one, tap the other — p.75
 - ⬜ **P2** Master Record Enable — arm/disarm all audio tracks — p.77
 - ⬜ **P2** QuickPunch / TrackPunch — toggle record modes — p.78
@@ -295,12 +295,15 @@ Utility mode also runs offline (p.133); much of it may be console firmware.
 - ⬜ **P3** System info / Name / Tests / Factory reset — p.134–138
 
 ## Top P1 gaps (by impact)
+
+Also new: user-assignable main-unit switches via a mapping file (`docs/mapping.md`).
+
 1. Strip encoders: Sends and Inserts modes, Page Up/Down, B/M/P (send mute/pre, plug-in bypass), displays and rings in
    those modes (p.36–39, 111). Needs the Sends/Inserts EUCON capture (`docs/capture-requests.md`, N1)
 2. Transport Record and Loop Playback; then RTZ/End/Back & Play (P2). Console addresses known, EUCON codes not captured (p.75, 78–79)
 3. Pan mode completion: verify console→PT on mono, make stereo right pan controllable, multichannel pan (p.38)
-4. Modifier keys Shift/Ctrl/Opt/Cmd, which also unlock Shift-backward Auto cycle and Shift+Select (p.42)
-5. Do To All / Do To Selected with Mute/Solo/Rec/Select, tap and latch (p.46)
+4. Test the night-of-2026-11-16 builds on the console: modifiers, Option fader reset, DTA/DTS with Mute/Solo/Rec, Shift-backward Auto, Loop
+5. Do To All / Do To Selected tap and latch modes, and with Select (p.46)
 6. Automation Enable and Automation Suspend (p.45, 48)
 7. Focus model: Select/Focus switch drives the EQ/DYN sections from the console (p.46, 109)
 8. Escape (p.46)
