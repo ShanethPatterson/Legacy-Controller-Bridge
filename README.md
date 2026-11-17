@@ -1,7 +1,7 @@
 # dcommand-bridge
 
 A native Apple Silicon bridge that lets a Digidesign D-Command drive Pro Tools by emulating
-EUCON Artist Series surfaces. All protocol work is clean-room and wire-level only, built from
+an Avid Control EUCON surface. All protocol work is clean-room and wire-level only, built from
 captures of owned hardware. No Avid binaries are disassembled, decompiled, or patched.
 
 ## Setup
@@ -9,6 +9,44 @@ captures of owned hardware. No Avid binaries are disassembled, decompiled, or pa
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
+
+## Running the bridge
+
+Prerequisites:
+- macOS on the Pro Tools Mac, with the console on `en11` (`INTERFACE` in `bridge/constants.py`).
+- Your user in the `access_bpf` group (raw Ethernet without sudo).
+- Pro Tools in **EUCON** mode (Peripherals), not D-Command/HUI. PT talks to EUCON or the D-Command, not both.
+- EuControl pointed at **"Avid Control-4401"** (the bridge's surface; one-time "Add" in EuControl).
+- Only **one Avid Control at a time**: close the iPad Avid Control app first.
+- Pro Tools must be **frontmost** for EuControl to send track data.
+
+```sh
+.venv/bin/python -m bridge --capture captures/ipadctl__app_connect__pt_front_29trk_fader_view__fader1_move.pcap \
+    [--dump captures/run/dumpN.bin]      # optional: append every byte EuControl sends, for analysis
+pkill -TERM -f "\-m bridge --capture"    # stop it (SIGTERM shuts down cleanly)
+```
+
+`--capture` is the iPad connect capture the surface handshake is replayed from. Console status on the strip name cells:
+
+| Message | Meaning |
+|---|---|
+| `Bridge Ready / Waitng for EuCon` | Console claimed; EuControl has not connected yet (check EuControl's surface list) |
+| `EuCon Linkd / Waitng for Pro Tools` | EuControl connected, no track data yet (bring Pro Tools to the front, open a session) |
+
+The bridge recovers on its own from Pro Tools restarts, EuControl reconnects and the console's Ethernet adapter dropping.
+
+### What works (user-verified on hardware, 2026-11-16)
+
+- **Strips:** faders both ways (touch, dB readout while touched), 6-char track names, Mute/Solo/Select (multi-select,
+  solo-implied mute blinks), Rec Enable, Input Monitor, Auto mode cycle + Trim, automation LEDs, Bank/Nudge.
+- **Meters:** stereo L/R on both columns; mono = level left + dynamics gain reduction right; clip LED.
+- **Encoders:** pan mode only (mono on the lower knob; stereo L upper, R lower, R display-only).
+- **EQ/DYN sections:** knobs, band In, LF/HF shape, section Bypass, plug-in name / value display, Output and GR meters;
+  follow the focused track.
+- **Global:** Play/Stop, Rew/FF (hold), main counter (bars|beats), automation mode switches (+ Do To All held), Solo Clear.
+
+Full status: `docs/feature-checklist.md`. Not done yet: Sends/Inserts encoder modes, modifiers, transport Record/RTZ/End/Loop,
+Flip, Automation Enable/Suspend, soft keys, folders; the monitor section is XMON-driven and out of scope.
 
 ## Analysis tools
 
@@ -34,7 +72,7 @@ tcpdump -i en11 -U -w captures/live.pcap 'ether proto 0x885f or (vlan and ether 
 Wireshark: copy `dissectors/*.lua` into your personal Lua plugins folder
 (Wireshark → About → Folders).
 
-## Bridge (Phase 3: native D-Command driver)
+## D-Command driver tools
 
 ```sh
 .venv/bin/python -m bridge.dcmd.echo --seconds 60        # claim both units; buttons/faders/knobs echo back
@@ -45,4 +83,6 @@ Wireshark: copy `dissectors/*.lua` into your personal Lua plugins folder
 ## Docs
 
 - `docs/protocol-dcommand.md`, `docs/protocol-eucon.md`: field tables, each field tagged CONFIRMED or HYPOTHESIS.
-- `docs/capture-requests.md`: captures needed next, in priority order.
+- `docs/feature-checklist.md`: every D-Command feature from the manual with its bridge status.
+- `docs/dcommand-switch-map.md`: main-unit switch address → printed label.
+- `docs/capture-requests.md`: captures and console checks for the next session.
