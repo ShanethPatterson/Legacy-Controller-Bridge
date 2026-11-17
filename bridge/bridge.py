@@ -1,0 +1,371 @@
+"""The coordinator: D-Command events <-> the emulated Avid Control's EUCON traffic.
+
+  D-Command fader touch + move  -> EUCON touch (param 12) + fader value (param 9) for that strip's track
+  EuControl fader value         -> D-Command motor, unless that fader is being touched
+  Strip switches                -> EUCON taps; EuControl's state -> the switch LEDs
+  Names, meters, counter, transport, automation, EQ/DYN sections and strip encoders, see the modules they delegate to.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+from bridge.automation import Automation
+from bridge.constants import (
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, CONTROL_FLAGS_TAP,
+    COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DYN_SECTION, EQ_SECTION, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM,
+    GR_UNITY, LED_OFF, MAIN_UNIT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT,
+    PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO,
+    PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS,
+    STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM,
+    SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+)
+from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
+from bridge.dcmd.worker import ConsoleWorker
+from bridge.encoders import StripEncoders
+from bridge.eucon.server import Surface
+from bridge.meters import gr_bits, level_bits, section_gr_bits, section_output_bits
+from bridge.mutes import MuteSolo
+from bridge.sections import Sections
+from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
+from bridge.text import abbreviate, fit_value
+
+log = logging.getLogger("bridge")
+SECTION_UNIT = MAIN_UNIT               # EQ and DYN sections live on the main unit
+LAG_REPORT_EVERY = 30
+
+SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
+                   SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
+STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
+TRANSPORT_SWITCH = {button: address for address, button in (CONSOLE_TRANSPORT | CONSOLE_TRANSPORT_HOLD).items()}
+BANK_STRIPS = sum(UNIT_STRIPS.values())
+BANK_STEPS = {BANK_LEFT: -BANK_STRIPS, BANK_RIGHT: BANK_STRIPS, NUDGE_LEFT: -1, NUDGE_RIGHT: 1}
+ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in range(count)]
+
+
+class Bridge:
+    def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface):
+        self.loop = loop
+        self.surface = surface
+        self.touched: set[tuple[str, int]] = set()
+        self.names: dict[int, str] = {}               # object -> track name (may arrive before its track number)
+        self.fader_texts: dict[int, str] = {}         # object -> fader dB readout
+        self.controls: dict[int, dict[int, int]] = {}   # object -> param -> last EuControl value (repaint on bank)
+        self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
+        self.bank_offset = 0                           # tracks scrolled off the left edge
+        self.focus_obj: int | None = None              # track shown in the EQ/DYN sections (EUCON param 17)
+        self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
+        self.blink_on = True
+        self.console_lag: list[float] = []
+        self.mutes = MuteSolo()
+        self.automation = Automation(self)
+        self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
+        self.sections = Sections(self.surface_send, self.section_ring, self.section_text, self.section_led)
+        self.encoders = StripEncoders(self.surface_control, self.command, self.object_for, self.strip_for)
+        surface.on_control = self.from_eucon
+        surface.on_text = self.text_from_eucon
+        surface.on_label = self.sections.on_label
+        surface.on_knob = self.sections.on_knob
+        surface.on_meter = self.meter_from_eucon
+        surface.on_session_start = self.forget_objects
+        surface.on_transport = self.transport_from_eucon
+        surface.on_counter = self.counter_from_eucon
+
+    # --- plumbing ---
+    def command(self, unit: str, fn) -> None:
+        """Queue a change to a unit's desired state (applied on the console thread)."""
+        self.worker.command(unit, fn)
+
+    def from_console_thread(self, event) -> None:
+        received = time.monotonic()
+        self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event, received)))
+
+    async def surface_control(self, obj: int, param: int, value: int, flags: bytes) -> None:
+        if self.surface.ready.is_set():
+            await self.surface.send_control(obj, param, value, flags)
+
+    async def surface_send(self, msg: bytes) -> None:
+        if self.surface.ready.is_set():
+            await self.surface.send_raw(msg)
+
+    def section_ring(self, section: int, addr_b: int, bit: int | None) -> None:
+        self.command(SECTION_UNIT, lambda st: st.set_ring(section, addr_b, bit))
+
+    def section_led(self, section: int, addr_b: int, lit: bool) -> None:
+        self.command(SECTION_UNIT, lambda st: st.set_led(section, addr_b, lit))
+
+    def section_text(self, section: int, cell: int, text: str) -> None:
+        self.command(SECTION_UNIT, lambda st: st.set_text(section, cell, text))
+
+    def flash(self, unit: str, address: tuple[int, int]) -> None:
+        self.command(unit, lambda st: st.set_led(*address, True))
+        self.loop.call_later(FLASH_S, lambda: self.command(unit, lambda st: st.set_led(*address, False)))
+
+    # --- D-Command -> EUCON ---
+    async def from_console(self, event, received: float = 0.0) -> None:
+        if event.unit == SECTION_UNIT and not isinstance(event, FaderMove) and event.a in (EQ_SECTION, DYN_SECTION) \
+                and is_knob(event.a, event.b):
+            await self.section_knob(event, received)
+        elif not isinstance(event, FaderMove) and event.b in STRIP_KNOB_ROWS and event.a < UNIT_STRIPS[event.unit]:
+            if isinstance(event, EncoderTurn):
+                await self.encoders.turn(event.unit, event.a, event.b, event.delta)
+            else:
+                await self.encoders.touch(event.unit, event.a, event.b, event.pressed)
+        elif isinstance(event, Switch) and event.unit == SECTION_UNIT and event.a in (EQ_SECTION, DYN_SECTION):
+            if event.pressed and self.surface.ready.is_set():
+                await self.sections.press(event.a, event.b)
+        elif isinstance(event, Switch) and event.unit == MAIN_UNIT and await self.main_switch(event):
+            pass
+        elif isinstance(event, Switch):
+            await self.strip_switch(event)
+        elif isinstance(event, FaderMove):
+            # The motor returns to its last target on release, so follow the hand like PT does (S7 echo).
+            unit, strip, position = event.unit, event.strip, event.position
+            self.command(unit, lambda st: st.set_fader(strip, position))
+            obj = self.object_for(event.unit, event.strip)
+            if obj is not None and self.surface.ready.is_set():
+                await self.surface.send_control(obj, PARAM_FADER, dcmd_to_eucon(event.position))
+
+    async def section_knob(self, event, received: float) -> None:
+        if isinstance(event, EncoderTurn):
+            self.console_lag.append(time.monotonic() - received)
+            if len(self.console_lag) >= LAG_REPORT_EVERY:
+                lag = sorted(self.console_lag)
+                log.info("console event -> bridge handler: median %.1f ms, max %.1f ms",
+                         1000 * lag[len(lag) // 2], 1000 * lag[-1])
+                self.console_lag.clear()
+            await self.sections.turn(event.a, event.b, event.delta)
+        else:
+            await self.sections.touch(event.a, event.b, event.pressed)
+
+    async def strip_switch(self, event: Switch) -> None:
+        on_strip = event.a < UNIT_STRIPS[event.unit]
+        if event.pressed and event.unit == BANK_UNIT and (event.a, event.b) in BANK_STEPS:
+            self.flash(event.unit, (event.a, event.b))
+            self.bank(BANK_STEPS[(event.a, event.b)])
+        elif event.pressed and on_strip and event.b in (SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM):
+            if (obj := self.object_for(event.unit, event.a)) is not None and self.surface.ready.is_set():
+                await self.automation.strip_switch(obj, event.b)
+        elif is_fader_touch(event):
+            key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
+            (self.touched.add if event.pressed else self.touched.discard)(key)
+            if obj is not None:
+                if event.pressed:
+                    self.show_label(obj)
+                else:
+                    self.loop.call_later(READOUT_HOLD_S, self.show_label, obj)
+            if obj is not None and self.surface.ready.is_set():
+                await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
+        elif event.pressed and on_strip and event.b in SWITCH_TO_PARAM:
+            obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
+            if param == PARAM_MUTE:
+                self.mutes.mute_pressed(STRIP_TRACKS[event.unit] + event.a + self.bank_offset)
+            if obj is not None and self.surface.ready.is_set():
+                await self.surface.send_control(obj, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
+
+    async def main_switch(self, event: Switch) -> bool:
+        """Transport, global automation, Do to All and Solo Clear on the main unit; False if not one of these."""
+        address = (event.a, event.b)
+        handled = (address in CONSOLE_TRANSPORT or address in GLOBAL_AUTO_MODES
+                   or address in (GLOBAL_AUTO_TRIM, SOLO_CLEAR))
+        if address == DO_TO_ALL:
+            self.automation.do_to_all = event.pressed
+        elif address in CONSOLE_TRANSPORT_HOLD:                      # Rewind / FF run while held
+            if self.surface.ready.is_set():
+                await self.surface.send_transport(CONSOLE_TRANSPORT_HOLD[address], int(event.pressed))
+        elif not event.pressed or not self.surface.ready.is_set():
+            return handled
+        elif address in CONSOLE_TRANSPORT:
+            await self.surface.send_transport(CONSOLE_TRANSPORT[address])
+        elif address == SOLO_CLEAR:
+            for track in sorted(self.mutes.soloed):
+                if (obj := self.surface.track_objects.get(track)) is not None:
+                    await self.surface.send_control(obj, PARAM_SOLO, 1, CONTROL_FLAGS_TAP[PARAM_SOLO])
+        else:
+            return await self.automation.global_switch(address)
+        return True
+
+    # --- strip <-> track mapping, Bank / Nudge (the bridge scrolls its map; EuControl streams every track) ---
+    def object_for(self, unit: str, strip: int) -> int | None:
+        return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip + self.bank_offset)
+
+    def strip_of(self, track: int) -> tuple[str, int] | None:
+        for unit, first in STRIP_TRACKS.items():
+            if 0 <= track - self.bank_offset - first < UNIT_STRIPS[unit]:
+                return unit, track - self.bank_offset - first
+        return None
+
+    def track_for(self, obj: int) -> int | None:
+        return next((t for t, o in self.surface.track_objects.items() if o == obj), None)
+
+    def strip_for(self, obj: int) -> tuple[str, int] | None:
+        track = self.track_for(obj)
+        return self.strip_of(track) if track else None
+
+    def bank(self, step: int) -> None:
+        last_track = max(self.surface.track_objects, default=0)
+        offset = max(0, min(self.bank_offset + step, last_track - BANK_STRIPS))
+        if offset != self.bank_offset and not self.touched:
+            self.bank_offset = offset
+            log.info("bank: strips now start at track %d", offset + 1)
+            self.repaint_strips()
+
+    def repaint_strips(self) -> None:
+        for unit, strip in ALL_STRIPS:
+            obj = self.object_for(unit, strip)
+            controls = self.controls.get(obj, {})
+            fader = eucon_to_dcmd(controls[PARAM_FADER]) if PARAM_FADER in controls else None
+            solo, select = bool(controls.get(PARAM_SOLO)), bool(controls.get(PARAM_SELECT))
+            def paint(st, s=strip, f=fader, so=solo, se=select):
+                if f is not None:                  # unknown position: leave the motor where it is
+                    st.set_fader(s, f)
+                st.set_led(s, SWITCH_SOLO, so)
+                st.set_led(s, SWITCH_SELECT, se)
+                st.set_text(s, NAME_CELL, "")
+                st.set_meter(s, (0, 0, 0, 0))
+            self.command(unit, paint)
+            if obj is not None:
+                self.show_label(obj)
+                self.push_meter(obj)
+        self.refresh_mute_leds()
+        self.automation.refresh_leds(ALL_STRIPS)
+        self.encoders.repaint(ALL_STRIPS)
+
+    # --- status on the name cells until EuControl delivers track data ---
+    def forget_objects(self) -> None:
+        """EuControl assigns new object ids per connection, so cached per-object state is stale."""
+        for cache in (self.names, self.fader_texts, self.controls, self.meter_inputs):
+            cache.clear()
+        self.encoders.clear()
+        self.sections.reset()
+
+    async def show_status(self) -> None:
+        while True:
+            status = STATUS_WAITING_EUCON if not self.surface.ready.is_set() else STATUS_NO_TRACKS if not self.names else None
+            if status != self.status:
+                self.status = status
+                log.info("status: %s", " ".join(status) if status else "track data")
+                if status is None:
+                    self.repaint_strips()
+                    self.loop.create_task(self.sections.prime())
+                else:
+                    for i, (unit, strip) in enumerate(ALL_STRIPS):
+                        text = status[i] if i < len(status) else ""
+                        self.command(unit, lambda st, s=strip, t=text: st.set_text(s, NAME_CELL, t))
+            await asyncio.sleep(STATUS_REFRESH_S)
+
+    # --- software flash: solo-implied mutes and Write mode (no hardware flash is known) ---
+    async def blink(self) -> None:
+        while True:
+            await asyncio.sleep(BLINK_HALF_PERIOD_S)
+            if self.mutes.soloed or self.automation.writing():
+                self.blink_on = not self.blink_on
+            elif self.blink_on:
+                continue
+            else:
+                self.blink_on = True
+            self.refresh_mute_leds()
+            self.automation.refresh_leds(ALL_STRIPS)
+
+    def refresh_mute_leds(self) -> None:
+        for unit, strip in ALL_STRIPS:                     # every strip: un-muted ones must turn off too
+            track = STRIP_TRACKS[unit] + strip + self.bank_offset
+            value = self.mutes.mute_led(track, self.blink_on) if track in self.surface.track_objects else LED_OFF
+            # Bind now: these run later on the worker thread, after the loop variables have moved on.
+            self.command(unit, lambda st, s=strip, v=value: st.set_led(s, SWITCH_MUTE, v))
+
+    # --- EUCON -> D-Command ---
+    def from_eucon(self, obj: int, param: int, value: int) -> None:
+        if param == PARAM_FOCUS_TRACK:
+            self.focus_changed(obj, bool(value))
+        self.controls.setdefault(obj, {})[param] = value
+        self.encoders.on_control(obj, param, value)
+        if param == PARAM_AUTOMATION:
+            self.automation.refresh_leds(ALL_STRIPS)
+        if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
+            # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
+            if param == PARAM_MUTE:
+                self.mutes.update_mute(track, bool(value))
+            else:
+                self.mutes.update_solo(track, bool(value))
+                any_solo = bool(self.mutes.soloed)    # Solo Clear lights while anything is soloed
+                self.command(MAIN_UNIT, lambda st: st.set_led(*SOLO_CLEAR, any_solo))
+            self.refresh_mute_leds()
+        where = self.strip_for(obj)
+        if where is None:
+            return
+        unit, strip = where
+        if param == PARAM_FADER and where not in self.touched:
+            self.command(unit, lambda st: st.set_fader(strip, eucon_to_dcmd(value)))
+        elif param in STATE_TO_SWITCH and param != PARAM_MUTE:   # mute LEDs come from refresh_mute_leds()
+            self.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
+
+    def focus_changed(self, obj: int, focused: bool) -> None:
+        """EuControl sets param 17 on the newly focused track; it need not clear the old one, so compare with ours."""
+        if focused and obj != self.focus_obj:
+            self.focus_obj = obj
+            if not self.status:
+                self.loop.create_task(self.sections.prime())     # EQ/DYN now follow this track
+        elif not focused and obj == self.focus_obj:
+            self.focus_obj = None
+        self.push_section_meters()
+        self.automation.refresh_leds(ALL_STRIPS)
+
+    def counter_from_eucon(self, which: int, text: str) -> None:
+        if which == COUNTER_SHOWN:
+            self.command(MAIN_UNIT, lambda st: (st.set_counter(text), st.set_led(*COUNTER_MODE_LED[which], True)))
+
+    def transport_from_eucon(self, button: int, state: int) -> None:
+        if button in TRANSPORT_SWITCH:
+            a, b = TRANSPORT_SWITCH[button]
+            self.command(MAIN_UNIT, lambda st: st.set_led(a, b, bool(state)))
+
+    # --- meters: strips (stereo L/R, mono level + GR) and the EQ/DYN sections (focused track) ---
+    def meter_from_eucon(self, kind: str, obj: int, value: int) -> None:
+        self.meter_inputs.setdefault(obj, {})[kind] = value
+        self.push_meter(obj)
+
+    def push_section_meters(self) -> None:
+        inputs = self.meter_inputs.get(self.focus_obj, {})
+        output = section_output_bits(max(inputs.get("left", 0), inputs.get("right", 0)))
+        word = section_gr_bits(inputs.get("gr")) | output
+        self.command(SECTION_UNIT, lambda st: st.set_section_meters(output, word))
+
+    def push_meter(self, obj: int) -> None:
+        """Stereo tracks: L/R on the two columns. Mono: level left, dynamics gain reduction right (manual p.89/130)."""
+        if obj == self.focus_obj:
+            self.push_section_meters()
+        inputs = self.meter_inputs.get(obj, {})
+        where = self.strip_for(obj)
+        if where is None:
+            return
+        clip = bool(inputs.get("clip"))
+        right = level_bits(inputs["right"], clip) if "right" in inputs else gr_bits(inputs.get("gr", GR_UNITY))
+        unit, strip, words = *where, (level_bits(inputs.get("left", 0), clip), 0, right, 0)
+        self.command(unit, lambda st: st.set_meter(strip, words))
+
+    # --- names ---
+    def text_from_eucon(self, obj: int, param: int, text: str) -> None:
+        self.encoders.on_text(obj, param, text)
+        if param == PARAM_TRACK_NAME:
+            self.names[obj] = text
+        elif param == PARAM_FADER_TEXT:
+            self.fader_texts[obj] = text
+        if param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, PARAM_FADER_TEXT):
+            self.show_label(obj)
+
+    def show_label(self, obj: int) -> None:
+        """Name cell: the fader's dB while it is touched (manual p.47), otherwise the track name."""
+        where = self.strip_for(obj)
+        if where is None:
+            return
+        if where in self.touched and obj in self.fader_texts:
+            text = fit_value(self.fader_texts[obj])
+        elif obj in self.names:
+            text = abbreviate(self.names[obj])
+        else:
+            return
+        unit, strip = where
+        self.command(unit, lambda st: st.set_text(strip, NAME_CELL, text))

@@ -9,7 +9,8 @@ from __future__ import annotations
 import asyncio
 import unittest
 
-from bridge.__main__ import Bridge, next_auto
+from bridge.automation import next_auto
+from bridge.bridge import ALL_STRIPS, Bridge
 from bridge.constants import (
     AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
@@ -62,7 +63,6 @@ class BridgeCase(unittest.TestCase):
         self.bridge = Bridge(self.loop, self.surface)
         self.worker = FakeWorker()
         self.bridge.worker = self.worker
-        self.bridge.encoders.command = self.worker.command
         self.primes = 0
         async def prime() -> None:
             self.primes += 1
@@ -108,7 +108,7 @@ class Faders(BridgeCase):
 
 class MuteSolo(BridgeCase):
     def test_solo_implied_mute_blinks_explicit_stays(self):
-        self.bridge.mute_pressed_at[1] = self.loop.time() + 1e9          # track 1 mute was pressed: explicit
+        self.bridge.mutes.mute_pressed_at[1] = self.loop.time() + 1e9          # track 1 mute was pressed: explicit
         self.bridge.from_eucon(obj(1), PARAM_MUTE, 1)
         self.bridge.from_eucon(obj(2), PARAM_SOLO, 1)
         self.bridge.from_eucon(obj(3), PARAM_MUTE, 1)                     # implied by the solo
@@ -156,7 +156,7 @@ class Automation(BridgeCase):
     def test_write_flashes(self):
         self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, AUTO_WRITE)
         self.bridge.blink_on = False
-        self.bridge.refresh_auto_leds()
+        self.bridge.automation.refresh_leds(ALL_STRIPS)
         self.assertEqual(self.led(F, 0, 0x47), 0)
 
     def test_global_panel_shows_focused_track_mirrored(self):
