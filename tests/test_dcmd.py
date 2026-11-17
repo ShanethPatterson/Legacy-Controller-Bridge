@@ -108,5 +108,19 @@ class CaptureReplay(unittest.TestCase):
         self.assertGreater(count, 0)
 
 
+class WorkerStates(unittest.TestCase):
+    def test_absent_unit_keeps_latest_state_without_queueing(self):
+        from bridge.dcmd.worker import ConsoleWorker
+        worker = ConsoleWorker(("D-CMD-F",), lambda event: None)
+        for position in range(1000):
+            worker.command("D-CMD-F", lambda st, p=position: st.set_fader(0, p))
+        while not worker.commands.empty():                  # what serve() does each loop
+            name, fn = worker.commands.get_nowait()
+            fn(worker.states[name])
+        worker.states["D-CMD-F"].pending.clear()            # unit absent
+        self.assertEqual(worker.states["D-CMD-F"].faders[0], 999)
+        self.assertEqual(worker.states["D-CMD-F"].pending, [])
+
+
 if __name__ == "__main__":
     unittest.main()

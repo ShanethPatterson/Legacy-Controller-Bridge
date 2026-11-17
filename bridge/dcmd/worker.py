@@ -27,6 +27,9 @@ class ConsoleWorker(threading.Thread):
         self.units = units
         self.on_event = on_event
         self.commands: queue.Queue[tuple[str, Command]] = queue.Queue()
+        # Desired state per unit, kept even while a unit is absent: commands update it in place (latest value wins), so
+        # nothing queues up for a unit that is off or unplugged, and a unit that appears is repainted from it on claim.
+        self.states = {name: UnitState() for name in units}
         self.stopping = threading.Event()
 
     def command(self, unit: str, fn: Command) -> None:
@@ -64,7 +67,6 @@ class ConsoleWorker(threading.Thread):
                 sock.close()
 
     def serve(self, console: Console) -> None:
-        pending: dict[str, list[Command]] = {n: [] for n in self.units}   # commands for units not seen yet
         next_claim: dict[str, float] = {n: 0.0 for n in self.units}
         while not self.stopping.is_set():
             console.pump(POLL_S)
@@ -75,14 +77,13 @@ class ConsoleWorker(threading.Thread):
             console.events.clear()
             while not self.commands.empty():
                 name, fn = self.commands.get_nowait()
-                pending[name].append(fn)
+                fn(self.states[name])
             for name in self.units:
                 unit = console.units.get(name)     # appears once it has announced itself
                 if unit is None:
+                    self.states[name].pending.clear()   # the claim repaints everything from the state anyway
                     continue
-                for fn in pending[name]:
-                    fn(unit.state)
-                pending[name].clear()
+                unit.state = self.states[name]
                 if not unit.claimed and time.monotonic() < next_claim[name]:
                     continue
                 try:
