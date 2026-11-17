@@ -97,7 +97,8 @@ class SynthesizedHandshake(unittest.TestCase):
         from bridge.constants import BRIDGE_LMAC
         from bridge.eucon import handshake
         sc = handshake.synthesized()
-        self.assertEqual((len(sc.reply), sc.init, sc.tail), (80, [], []))
+        self.assertEqual((len(sc.reply), sc.tail), (80, []))
+        self.assertTrue(all(m[0] == 0x00 and len(m) == 8 for m in sc.init))
         mine = script.personalize(sc, BRIDGE_LMAC, bytes([192, 168, 1, 2]))
         self.assertEqual(mine.reply[16:22], BRIDGE_LMAC)
         self.assertEqual(mine.reply[24:28], bytes([192, 168, 1, 2]))

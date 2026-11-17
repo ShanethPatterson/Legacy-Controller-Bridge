@@ -243,7 +243,8 @@ async def run(args) -> dict:
     try:
         connected = await live.until(lambda: surface.ready.is_set(), TRACK_DATA_TIMEOUT_S)
         tracks = await live.until(lambda: bool(bridge.names), TRACK_DATA_TIMEOUT_S)
-        meters = await live.until(lambda: bool(bridge.meter_inputs), 5.0)
+        # level meters (9a 01 'left' samples), not just the 0x95 clip flags
+        meters = await live.until(lambda: any('left' in v for v in bridge.meter_inputs.values()), 5.0)
         await asyncio.sleep(1.0)                                          # let the section prime run
         report.update(connected=connected, track_data=tracks, tracks=len(bridge.names), meters=meters,
                       eq_labels=[bridge.sections.labels.get(i) for i in range(8)],

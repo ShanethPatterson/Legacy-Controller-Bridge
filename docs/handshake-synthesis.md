@@ -10,7 +10,12 @@ Status (2026-11-16, 21:10–21:20, live against EuControl + Pro Tools, TEST sess
 (`--drop views,state,slots,descriptor`: greeting + reply only) still gave 32 track names, meters, mute/solo,
 Do to All, Option+Shift solo, play/stop, loop, automation cycle and the Option fader reset (all live scenarios in
 `tools/live_test.py`). `--synthesized` (bridge/eucon/handshake.py) builds exactly that from a reply template and
-passes the same scenarios. **Not yet verified without the replay: EQ/DYN knob pages** (the TEST session's focused
+passes the same scenarios. **Correction 2026-11-17:** that run's "meters" check counted the 0x95 clip-flag stream. With the console attached it
+was clear that without the replayed `00` state records EuControl sends no `9a` meter containers, only verbose per-track
+`87 01 03 00 …` messages (48 B, object, `08 00 30 0f`, centi-dB level). Bisection (replay minus one group): minus
+`state` → 8 × `9a`, 9,614 × `87`; minus `views` or `descriptor` → `9a` as normal. The synthesized handshake now sends
+those nine fixed state records (`handshake.INIT_STATE`) and gets `9a` meters (2,613 in 18 s, no `87`).
+**Not yet verified without the replay: EQ/DYN knob pages** (the TEST session's focused
 track had no plug-ins, and the bridge's knob messages use ctx `f88d98`, which the replay may register). Verify on the
 console before making `--synthesized` the default.
 
