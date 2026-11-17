@@ -32,8 +32,14 @@ tcpdump -i en11 -U -w captures/ipadctl__batchD__stereo_pan_sends_inserts_transpo
       `00 [group] [key] 00 1/0`, and the iPad registers ~150 pages × 24 keys (`88 291a20 … type 2, page, slot` + icon names).
       Replaying that registration made Memory Location 1 (`00 03 00`) work from the bridge, but Loop Play (`00 02 0e`) did not,
       so group `02` most likely means "the page currently shown", which needs the iPad's page-navigation messages.
-- [ ] 0c. **EQ/DYN knobs with `--synthesized`**: run the bridge with `--synthesized`, focus a track with an EQ and a
-      dynamics plug-in, turn a few EQ/DYN knobs. If they work, `--synthesized` can become the default (no iPad capture needed).
+- [x] 0c. ~~EQ/DYN knobs with `--synthesized`~~: verified on the console 2026-11-17; the built handshake is the default.
+- [ ] 0d. **Plug-in cycling (blocks the EQ/DYN Cycle switches `1a/02`, `1b/02`)**: put two EQs and two dynamics
+      plug-ins on track 1. In the iPad's channel/plug-in view, step to the next plug-in and back, then step through the
+      insert slots 1–5. Reason: the bridge's EQ/DYN pages follow whichever plug-in EuControl shows first; there is no
+      known message for "next plug-in".
+- [ ] 0e. **Save**: make an edit (session unsaved), wait 3 s, press the iPad's Save soft key. Reason: whether
+      EuControl sends an "unsaved" state for the Save key (to light the console's Save switch `1e/05`), and what the
+      press looks like on its page.
 - [ ] 1. **Stereo right pan**: Pan page, stereo track; turn the **right** pan knob hard L, hard R, center (3 time stamps).
       Then the left knob hard L once, to separate the two params.
 - [ ] 2. **Send level per strip**: Sends page; track 1 send A to −∞, then 0 dB; track 2 send A to −∞, then 0 dB.
