@@ -5,7 +5,14 @@ Goal: build the surface's handshake from data instead of replaying an iPad captu
 private capture and cannot replay stale, session-specific ids. This was the root cause of the 2026-11-16 "EuControl
 went quiet" failure, where the replayed track subscriptions named dead object ids.
 
-Status: **study + tooling only.** Nothing here has been run against EuControl yet (no live experiments without the user).
+Status (2026-11-16, 21:10–21:20, live against EuControl + Pro Tools, TEST session, no console):
+**the replayed init/tail is not needed for the core features.** Dropping each group alone and then all of them at once
+(`--drop views,state,slots,descriptor`: greeting + reply only) still gave 32 track names, meters, mute/solo,
+Do to All, Option+Shift solo, play/stop, loop, automation cycle and the Option fader reset (all live scenarios in
+`tools/live_test.py`). `--synthesized` (bridge/eucon/handshake.py) builds exactly that from a reply template and
+passes the same scenarios. **Not yet verified without the replay: EQ/DYN knob pages** (the TEST session's focused
+track had no plug-ins, and the bridge's knob messages use ctx `f88d98`, which the replay may register). Verify on the
+console before making `--synthesized` the default.
 
 ## What is replayed today (offline inventory, 2026-11-16)
 

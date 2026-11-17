@@ -14,6 +14,7 @@ import signal
 from bridge import mapping
 from bridge.bridge import Bridge
 from bridge.constants import EUCON_PORT
+from bridge.eucon import handshake
 from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
 
@@ -21,7 +22,13 @@ from bridge.eucon.server import Surface, advertise
 async def main_async(args) -> None:
     loop = asyncio.get_running_loop()
     drop = frozenset(g for g in args.drop.split(",") if g) if args.drop else frozenset()
-    surface = Surface(surface_script.load(args.capture, drop_binding=args.no_binding, drop_groups=drop), replay_tail=True,
+    if args.synthesized:
+        script = handshake.synthesized()
+    elif args.capture:
+        script = surface_script.load(args.capture, drop_binding=args.no_binding, drop_groups=drop)
+    else:
+        raise SystemExit("give --capture (replay an iPad handshake) or --synthesized")
+    surface = Surface(script, replay_tail=True,
                       dump_path=args.dump)
     bridge = Bridge(loop, surface, mapping.load(args.mapping))
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
@@ -43,7 +50,9 @@ async def main_async(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--capture", required=True, help="iPad connect capture to replay the surface handshake from")
+    parser.add_argument("--capture", help="iPad connect capture to replay the surface handshake from")
+    parser.add_argument("--synthesized", action="store_true",
+                        help="build the handshake (greeting + identity reply) instead of replaying a capture")
     parser.add_argument("--port", type=int, default=EUCON_PORT)
     parser.add_argument("--no-binding", action="store_true", help="don't replay the recorded strip-binding messages")
     parser.add_argument("--drop", help="comma-separated replay groups to leave out, for handshake bisection: "

@@ -52,8 +52,10 @@ KNOB_LEAD = 0x8D
 
 class Surface:
     def __init__(self, script: surface_script.SurfaceScript, on_control: ControlHandler | None = None,
-                 replay_tail: bool = False, dump_path: str | None = None, focus: list[bytes] | None = None):
+                 replay_tail: bool = False, dump_path: str | None = None, focus: list[bytes] | None = None,
+                 lmac: bytes = BRIDGE_LMAC):
         self.base_script = script
+        self.lmac = lmac                              # surface ID presented to EuControl (reply, descriptor, Bonjour)
         self.dump = open(dump_path, "ab") if dump_path else None   # raw EuControl bytes, for analysis
         self.replay_tail = replay_tail
         self.focus = focus or []                      # strip-binding burst (iPad on PT focus), replayed last
@@ -93,7 +95,7 @@ class Surface:
         # Small control messages must go out immediately: Nagle + EuControl's delayed ACKs made knobs feel laggy.
         writer.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         local_ip = socket.inet_aton(writer.get_extra_info("sockname")[0])
-        script = surface_script.personalize(self.base_script, BRIDGE_LMAC, local_ip)
+        script = surface_script.personalize(self.base_script, self.lmac, local_ip)
         self.data_writer = writer
         self.ready.clear()                            # same Event object: waiters keep working
         self.track_objects.clear()
@@ -212,10 +214,10 @@ class Surface:
         await self.data_writer.drain()
 
 
-async def advertise(port: int) -> asyncio.subprocess.Process:
+async def advertise(port: int, surface_id: bytes = BRIDGE_LMAC) -> asyncio.subprocess.Process:
     """Register the Bonjour service with macOS's built-in dns-sd (no extra dependency)."""
-    name = surface_script.surface_name(BRIDGE_LMAC)
-    lmac = "-".join(f"{b:02X}" for b in BRIDGE_LMAC)
+    name = surface_script.surface_name(surface_id)
+    lmac = "-".join(f"{b:02X}" for b in surface_id)
     txt = ["d=1", "hbs=1", f"lmac={lmac}", f"Port={port}", f"version={EUCON_VERSION_TXT}"]
     instance = f"Avid Control ({name}) {name[-4:]}"
     # A killed bridge can leave its dns-sd child running; a duplicate registration stops EuControl reconnecting.

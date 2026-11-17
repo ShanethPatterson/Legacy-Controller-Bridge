@@ -91,6 +91,23 @@ class ReplayScript(unittest.TestCase):
         self.assertEqual([m for m in full.init + full.tail if m[0] != 0x88], dropped.init + dropped.tail)
 
 
+
+class SynthesizedHandshake(unittest.TestCase):
+    def test_reply_is_80_bytes_and_personalizes(self):
+        from bridge.constants import BRIDGE_LMAC
+        from bridge.eucon import handshake
+        sc = handshake.synthesized()
+        self.assertEqual((len(sc.reply), sc.init, sc.tail), (80, [], []))
+        mine = script.personalize(sc, BRIDGE_LMAC, bytes([192, 168, 1, 2]))
+        self.assertEqual(mine.reply[16:22], BRIDGE_LMAC)
+        self.assertEqual(mine.reply[24:28], bytes([192, 168, 1, 2]))
+
+    @unittest.skipUnless(REPLAY_CAPTURE.exists(), "replay capture not present")
+    def test_template_is_the_captured_reply(self):
+        from bridge.eucon import handshake
+        self.assertEqual(handshake.REPLY_TEMPLATE, script.load(REPLAY_CAPTURE).reply)
+
+
 if __name__ == "__main__":
     unittest.main()
 
