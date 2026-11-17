@@ -18,7 +18,7 @@ from bridge.constants import (
     COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, GR_UNITY, IDLE_LEDS, LED_OFF, MAIN_UNIT, NAME_CELL,
     PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR,
     PARAM_MUTE, PARAM_REC_ENABLE, PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    READOUT_HOLD_S, SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S,
+    READOUT_HOLD_S, RENUMBER_REPAINT_S, SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S,
     STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR,
     SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, TEXT_CELL_CHARS, UNIT_STRIPS,
 )
@@ -66,6 +66,7 @@ class Bridge:
         self.focus_obj: int | None = None              # track shown in the EQ/DYN sections (EUCON param 17)
         self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
         self.blink_on = True
+        self.renumbered: asyncio.TimerHandle | None = None   # pending repaint after tracks were renumbered
         self.held: set[str] = set()                   # held actions: modifiers, Do to All/Selected
         self.console_lag: list[float] = []
         self.mutes = MuteSolo()
@@ -169,9 +170,9 @@ class Bridge:
                     await self.surface.send_control(obj, PARAM_RESET, 0, CONTROL_FLAGS_RESET)
         elif event.pressed and on_strip and event.b in SWITCH_TO_PARAM:
             obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
-            if param == PARAM_MUTE:
-                self.mutes.mute_pressed(STRIP_TRACKS[event.unit] + event.a + self.bank_offset)
             if obj is not None and self.surface.ready.is_set():
+                if param == PARAM_MUTE:
+                    self.mutes.mute_pressed(obj)
                 await self.tap_strip_switch(obj, param)
 
     async def tap_strip_switch(self, obj: int, param: int) -> None:
@@ -222,9 +223,8 @@ class Bridge:
         elif action in AUTOMATION_ACTIONS or action == "automation.trim":
             await self.automation.global_mode(AUTOMATION_ACTIONS.get(action))
         elif action == "solo_clear":
-            for track in sorted(self.mutes.soloed):
-                if (obj := self.surface.track_objects.get(track)) is not None:
-                    await self.surface.send_control(obj, PARAM_SOLO, 1, CONTROL_FLAGS_TAP[PARAM_SOLO])
+            for obj in sorted(self.mutes.soloed):
+                await self.surface.send_control(obj, PARAM_SOLO, 1, CONTROL_FLAGS_TAP[PARAM_SOLO])
         return True
 
     # --- strip <-> track mapping, Bank / Nudge (the bridge scrolls its map; EuControl streams every track) ---
@@ -291,6 +291,7 @@ class Bridge:
         """EuControl assigns new object ids per connection, so cached per-object state is stale."""
         for cache in (self.names, self.fader_texts, self.controls, self.meter_inputs):
             cache.clear()
+        self.mutes = MuteSolo()
         self.encoders.clear()
         self.sections.reset()
 
@@ -327,8 +328,8 @@ class Bridge:
 
     def refresh_mute_leds(self) -> None:
         for unit, strip in ALL_STRIPS:                     # every strip: un-muted ones must turn off too
-            track = STRIP_TRACKS[unit] + strip + self.bank_offset
-            value = self.mutes.mute_led(track, self.blink_on) if track in self.surface.track_objects else LED_OFF
+            obj = self.object_for(unit, strip)
+            value = LED_OFF if obj is None else self.mutes.mute_led(obj, self.blink_on)
             # Bind now: these run later on the worker thread, after the loop variables have moved on.
             self.command(unit, lambda st, s=strip, v=value: st.set_led(s, SWITCH_MUTE, v))
 
@@ -340,12 +341,12 @@ class Bridge:
         self.encoders.on_control(obj, param, value)
         if param == PARAM_AUTOMATION:
             self.automation.refresh_leds(ALL_STRIPS)
-        if param in (PARAM_MUTE, PARAM_SOLO) and (track := self.track_for(obj)) is not None:
+        if param in (PARAM_MUTE, PARAM_SOLO):
             # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
             if param == PARAM_MUTE:
-                self.mutes.update_mute(track, bool(value))
+                self.mutes.update_mute(obj, bool(value))
             else:
-                self.mutes.update_solo(track, bool(value))
+                self.mutes.update_solo(obj, bool(value))
                 any_solo = bool(self.mutes.soloed)    # Solo Clear lights while anything is soloed
                 self.command(MAIN_UNIT, lambda st: st.set_led(*SOLO_CLEAR, any_solo))
             self.refresh_mute_leds()
@@ -420,8 +421,17 @@ class Bridge:
             self.names[obj] = text
         elif param == PARAM_FADER_TEXT:
             self.fader_texts[obj] = text
-        if param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, PARAM_FADER_TEXT):
+        if param == PARAM_TRACK_NUMBER and self.status is None:
+            # Strip -> object changed for every shifted track; repaint once the burst is over.
+            if self.renumbered is None:
+                self.renumbered = self.loop.call_later(RENUMBER_REPAINT_S, self.repaint_after_renumber)
+        elif param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, PARAM_FADER_TEXT):
             self.show_label(obj)
+
+    def repaint_after_renumber(self) -> None:
+        self.renumbered = None
+        self.bank(0)                                   # re-clamp: the session may have grown past the old range
+        self.repaint_strips()
 
     def show_label(self, obj: int) -> None:
         """Name cell: the fader's dB while it is touched (manual p.47), otherwise the track name."""

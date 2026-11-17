@@ -15,11 +15,12 @@ from bridge.constants import (
     AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_TEXT,
-    PARAM_PAN_TOUCH, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, SOLO_CLEAR, STRIP_KNOB_CELL,
+    PARAM_PAN_TOUCH, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
     STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
 )
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
+from bridge.eucon.server import Surface
 
 F, M = "D-CMD-F", "D-CMD-M"
 TRACKS = 29
@@ -36,6 +37,8 @@ class FakeSurface:
         self.ready.set()
         self.track_objects = {t: obj(t) for t in range(1, TRACKS + 1)}
         self.sent: list[tuple] = []
+
+    renumber = Surface.renumber
 
     async def send_control(self, o, param, value, flags=b"") -> None:
         self.sent.append(("control", o, param, value))
@@ -111,7 +114,7 @@ class Faders(BridgeCase):
 
 class MuteSolo(BridgeCase):
     def test_solo_implied_mute_blinks_explicit_stays(self):
-        self.bridge.mutes.mute_pressed_at[1] = self.loop.time() + 1e9          # track 1 mute was pressed: explicit
+        self.bridge.mutes.mute_pressed_at[obj(1)] = self.loop.time() + 1e9     # track 1 mute was pressed: explicit
         self.bridge.from_eucon(obj(1), PARAM_MUTE, 1)
         self.bridge.from_eucon(obj(2), PARAM_SOLO, 1)
         self.bridge.from_eucon(obj(3), PARAM_MUTE, 1)                     # implied by the solo
@@ -131,6 +134,40 @@ class MuteSolo(BridgeCase):
             self.bridge.from_eucon(obj(track), PARAM_SOLO, 1)
         self.press(M, *SOLO_CLEAR)
         self.assertEqual(sorted(self.controls_sent(PARAM_SOLO)), [(obj(3), 1), (obj(28), 1)])
+
+
+class Renumbering(BridgeCase):
+    """A track inserted in Pro Tools: EuControl re-sends the shifted tracks' numbers, then the new track's (dump 66)."""
+    NEW = 999
+
+    def insert_track(self, at: int) -> None:
+        for track in range(TRACKS, at - 1, -1):
+            self.announce(obj(track), track + 1)
+        self.announce(self.NEW, at)
+        self.run_async(asyncio.sleep(RENUMBER_REPAINT_S * 2))
+
+    def announce(self, o: int, track: int) -> None:
+        self.surface.renumber(o, track)
+        self.bridge.text_from_eucon(o, PARAM_TRACK_NUMBER, str(track))
+
+    def test_map_has_one_number_per_object(self):
+        self.insert_track(6)
+        self.assertEqual(self.surface.track_objects[6], self.NEW)
+        self.assertEqual(self.surface.track_objects[7], obj(6))
+        self.assertEqual(len(self.surface.track_objects), TRACKS + 1)
+
+    def test_solo_clear_unsolos_the_moved_tracks(self):
+        self.bridge.from_eucon(obj(10), PARAM_SOLO, 1)
+        self.insert_track(6)
+        self.press(M, *SOLO_CLEAR)
+        self.assertEqual(self.controls_sent(PARAM_SOLO), [(obj(10), 1)])
+
+    def test_mute_led_and_name_follow_the_track(self):
+        self.bridge.from_eucon(obj(10), PARAM_MUTE, 1)                    # track 10 = strip F 9
+        self.bridge.text_from_eucon(obj(10), PARAM_TRACK_NAME, "Snare")
+        self.insert_track(6)
+        self.assertEqual((self.led(F, 9, SWITCH_MUTE), self.led(F, 10, SWITCH_MUTE)), (0, 1))
+        self.assertEqual(self.worker.units[F].texts[(10, NAME_CELL)], "Snare")
 
 
 class Banking(BridgeCase):

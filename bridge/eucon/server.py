@@ -121,6 +121,14 @@ class Surface:
             buffer = buffer[i:]
         log.warning("EuControl closed the data connection")
 
+    def renumber(self, obj: int, track: int) -> None:
+        """Inserting or moving a track in Pro Tools re-sends the new numbers of every shifted track (dump 66), so an
+        object's old number is dropped unless another object has already taken it."""
+        old = next((t for t, o in self.track_objects.items() if o == obj), None)
+        if old is not None and old != track:
+            del self.track_objects[old]
+        self.track_objects[track] = obj
+
     async def _on_message(self, msg: bytes, script, writer: asyncio.StreamWriter) -> None:
         self.received[msg[0]] += 1
         if msg[0] == CLIENT_HELLO_LEAD and not self.ready.is_set():
@@ -147,7 +155,7 @@ class Surface:
             obj, param, _, strlen = struct.unpack_from("!IIII", msg, 4)
             text = msg[20:20 + strlen].decode("latin1").strip()
             if param == PARAM_TRACK_NUMBER and text.isdigit():
-                self.track_objects[int(text)] = obj
+                self.renumber(obj, int(text))
                 if obj not in self.subscribed:
                     self.subscribed.add(obj)
                     await self.send_control(obj, PARAM_TRACK_SUBSCRIBE, 0, CONTROL_FLAGS_SUBSCRIBE)

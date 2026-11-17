@@ -241,6 +241,7 @@ IDLE_LEDS = tuple((0x10, b) for b in range(0x34, 0x3B))
 STATUS_REFRESH_S = 1.0
 READOUT_HOLD_S = 0.5                   # keep a value readout this long after release, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
+RENUMBER_REPAINT_S = 0.2              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
 
 # --- D-Command EQ section (D-CMD-M, addr_a 0x1A; live survey 13:09–13:12, docs/protocol-dcommand.md) ---
