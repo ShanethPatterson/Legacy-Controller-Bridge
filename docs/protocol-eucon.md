@@ -216,6 +216,17 @@ Batch C (iPad, `captures/ipadctl__batchC__rew_ff_hold_eq_shape_2026-11-16.pcap`,
 | EQ band shape (LF, HF) | `8d 09 00 [freq slot]` press/release, i.e. the In tap under the band's Freq slot (LF slot 0, HF slot 6) | CONFIRMED (16:37:14–26, 16:37:27–32); `8d 09 00 04` (HMF) toggled HMF's mode, meaning not checked |
 | Plug-in window | No command: EuControl opens the window with the EQ/Dynamics channel page and closes it on Inserts | user observation |
 
+Soft keys (`captures/ipadctl__softkeys__save_loop_memloc_2026-11-16.pcap`, Wi-Fi, narrated 21:04–21:06):
+
+| Direction | Message | Meaning | Status |
+|-----------|---------|---------|--------|
+| surface → EC | `00 [bank] [key] 00 00000001`, then `… 00000000` | Soft key press / release. Bank `02` = user command soft keys (Save `01` at 21:04:15, Loop Play `0e` ×4 at 21:04:29–38, Loop Record `0f` ×2, `17` at 21:04:54); bank `03` = Memory Locations (`00`–`04` = 1–5 at 21:05:27–28) | CONFIRMED |
+| EC → surface | `00 [bank] [key] 09 [0/1]` | Key highlight following press/release (Memory Location keys) | CONFIRMED shape |
+| EC → surface | `00 [bank] [key] 06/07 [0/1]` | Sent with each press; HYPOTHESIS: key assigned/enabled flags | HYPOTHESIS |
+| EC → surface | `80 [bank] [key] [field] [u32 len] [u32 strlen] [text]` | Soft key label text: "Marker 1 Is This" on bank 03 key 00 right after the marker was named (21:05:51) | CONFIRMED for one label; `field` meaning (00 label, 01/03 others) HYPOTHESIS |
+| EC → surface | `00 02 1a 00 1`, `00 02 1b 00 1` | Sent at the Save press while the Save soft key's "unsaved" light went off | unknown: which record drives the light is not resolved |
+| surface → EC | `88 [id] … [type 2] … [icon name]` | Soft key page registration with icon names (`PT10_-_NAV_Arrow…`, `DOC_Save_3_gif`) | HYPOTHESIS |
+
 EuControl → surface counter text: `80 14 01 ... "1:06.313"` (min:sec) and `80 14 00 ... "38| 2| 262"` (bars|beats|ticks) while playing. CONFIRMED shape (bridge dump 34); which counter mode is which sub is HYPOTHESIS.
 
 ## Channel coverage (E1–E10)

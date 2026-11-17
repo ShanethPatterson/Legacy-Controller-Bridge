@@ -26,7 +26,7 @@ from bridge.dcmd.worker import ConsoleWorker
 from bridge.encoders import StripEncoders
 from bridge.eucon.server import Surface
 from bridge.mapping import (
-    AUTOMATION_ACTIONS, DEFAULT_MAPPING, HELD_ACTIONS, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
+    AUTOMATION_ACTIONS, DEFAULT_MAPPING, HELD_ACTIONS, parse_softkey, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
 )
 from bridge.meters import gr_bits, level_bits, section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
@@ -200,6 +200,9 @@ class Bridge:
             return False
         if action in HELD_ACTIONS:
             (self.held.add if event.pressed else self.held.discard)(action)
+        elif (softkey := parse_softkey(action)) is not None:        # EuControl soft key: press and release
+            if self.surface.ready.is_set():
+                await self.surface.send_softkey(*softkey, event.pressed)
         elif action in TRANSPORT_HOLD_ACTIONS:                      # Rewind / FF run while held
             if self.surface.ready.is_set():
                 await self.surface.send_transport(TRANSPORT_HOLD_ACTIONS[action], int(event.pressed))

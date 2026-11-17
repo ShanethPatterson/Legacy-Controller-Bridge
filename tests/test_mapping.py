@@ -19,7 +19,9 @@ class Mapping(unittest.TestCase):
     def test_defaults_cover_surveyed_switches(self):
         self.assertEqual(mapping.DEFAULT_MAPPING[(0x18, 0x06)], "transport.play")
         self.assertEqual(mapping.DEFAULT_MAPPING[(0x10, 0x2E)], "solo_clear")
-        self.assertTrue(set(mapping.DEFAULT_MAPPING.values()) <= set(mapping.ACTIONS))
+        self.assertTrue(all(mapping.is_action(a) for a in mapping.DEFAULT_MAPPING.values()))
+        self.assertEqual(mapping.DEFAULT_MAPPING[(0x1F, 0x01)], "softkey.02.01")      # EuControl Save position
+        self.assertEqual(mapping.DEFAULT_MAPPING[(0x1F, 0x18)], "softkey.03.00")      # Func 1 = Memory Location 1
 
     def test_override_and_unassign(self):
         m = mapping.load(write({"1f/00": "transport.play", "18/06": "none"}))
@@ -31,6 +33,13 @@ class Mapping(unittest.TestCase):
             mapping.load(write({"18/06": "fly"}))
         with self.assertRaisesRegex(ValueError, "bad switch address 'x'"):
             mapping.load(write({"x": "transport.play"}))
+
+    def test_softkey_actions(self):
+        self.assertEqual(mapping.parse_softkey("softkey.02.0e"), (2, 0x0E))
+        self.assertIsNone(mapping.parse_softkey("softkey.zz"))
+        self.assertEqual(mapping.load(write({"18/06": "softkey.02.0f"}))[(0x18, 0x06)], "softkey.02.0f")
+        with self.assertRaisesRegex(ValueError, "unknown action"):
+            mapping.load(write({"18/06": "softkey.2"}))
 
     def test_dump_round_trips(self):
         path = write(json.loads(mapping.dump(mapping.DEFAULT_MAPPING))["main_unit"])

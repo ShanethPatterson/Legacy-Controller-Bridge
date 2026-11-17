@@ -28,6 +28,12 @@ write.
 | `do_to_all`, `do_to_selected` | held: the next strip Mute/Solo/Rec/Input or automation action applies to all / selected tracks |
 | `modifier.shift/ctrl/option/cmd` | held modifiers: Option = all, Option+Shift = selected, Option + fader touch = 0 dB, Shift + strip auto = backward |
 | `bank.left/right`, `nudge.left/right` | move the strip→track map by 24 / 1 |
+| `softkey.<bank>.<key>` (hex) | press/release EuControl soft key `key` of `bank`: bank `02` = your command soft keys (Save = `01`, Loop Play `0e`, Loop Record `0f`), bank `03` = Memory Locations (`00` = 1). Key = position on EuControl's soft key page, so what it does is whatever you assigned in EuControl |
+
+Default soft keys: the 24 category keys `1f/00`–`1f/17` fire bank `02` keys `00`–`17` in address order (their printed
+labels do not match your EuControl assignments). The six Func keys `1f/18`–`1f/1d` fire Memory Locations 1–6
+(bank `03` keys `00`–`05`). Soft key LEDs and labels are not mirrored yet; EuControl sends labels as
+`80 [bank] [key] [field] …` strings and state as `00 [bank] [key] [sub] …` records, decoded in `docs/protocol-eucon.md`.
 
 Limits today: only main-unit switches are mappable (strip switches, EQ/DYN sections and encoders are fixed). LED
 feedback for automation modes, Solo Clear and transport follows their default addresses, except transport LEDs, which

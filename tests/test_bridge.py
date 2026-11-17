@@ -43,6 +43,9 @@ class FakeSurface:
     async def send_transport(self, button, value=1) -> None:
         self.sent.append(("transport", button, value))
 
+    async def send_softkey(self, bank, key, pressed) -> None:
+        self.sent.append(("softkey", bank, key, pressed))
+
     async def send_raw(self, msg) -> None:
         self.sent.append(("raw", msg))
 
@@ -256,6 +259,12 @@ class RemappedSwitch(BridgeCase):
         self.bridge.mapping = {**self.bridge.mapping, (0x1F, 0x00): "transport.play"}
         self.press(M, 0x1F, 0x00)
         self.assertEqual([s[1:] for s in self.surface.sent if s[0] == "transport"], [(TRANSPORT_PLAY, 1)])
+
+
+class SoftKeys(BridgeCase):
+    def test_console_soft_key_presses_and_releases_eucontrol_key(self):
+        self.press(M, 0x1F, 0x01)
+        self.assertEqual([x[1:] for x in self.surface.sent if x[0] == "softkey"], [(2, 1, True), (2, 1, False)])
 
 
 class TransportAndCounter(BridgeCase):

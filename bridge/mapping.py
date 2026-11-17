@@ -13,10 +13,10 @@ import sys
 from pathlib import Path
 
 from bridge.constants import (
-    AUTO_LATCH, AUTO_OFF, AUTO_READ, AUTO_TOUCH, AUTO_WRITE, BANK_LEFT, BANK_RIGHT, CONSOLE_TRANSPORT,
-    CONSOLE_TRANSPORT_HOLD, DO_TO_ALL, DO_TO_SELECTED, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, MOD_CMD, MOD_CTRL,
-    MOD_OPTION, MOD_SHIFT, NUDGE_LEFT, NUDGE_RIGHT, SOLO_CLEAR, TRANSPORT_FF, TRANSPORT_LOOP, TRANSPORT_PLAY,
-    TRANSPORT_REWIND, TRANSPORT_STOP,
+    AUTO_LATCH, AUTO_OFF, AUTO_READ, AUTO_TOUCH, AUTO_WRITE, BANK_LEFT, BANK_RIGHT, CONSOLE_FUNC_KEYS, CONSOLE_SOFTKEYS,
+    CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, DO_TO_ALL, DO_TO_SELECTED, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, MOD_CMD,
+    MOD_CTRL, MOD_OPTION, MOD_SHIFT, NUDGE_LEFT, NUDGE_RIGHT, SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC, SOFTKEY_PANEL,
+    SOLO_CLEAR, TRANSPORT_FF, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
 )
 
 Address = tuple[int, int]
@@ -26,6 +26,7 @@ TRANSPORT_ACTIONS = {"transport.play": TRANSPORT_PLAY, "transport.stop": TRANSPO
 TRANSPORT_HOLD_ACTIONS = {"transport.rewind": TRANSPORT_REWIND, "transport.ff": TRANSPORT_FF}
 AUTOMATION_ACTIONS = {"automation.write": AUTO_WRITE, "automation.touch": AUTO_TOUCH, "automation.read": AUTO_READ,
                       "automation.latch": AUTO_LATCH, "automation.off": AUTO_OFF}
+SOFTKEY_PREFIX = "softkey."               # "softkey.<bank>.<key>", hex, e.g. "softkey.02.01" = EuControl Save
 HELD_ACTIONS = ("do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd")
 BANK_ACTIONS = ("bank.left", "bank.right", "nudge.left", "nudge.right")
 ACTIONS = (*TRANSPORT_ACTIONS, *TRANSPORT_HOLD_ACTIONS, *AUTOMATION_ACTIONS, "automation.trim", "solo_clear",
@@ -37,11 +38,32 @@ def _defaults() -> dict[Address, str]:
     by_mode = {v: k for k, v in AUTOMATION_ACTIONS.items()}
     out = {a: by_button[b] for a, b in (CONSOLE_TRANSPORT | CONSOLE_TRANSPORT_HOLD).items()}
     out |= {a: by_mode[m] for a, m in GLOBAL_AUTO_MODES.items()}
+    out |= {(SOFTKEY_PANEL, k): softkey_action(SOFTKEY_BANK_COMMANDS, k) for k in range(CONSOLE_SOFTKEYS)}
+    out |= {(SOFTKEY_PANEL, a): softkey_action(SOFTKEY_BANK_MEMLOC, n) for n, a in enumerate(CONSOLE_FUNC_KEYS)}
     out |= {GLOBAL_AUTO_TRIM: "automation.trim", SOLO_CLEAR: "solo_clear", DO_TO_ALL: "do_to_all",
             DO_TO_SELECTED: "do_to_selected", MOD_SHIFT: "modifier.shift", MOD_CTRL: "modifier.ctrl",
             MOD_OPTION: "modifier.option", MOD_CMD: "modifier.cmd", BANK_LEFT: "bank.left",
             BANK_RIGHT: "bank.right", NUDGE_LEFT: "nudge.left", NUDGE_RIGHT: "nudge.right"}
     return out
+
+
+def softkey_action(bank: int, key: int) -> str:
+    return f"{SOFTKEY_PREFIX}{bank:02x}.{key:02x}"
+
+
+def parse_softkey(action: str) -> tuple[int, int] | None:
+    """(bank, key) for a 'softkey.BB.KK' action, else None."""
+    if not action.startswith(SOFTKEY_PREFIX):
+        return None
+    try:
+        bank, key = (int(x, 16) for x in action[len(SOFTKEY_PREFIX):].split("."))
+    except ValueError:
+        return None
+    return (bank, key) if 0 <= bank <= 0xFF and 0 <= key <= 0xFF else None
+
+
+def is_action(action: str) -> bool:
+    return action in ACTIONS or parse_softkey(action) is not None
 
 
 DEFAULT_MAPPING: dict[Address, str] = _defaults()
@@ -69,10 +91,11 @@ def load(path: str | Path | None) -> dict[Address, str]:
             raise ValueError(f"{path}: bad switch address {key!r} (expected 'a/b' hex, e.g. '18/06')") from None
         if action == NONE:
             mapping.pop(address, None)
-        elif action in ACTIONS:
+        elif is_action(action):
             mapping[address] = action
         else:
-            raise ValueError(f"{path}: unknown action {action!r} for {key}; known: {', '.join(ACTIONS)}")
+            raise ValueError(f"{path}: unknown action {action!r} for {key}; known: {', '.join(ACTIONS)}, "
+                             f"or {SOFTKEY_PREFIX}<bank>.<key> (hex)")
     return mapping
 
 

@@ -169,6 +169,14 @@ TRANSPORT_LEAD, TRANSPORT_KIND = 0x00, 0x06
 TRANSPORT_COMMAND, TRANSPORT_STATE = 0x00, 0x01
 TRANSPORT_PLAY, TRANSPORT_STOP = 0x01, 0x02          # CONFIRMED (E11 15:09:13 / 15:09:17)
 TRANSPORT_FF, TRANSPORT_REWIND = 0x03, 0x04          # hold: value 1 on press, 0 on release (iPad 16:35:34 / 16:35:49)
+# EuControl soft keys (iPad, captures/ipadctl__softkeys__save_loop_memloc_2026-11-16.pcap): press 00 [bank] [key] 00 1,
+# release ... 0. Bank 02 = the user's command soft keys (24 keys: Save = 01, Loop Play 0e, Loop Record 0f), bank 03 =
+# Memory Locations (keys 00-04 = 1-5). Key = position on the EuControl soft key page. CONFIRMED (21:04:15-21:05:28).
+SOFTKEY_LEAD, SOFTKEY_SUB = 0x00, 0x00
+SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC = 0x02, 0x03
+CONSOLE_SOFTKEYS = 24                  # 1f/00-1f/17 (labelled Management/Edit/Mem-MIDI/Prefs/Automation categories)
+CONSOLE_FUNC_KEYS = range(0x18, 0x1E)  # 1f/18-1f/1d, the six Func soft keys
+SOFTKEY_PANEL = 0x1F
 TRANSPORT_LOOP = 0x06                 # iPad loop button (E11 15:09:22-30); loop PLAYBACK vs record is HYPOTHESIS
 SELECT_TAP_VALUE = {PARAM_SELECT: 0}                              # iPad sent select with value 0
 # Surface messages that are user actions, stripped from replayed captures (fader, touch, mute, solo,
