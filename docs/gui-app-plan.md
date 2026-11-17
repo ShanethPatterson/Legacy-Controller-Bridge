@@ -19,6 +19,8 @@ largely mechanical.
 - **Mapping editor:** a picture of the main unit's panels (from `docs/dcommand-switch-map.md`), each switch showing its
   printed label and assigned action, and an action picker built from `bridge/mapping.py` ACTIONS. It saves the JSON
   described in `docs/mapping.md`.
+- **Preferences pane:** the same file's `"prefs"` section (`docs/mapping.md`), e.g. bank justification (left/right).
+  Choices come from `bridge/mapping.py` PREF_CHOICES.
 - **Learn mode:** press a console switch to select it in the editor. This needs the bridge to report switch presses,
   e.g. a `--events` JSON-lines output (a small bridge change).
 

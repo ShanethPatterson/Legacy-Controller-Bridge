@@ -99,8 +99,25 @@ def load(path: str | Path | None) -> dict[Address, str]:
     return mapping
 
 
+DEFAULT_PREFS = {"bank_align": "left"}
+PREF_CHOICES = {"bank_align": ("left", "right")}   # right: a session smaller than the surface ends on the last strip
+
+
+def load_prefs(path: str | Path | None) -> dict[str, str]:
+    """Preferences from the same file ({"prefs": {...}}), over the defaults; bad names or values are rejected."""
+    prefs = dict(DEFAULT_PREFS)
+    if path is None:
+        return prefs
+    for name, value in json.loads(Path(path).read_text()).get("prefs", {}).items():
+        if name not in PREF_CHOICES or value not in PREF_CHOICES[name]:
+            raise ValueError(f"{path}: bad preference {name!r}={value!r}; allowed: {PREF_CHOICES}")
+        prefs[name] = value
+    return prefs
+
+
 def dump(mapping: dict[Address, str]) -> str:
-    return json.dumps({"main_unit": {format_address(a): act for a, act in sorted(mapping.items())}}, indent=2)
+    return json.dumps({"prefs": DEFAULT_PREFS,
+                       "main_unit": {format_address(a): act for a, act in sorted(mapping.items())}}, indent=2)
 
 
 if __name__ == "__main__":

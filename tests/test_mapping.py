@@ -41,6 +41,18 @@ class Mapping(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown action"):
             mapping.load(write({"18/06": "softkey.2"}))
 
+    def test_prefs(self):
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"prefs": {"bank_align": "right"}}, f)
+        f.close()
+        self.assertEqual(mapping.load_prefs(f.name), {"bank_align": "right"})
+        self.assertEqual(mapping.load_prefs(None), {"bank_align": "left"})
+        g = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"prefs": {"bank_align": "middle"}}, g)
+        g.close()
+        with self.assertRaisesRegex(ValueError, "bad preference"):
+            mapping.load_prefs(g.name)
+
     def test_dump_round_trips(self):
         path = write(json.loads(mapping.dump(mapping.DEFAULT_MAPPING))["main_unit"])
         self.assertEqual(mapping.load(path), mapping.DEFAULT_MAPPING)

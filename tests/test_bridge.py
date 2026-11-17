@@ -147,6 +147,23 @@ class Banking(BridgeCase):
         self.assertEqual(self.bridge.bank_offset, TRACKS - 24 - 1)
 
 
+class RightJustified(BridgeCase):
+    def test_small_session_ends_on_the_last_strip(self):
+        self.surface.track_objects = {t: obj(t) for t in range(1, 11)}       # 10 tracks on 24 strips
+        self.bridge.prefs = {"bank_align": "right"}
+        self.bridge.justify()
+        self.assertEqual(self.bridge.bank_offset, -14)
+        self.assertIsNone(self.bridge.object_for(F, 0))                      # strips 1-14 empty
+        self.assertEqual(self.bridge.object_for(M, 7), obj(10))              # strip 24 = last track
+        self.press(M, *BANK_RIGHT)
+        self.assertEqual(self.bridge.bank_offset, -14)                       # nowhere further to go
+
+    def test_left_is_unchanged(self):
+        self.surface.track_objects = {t: obj(t) for t in range(1, 11)}
+        self.bridge.justify()
+        self.assertEqual((self.bridge.bank_offset, self.bridge.object_for(F, 0)), (0, obj(1)))
+
+
 class Automation(BridgeCase):
     def test_strip_leds_per_mode(self):
         cases = {AUTO_READ: {0x4B}, AUTO_TOUCH_LATCH: {0x48, 0x49}, AUTO_READ | AUTO_TRIM_BIT: {0x4A, 0x4B},

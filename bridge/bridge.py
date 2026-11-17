@@ -27,7 +27,7 @@ from bridge.dcmd.worker import ConsoleWorker
 from bridge.encoders import StripEncoders
 from bridge.eucon.server import Surface
 from bridge.mapping import (
-    AUTOMATION_ACTIONS, DEFAULT_MAPPING, HELD_ACTIONS, parse_softkey, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
+    AUTOMATION_ACTIONS, DEFAULT_MAPPING, DEFAULT_PREFS, HELD_ACTIONS, parse_softkey, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
 )
 from bridge.meters import gr_bits, level_bits, section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
@@ -49,10 +49,12 @@ ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in 
 
 
 class Bridge:
-    def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface, mapping: dict[Address, str] | None = None):
+    def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface, mapping: dict[Address, str] | None = None,
+                 prefs: dict[str, str] | None = None):
         self.loop = loop
         self.surface = surface
         self.mapping = DEFAULT_MAPPING if mapping is None else mapping   # main-unit switch -> action (bridge/mapping.py)
+        self.prefs = DEFAULT_PREFS if prefs is None else prefs
         self.transport_leds = {TRANSPORT_ACTIONS.get(act, TRANSPORT_HOLD_ACTIONS.get(act)): address
                                for address, act in self.mapping.items() if act.startswith("transport.")}
         self.touched: set[tuple[str, int]] = set()
@@ -242,12 +244,25 @@ class Bridge:
         track = self.track_for(obj)
         return self.strip_of(track) if track else None
 
+    def bank_range(self) -> tuple[int, int]:
+        """Lowest and highest strip offset. Right-justified, a session smaller than the surface ends on the last strip
+        (offset < 0 leaves the first strips empty); a bigger one banks as usual."""
+        spare = max(self.surface.track_objects, default=0) - BANK_STRIPS
+        lowest = min(0, spare) if self.prefs["bank_align"] == "right" else 0
+        return lowest, max(lowest, spare)
+
     def bank(self, step: int) -> None:
-        last_track = max(self.surface.track_objects, default=0)
-        offset = max(0, min(self.bank_offset + step, last_track - BANK_STRIPS))
+        lowest, highest = self.bank_range()
+        self.set_bank_offset(max(lowest, min(self.bank_offset + step, highest)))
+
+    def justify(self) -> None:
+        """Starting position once track data arrives: the first bank, right-justified if preferred."""
+        self.set_bank_offset(self.bank_range()[0])
+
+    def set_bank_offset(self, offset: int) -> None:
         if offset != self.bank_offset and not self.touched:
             self.bank_offset = offset
-            log.info("bank: strips now start at track %d", offset + 1)
+            log.info("bank: strip 1 now shows track %d", offset + 1)
             self.repaint_strips()
 
     def repaint_strips(self) -> None:
@@ -288,6 +303,7 @@ class Bridge:
                 idle = status is not None
                 self.command(MAIN_UNIT, lambda st, on=idle: [st.set_led(a, b, on) for a, b in IDLE_LEDS])
                 if status is None:
+                    self.justify()
                     self.repaint_strips()
                     self.loop.create_task(self.sections.prime())
                 else:

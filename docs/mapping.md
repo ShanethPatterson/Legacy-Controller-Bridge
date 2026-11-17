@@ -35,6 +35,19 @@ labels do not match your EuControl assignments). The six Func keys `1f/18`–`1f
 (bank `03` keys `00`–`05`). Soft key LEDs and labels are not mirrored yet; EuControl sends labels as
 `80 [bank] [key] [field] …` strings and state as `00 [bank] [key] [sub] …` records, decoded in `docs/protocol-eucon.md`.
 
+## Preferences
+
+The same file takes a `"prefs"` section (`python -m bridge.mapping` writes the defaults). Unknown names or values stop
+the bridge with an error.
+
+```json
+{"prefs": {"bank_align": "right"}, "main_unit": {}}
+```
+
+| Preference | Values | Behaviour |
+|------------|--------|-----------|
+| `bank_align` | `left` (default), `right` | `right`: a session with fewer tracks than the 24 strips ends on strip 24, so the tracks sit next to the main unit and the left-hand strips stay empty. A bigger session banks as usual; set once track data arrives on each connection |
+
 Limits today: only main-unit switches are mappable (strip switches, EQ/DYN sections and encoders are fixed). LED
 feedback for automation modes, Solo Clear and transport follows their default addresses, except transport LEDs, which
 follow the mapping.
