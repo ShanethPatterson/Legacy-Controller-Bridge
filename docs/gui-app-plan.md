@@ -1,0 +1,36 @@
+# GUI app and Swift: plan
+
+## Decision (2026-11-16)
+
+Keep the bridge in **Python** while protocol discovery is still going. Every session still turns up new message types
+and parameters, and the Python bridge, analysis tools and capture workflow are what make that fast. Speed is no reason to
+switch: the bridge adds about 0.2 ms, and the latency you can feel is EuControl's ~25 ms round trip, which the iPad sees
+too.
+
+Build the **GUI as a native SwiftUI app** that drives the Python bridge. Port the bridge core to Swift **after** the
+protocol work is done (handshake synthesized, encoder modes captured). The tests and protocol docs then make the port
+largely mechanical.
+
+## App v1 (SwiftUI, macOS menu-bar app)
+
+- **Run/stop the bridge** as a child process (`python -m bridge … --mapping <file>`). Show its status lines (the same
+  states as the console messages: Bridge Ready, EuCon Linkd, track data) and errors parsed from the log. Offer launch at
+  login.
+- **Mapping editor:** a picture of the main unit's panels (from `docs/dcommand-switch-map.md`), each switch showing its
+  printed label and assigned action, and an action picker built from `bridge/mapping.py` ACTIONS. It saves the JSON
+  described in `docs/mapping.md`.
+- **Learn mode:** press a console switch to select it in the editor. This needs the bridge to report switch presses,
+  e.g. a `--events` JSON-lines output (a small bridge change).
+
+## Bridge prerequisites for the app
+
+1. Status output in a machine-readable form (JSON lines on stdout or a local socket) instead of log scraping.
+2. Mappings beyond main-unit switches: strip switches, encoder modes, section switches.
+3. A synthesized handshake (`docs/handshake-synthesis.md`), so the app need not ship or find a private iPad capture.
+
+## Swift port (later)
+
+The pieces map directly: BPF raw socket (`ioctl` + `read` via Darwin), the D-Command codec and session, EUCON
+framing and server (Network.framework), Bonjour (`NetService`/`NWListener` instead of `dns-sd`). Port module by module
+against the same unit tests, rewritten as XCTest from the Python ones, and keep the Python bridge as the reference until
+both behave identically on recorded dumps.
