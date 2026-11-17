@@ -1,0 +1,256 @@
+"""Bridge logic without hardware: a fake EuControl surface and console state applied in-line.
+
+Each test drives the Bridge the way EuControl and the console would and checks what it sends or lights. The behaviours
+pinned here were verified on the console on 2026-11-16.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import unittest
+
+from bridge.__main__ import Bridge, next_auto
+from bridge.constants import (
+    AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
+    DO_TO_ALL, FADER_TOUCH_B, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
+    PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_TEXT,
+    PARAM_PAN_TOUCH, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, SOLO_CLEAR, STRIP_KNOB_CELL,
+    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
+)
+from bridge.dcmd.state import UnitState
+from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
+
+F, M = "D-CMD-F", "D-CMD-M"
+TRACKS = 29
+OBJ_BASE = 100                       # object id = OBJ_BASE + track number
+
+
+def obj(track: int) -> int:
+    return OBJ_BASE + track
+
+
+class FakeSurface:
+    def __init__(self) -> None:
+        self.ready = asyncio.Event()
+        self.ready.set()
+        self.track_objects = {t: obj(t) for t in range(1, TRACKS + 1)}
+        self.sent: list[tuple] = []
+
+    async def send_control(self, o, param, value, flags=b"") -> None:
+        self.sent.append(("control", o, param, value))
+
+    async def send_transport(self, button, value=1) -> None:
+        self.sent.append(("transport", button, value))
+
+    async def send_raw(self, msg) -> None:
+        self.sent.append(("raw", msg))
+
+
+class FakeWorker:
+    """Applies console commands immediately instead of queueing them for the BPF thread."""
+    def __init__(self) -> None:
+        self.units = {F: UnitState(), M: UnitState()}
+
+    def command(self, unit, fn) -> None:
+        fn(self.units[unit])
+
+
+class BridgeCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.loop = asyncio.new_event_loop()
+        self.surface = FakeSurface()
+        self.bridge = Bridge(self.loop, self.surface)
+        self.worker = FakeWorker()
+        self.bridge.worker = self.worker
+        self.bridge.encoders.command = self.worker.command
+        self.primes = 0
+        async def prime() -> None:
+            self.primes += 1
+        self.bridge.sections.prime = prime
+
+    def tearDown(self) -> None:
+        for task in asyncio.all_tasks(self.loop):
+            task.cancel()
+        self.loop.run_until_complete(asyncio.sleep(0))
+        self.loop.close()
+
+    def run_async(self, coro):
+        return self.loop.run_until_complete(coro)
+
+    def console(self, event) -> None:
+        self.run_async(self.bridge.from_console(event))
+
+    def press(self, unit: str, a: int, b: int) -> None:
+        self.console(Switch(unit, a, b, True))
+        self.console(Switch(unit, a, b, False))
+
+    def controls_sent(self, param: int) -> list[tuple[int, int]]:
+        return [(o, v) for kind, o, p, v in (s for s in self.surface.sent if s[0] == "control") if p == param]
+
+    def led(self, unit: str, a: int, b: int) -> int | None:
+        return self.worker.units[unit].leds.get((a, b))
+
+
+class Faders(BridgeCase):
+    def test_eucon_fader_moves_motor_unless_touched(self):
+        self.bridge.from_eucon(obj(1), PARAM_FADER, 750)
+        self.assertEqual(self.worker.units[F].faders[0], 772)              # EUCON unity -> D-Command unity
+        self.console(Switch(F, 0, FADER_TOUCH_B, True))                             # fader touch
+        self.bridge.from_eucon(obj(1), PARAM_FADER, 0)
+        self.assertEqual(self.worker.units[F].faders[0], 772)
+
+    def test_console_fader_sends_touch_and_value(self):
+        self.console(Switch(F, 2, FADER_TOUCH_B, True))
+        self.console(FaderMove(F, 2, 772))
+        self.assertIn((obj(3), 1), self.controls_sent(PARAM_FADER_TOUCH))
+        self.assertIn((obj(3), 750), self.controls_sent(PARAM_FADER))
+
+
+class MuteSolo(BridgeCase):
+    def test_solo_implied_mute_blinks_explicit_stays(self):
+        self.bridge.mute_pressed_at[1] = self.loop.time() + 1e9          # track 1 mute was pressed: explicit
+        self.bridge.from_eucon(obj(1), PARAM_MUTE, 1)
+        self.bridge.from_eucon(obj(2), PARAM_SOLO, 1)
+        self.bridge.from_eucon(obj(3), PARAM_MUTE, 1)                     # implied by the solo
+        self.bridge.blink_on = False
+        self.bridge.refresh_mute_leds()
+        self.assertEqual(self.led(F, 2, SWITCH_MUTE), 0)                  # implied: off in this blink phase
+        self.assertEqual(self.led(F, 1, SWITCH_SOLO), 1)
+
+    def test_solo_clear_led_follows_any_solo_even_off_bank(self):
+        self.bridge.from_eucon(obj(28), PARAM_SOLO, 1)                    # not on a strip
+        self.assertEqual(self.led(M, *SOLO_CLEAR), 1)
+        self.bridge.from_eucon(obj(28), PARAM_SOLO, 0)
+        self.assertEqual(self.led(M, *SOLO_CLEAR), 0)
+
+    def test_solo_clear_unsolos_every_soloed_track(self):
+        for track in (3, 28):
+            self.bridge.from_eucon(obj(track), PARAM_SOLO, 1)
+        self.press(M, *SOLO_CLEAR)
+        self.assertEqual(sorted(self.controls_sent(PARAM_SOLO)), [(obj(3), 1), (obj(28), 1)])
+
+
+class Banking(BridgeCase):
+    def test_bank_right_clamps_to_last_full_bank(self):
+        self.press(M, *BANK_RIGHT)
+        self.assertEqual(self.bridge.bank_offset, TRACKS - 24)
+        self.assertEqual(self.bridge.object_for(F, 0), obj(TRACKS - 24 + 1))
+
+    def test_nudge_left_stops_at_zero_and_names_repaint(self):
+        self.bridge.names[obj(6)] = "Kick"
+        self.press(M, *BANK_RIGHT)
+        self.assertEqual(self.worker.units[F].texts[(0, NAME_CELL)], "Kick")
+        self.press(M, *NUDGE_LEFT)
+        self.assertEqual(self.bridge.bank_offset, TRACKS - 24 - 1)
+
+
+class Automation(BridgeCase):
+    def test_strip_leds_per_mode(self):
+        cases = {AUTO_READ: {0x4B}, AUTO_TOUCH_LATCH: {0x48, 0x49}, AUTO_READ | AUTO_TRIM_BIT: {0x4A, 0x4B},
+                 AUTO_WRITE: {0x47}}
+        for mode, lit in cases.items():
+            self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, mode)
+            on = {b for (a, b), v in self.worker.units[F].leds.items() if a == 0 and 0x47 <= b <= 0x4B and v}
+            self.assertEqual(on, lit, hex(mode))
+
+    def test_write_flashes(self):
+        self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, AUTO_WRITE)
+        self.bridge.blink_on = False
+        self.bridge.refresh_auto_leds()
+        self.assertEqual(self.led(F, 0, 0x47), 0)
+
+    def test_global_panel_shows_focused_track_mirrored(self):
+        self.bridge.focus_changed(obj(1), True)
+        self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, AUTO_TOUCH_LATCH)
+        touch = next(a for a, m in GLOBAL_AUTO_MODES.items() if m == AUTO_TOUCH)
+        latch = next(a for a, m in GLOBAL_AUTO_MODES.items() if m == AUTO_LATCH)
+        for a, b in (touch, latch):
+            self.assertEqual((self.led(M, a, b), self.led(M, GLOBAL_LED_MIRROR, b)), (1, 1))
+
+    def test_strip_auto_switch_cycles(self):
+        self.assertEqual([next_auto(m) for m in (AUTO_READ, AUTO_WRITE | AUTO_TRIM_BIT)], [AUTO_TOUCH, AUTO_TRIM_BIT])
+        self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, AUTO_READ)
+        self.press(F, 0, SWITCH_AUTO_MODE)
+        self.assertEqual(self.controls_sent(PARAM_AUTOMATION), [(obj(1), AUTO_TOUCH)])
+
+    def test_global_mode_hits_selected_or_all_while_do_to_all_held(self):
+        latch = next(a for a, m in GLOBAL_AUTO_MODES.items() if m == AUTO_LATCH)
+        self.bridge.from_eucon(obj(4), PARAM_SELECT, 1)
+        self.press(M, *latch)
+        self.assertEqual(self.controls_sent(PARAM_AUTOMATION), [(obj(4), AUTO_LATCH)])
+        self.surface.sent.clear()
+        self.console(Switch(M, *DO_TO_ALL, True))
+        self.press(M, *latch)
+        self.assertEqual(len(self.controls_sent(PARAM_AUTOMATION)), TRACKS)
+
+
+class SectionsAndFocus(BridgeCase):
+    def test_focus_change_refills_sections_once_per_change(self):
+        for o, v in ((obj(1), 1), (obj(2), 1), (obj(1), 1), (obj(1), 1)):
+            self.bridge.focus_changed(o, bool(v))
+        self.run_async(asyncio.sleep(0))
+        self.assertEqual(self.primes, 3)                                  # 1, 2, back to 1; the repeat is ignored
+
+    def test_section_meters_follow_focused_track(self):
+        self.bridge.focus_changed(obj(3), True)
+        self.bridge.meter_from_eucon("left", obj(3), 171)                 # -20 dB
+        self.bridge.meter_from_eucon("gr", obj(3), 255 - round(18 * 5.15))
+        m = self.worker.units[M]
+        self.assertEqual(m.section_meters, {0x0A: 0x03, 0x0B: 0xFE000003})
+
+
+class Encoders(BridgeCase):
+    def test_mono_pan_on_lower_knob(self):
+        self.bridge.from_eucon(obj(1), PARAM_PAN, 500)
+        self.bridge.text_from_eucon(obj(1), PARAM_PAN_TEXT, "0")
+        f = self.worker.units[F]
+        self.assertEqual((f.rings[(0, STRIP_KNOB_LOWER)], f.texts[(0, STRIP_KNOB_CELL[STRIP_KNOB_LOWER])]), (24, "<C>"))
+        self.assertIsNone(f.rings.get((0, STRIP_KNOB_UPPER)))
+        self.console(Switch(F, 0, STRIP_KNOB_LOWER, True))
+        self.console(EncoderTurn(F, 0, STRIP_KNOB_LOWER, 2))
+        self.assertEqual(self.controls_sent(PARAM_PAN_TOUCH), [(obj(1), 1)])
+        self.assertEqual(self.controls_sent(PARAM_PAN), [(obj(1), 524)])
+
+    def test_stereo_left_upper_right_lower_display_only(self):
+        self.bridge.from_eucon(obj(2), PARAM_PAN, 0)
+        self.bridge.from_eucon(obj(2), PARAM_PAN_RIGHT, 999)
+        f = self.worker.units[F]
+        self.assertEqual((f.rings[(1, STRIP_KNOB_UPPER)], f.rings[(1, STRIP_KNOB_LOWER)]), (31, 17))
+        self.console(EncoderTurn(F, 1, STRIP_KNOB_LOWER, 3))              # right pan: no captured command yet
+        self.assertEqual(self.controls_sent(PARAM_PAN), [])
+
+
+class TransportAndCounter(BridgeCase):
+    def test_play_and_rewind_hold(self):
+        self.press(M, 0x18, 0x06)
+        self.console(Switch(M, 0x18, 0x03, True))
+        self.console(Switch(M, 0x18, 0x03, False))
+        transports = [s[1:] for s in self.surface.sent if s[0] == "transport"]
+        self.assertEqual(transports, [(TRANSPORT_PLAY, 1), (TRANSPORT_REWIND, 1), (TRANSPORT_REWIND, 0)])
+
+    def test_transport_state_lights_switch(self):
+        self.bridge.transport_from_eucon(TRANSPORT_PLAY, 1)
+        self.assertEqual(self.led(M, 0x18, 0x06), 1)
+
+    def test_counter_and_mode_led(self):
+        self.bridge.counter_from_eucon(0x00, "113| 1| 345")
+        self.assertEqual(self.worker.units[M].counter, "113| 1| 345")
+        self.assertEqual(self.led(M, *COUNTER_MODE_LED[0x00]), 1)
+
+
+class Names(BridgeCase):
+    def test_name_then_db_while_touched(self):
+        self.bridge.text_from_eucon(obj(1), PARAM_TRACK_NAME, "Kick In")
+        self.assertEqual(self.worker.units[F].texts[(0, NAME_CELL)], "KickIn")
+        self.bridge.text_from_eucon(obj(1), 11, "-12.8 dB")
+        self.console(Switch(F, 0, FADER_TOUCH_B, True))
+        self.assertEqual(self.worker.units[F].texts[(0, NAME_CELL)], "-12.8")
+
+    def test_reconnect_forgets_objects(self):
+        self.bridge.names[obj(1)] = "Kick"
+        self.bridge.forget_objects()
+        self.assertEqual(self.bridge.names, {})
+
+
+if __name__ == "__main__":
+    unittest.main()
