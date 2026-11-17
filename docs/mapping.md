@@ -20,7 +20,7 @@ write.
 
 | Action | Behaviour |
 |--------|-----------|
-| `transport.play`, `transport.stop` | EUCON transport command on press |
+| `transport.play`, `transport.stop`, `transport.loop` | EUCON transport command on press (loop = the iPad's loop button; playback vs record unconfirmed) |
 | `transport.rewind`, `transport.ff` | runs while held |
 | `automation.write/touch/latch/read/off` | set that mode on the selected tracks (all while Do to All or Option is held) |
 | `automation.trim` | toggle Trim on the same tracks |
