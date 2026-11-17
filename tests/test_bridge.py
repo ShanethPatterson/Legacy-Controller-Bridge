@@ -251,6 +251,13 @@ class Encoders(BridgeCase):
         self.assertEqual(self.controls_sent(PARAM_PAN), [])
 
 
+class RemappedSwitch(BridgeCase):
+    def test_soft_key_mapped_to_play(self):
+        self.bridge.mapping = {**self.bridge.mapping, (0x1F, 0x00): "transport.play"}
+        self.press(M, 0x1F, 0x00)
+        self.assertEqual([s[1:] for s in self.surface.sent if s[0] == "transport"], [(TRANSPORT_PLAY, 1)])
+
+
 class TransportAndCounter(BridgeCase):
     def test_play_and_rewind_hold(self):
         self.press(M, 0x18, 0x06)

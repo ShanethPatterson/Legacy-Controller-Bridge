@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from bridge.constants import (
     AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
     CONTROL_FLAGS_AUTOMATION, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, MAIN_UNIT, PARAM_AUTOMATION,
-    STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, STRIP_AUTO_LEDS, SWITCH_AUTO_MODE,
+    STRIP_AUTO_LEDS, STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, SWITCH_AUTO_MODE,
 )
 
 if TYPE_CHECKING:
@@ -50,16 +50,13 @@ class Automation:
         mode = self.mode(obj)
         await self.set([obj], [next_auto(mode, backward) if switch == SWITCH_AUTO_MODE else mode ^ AUTO_TRIM_BIT])
 
-    async def global_switch(self, address: tuple[int, int]) -> bool:
-        """A global auto-mode or Trim switch press; False if the address is neither."""
+    async def global_mode(self, mode: int | None) -> None:
+        """A global auto-mode switch (mode) or the Trim switch (None) on the target tracks."""
         targets = self.targets()
-        if address in GLOBAL_AUTO_MODES:
-            await self.set(targets, [GLOBAL_AUTO_MODES[address] | (self.mode(o) & AUTO_TRIM_BIT) for o in targets])
-        elif address == GLOBAL_AUTO_TRIM:
+        if mode is None:
             await self.set(targets, [self.mode(o) ^ AUTO_TRIM_BIT for o in targets])
         else:
-            return False
-        return True
+            await self.set(targets, [mode | (self.mode(o) & AUTO_TRIM_BIT) for o in targets])
 
     # ---------- LEDs ----------
     def strip_leds_lit(self, mode: int) -> set[int]:

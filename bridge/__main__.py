@@ -11,6 +11,7 @@ import asyncio
 import logging
 import signal
 
+from bridge import mapping
 from bridge.bridge import Bridge
 from bridge.constants import EUCON_PORT
 from bridge.eucon import script as surface_script
@@ -22,7 +23,7 @@ async def main_async(args) -> None:
     drop = frozenset(g for g in args.drop.split(",") if g) if args.drop else frozenset()
     surface = Surface(surface_script.load(args.capture, drop_binding=args.no_binding, drop_groups=drop), replay_tail=True,
                       dump_path=args.dump)
-    bridge = Bridge(loop, surface)
+    bridge = Bridge(loop, surface, mapping.load(args.mapping))
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     bridge.worker.start()
@@ -47,6 +48,8 @@ def main() -> None:
     parser.add_argument("--no-binding", action="store_true", help="don't replay the recorded strip-binding messages")
     parser.add_argument("--drop", help="comma-separated replay groups to leave out, for handshake bisection: "
                         + ", ".join(surface_script.REPLAY_GROUPS))
+    parser.add_argument("--mapping", help="JSON file overriding main-unit switch actions (python -m bridge.mapping "
+                        "prints the defaults)")
     parser.add_argument("--dump", help="append every byte EuControl sends to this file (for analysis)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
