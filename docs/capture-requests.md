@@ -27,6 +27,13 @@ tcpdump -i en11 -U -w captures/ipadctl__batchD__stereo_pan_sends_inserts_transpo
       1 from the strip. Reason: in fader view EuControl streams ~40 params per track (pan 44/47, fader, mute, auto, I/O
       names…) but **no send levels, send names or insert names** (bridge dump 40), so the D-Command Sends/Inserts modes
       need whatever the iPad subscribes to for those knob sets.
+- [ ] 0b. **Soft-key pages (blocks console soft keys)**: in the iPad soft key view, page through 3–4 soft-key pages
+      (note each page's name), pressing one known-harmless key on each (e.g. a Memory Location). Reason: soft key presses are
+      `00 [group] [key] 00 1/0`, and the iPad registers ~150 pages × 24 keys (`88 291a20 … type 2, page, slot` + icon names).
+      Replaying that registration made Memory Location 1 (`00 03 00`) work from the bridge, but Loop Play (`00 02 0e`) did not,
+      so group `02` most likely means "the page currently shown", which needs the iPad's page-navigation messages.
+- [ ] 0c. **EQ/DYN knobs with `--synthesized`**: run the bridge with `--synthesized`, focus a track with an EQ and a
+      dynamics plug-in, turn a few EQ/DYN knobs. If they work, `--synthesized` can become the default (no iPad capture needed).
 - [ ] 1. **Stereo right pan**: Pan page, stereo track; turn the **right** pan knob hard L, hard R, center (3 time stamps).
       Then the left knob hard L once, to separate the two params.
 - [ ] 2. **Send level per strip**: Sends page; track 1 send A to −∞, then 0 dB; track 2 send A to −∞, then 0 dB.

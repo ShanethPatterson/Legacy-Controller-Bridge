@@ -35,6 +35,17 @@ pkill -TERM -f "\-m bridge --capture"    # stop it (SIGTERM shuts down cleanly)
 
 The bridge recovers on its own from Pro Tools restarts, EuControl reconnects and the console's Ethernet adapter dropping.
 
+### Testing without the console
+
+`tools/live_test.py` runs the real bridge logic and EUCON server against the running EuControl/Pro Tools, with the
+console's state held in memory and button presses simulated. It needs a throwaway session with Pro Tools frontmost, the
+real bridge stopped, and EuControl pointed at the bridge, or `--as-ipad` when EuControl is still set to the iPad and
+its app is closed. Each scenario puts back what it changes.
+
+```sh
+.venv/bin/python -m tools.live_test [--synthesized] [--as-ipad] [--scenarios mute,transport] [--drop GROUPS]
+```
+
 ### What works (user-verified on hardware, 2026-11-16)
 
 - **Strips:** faders both ways (touch, dB readout while touched), 6-char track names, Mute/Solo/Select (multi-select,
