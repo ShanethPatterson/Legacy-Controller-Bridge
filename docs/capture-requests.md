@@ -12,7 +12,7 @@ leave about 3 s of quiet before the next one. One action per time stamp; say whi
 
 ### N1. iPad Avid Control capture (one file)
 
-Setup: stop the bridge (`pkill -TERM -f "\-m bridge --capture"`), open the iPad Avid Control app, point EuControl at the
+Setup: stop the bridge (`pkill -TERM -f "\-m bridge"`), open the iPad Avid Control app, point EuControl at the
 iPad (only one Avid Control at a time). PT frontmost with a session that has a mono track, a stereo track, a send on
 tracks 1 and 2, a plug-in in insert slots 1 and 2 of track 1, and a folder track with two tracks inside. Capture:
 

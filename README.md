@@ -22,7 +22,7 @@ Prerequisites:
 
 ```sh
 .venv/bin/python -m bridge [--dump captures/run/dumpN.bin]   # --dump: append every byte EuControl sends, for analysis
-pkill -TERM -f "\-m bridge --capture"    # stop it (SIGTERM shuts down cleanly)
+pkill -TERM -f "\-m bridge"    # stop it (SIGTERM shuts down cleanly)
 ```
 
 The bridge builds its own EUCON handshake (no iPad capture needed; `--capture FILE` replays a recorded one instead). Console status on the strip name cells:
