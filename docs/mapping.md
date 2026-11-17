@@ -6,7 +6,7 @@ write.
 
 ```sh
 .venv/bin/python -m bridge.mapping > my-mapping.json     # start from the defaults
-.venv/bin/python -m bridge --capture … --mapping my-mapping.json
+.venv/bin/python -m bridge --mapping my-mapping.json
 ```
 
 ```json

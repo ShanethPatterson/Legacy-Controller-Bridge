@@ -1,6 +1,6 @@
 # bridge/
 
-**Status (2026-11-16):** user-verified on hardware. `python -m bridge --capture <iPad fader-view connect pcap>`:
+**Status (2026-11-16):** user-verified on hardware. `python -m bridge` (built handshake; `--capture <pcap>` replays an iPad one):
 faders both ways (dB-matched taper, no snap-back, Option-touch reset), track names on the bottom scribble cell,
 mute/solo/select both ways (multi-select via EUCON param 18; solo-implied mutes blink in software), recovery from
 unit drop-outs, Pro Tools focus changes and restarts.
