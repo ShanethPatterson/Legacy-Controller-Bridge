@@ -106,7 +106,7 @@ Each TCP stream is a back-to-back sequence of messages with **no outer envelope*
 | Size rule | Leads |
 |-----------|-------|
 | Fixed | `00`=8, `03`=4, `04`=4, `0c`=4, `23`=4, `0a`=80, `82`=16, `83`=12, `8d`=20, `90`=52, `93`=12, `99`=12 |
-| u32 total length at offset 4 | `80 84 87 88 89 8a 8b 8c 95 9a 9b 9c 9f 0b 0d` (E11: surface → EuControl `9b` ×4, 24 B, e.g. `9b 08 03 00 00000018 ffffffff 00000000 01020000 45510000`; EuControl → surface `9c` ×2, 32 B, and `9f` ×40, 72 B, after them. Meanings unknown. The whole E11 capture frames with these rules) (`8c`: one 12 B instance `8c 00 03 00 0000000c 00000000`, then `80 05` "Pro Tools 26Mac"; bridge dump 2026-11-16 14:27:49. Length rule HYPOTHESIS from one sample, but the rest of that dump frames cleanly with it) |
+| u32 total length at offset 4 | `80 84 87 88 89 8a 8b 8c 95 9a 9b 9c 9e 9f 0b 0d` (`9e`: EuControl → surface, e.g. `9e 2b 00 01 0000002c …` carrying a memory location name "Marker 1 Is This", soft key capture 2026-11-16 21:05:51; meaning of the other fields unknown) (E11: surface → EuControl `9b` ×4, 24 B, e.g. `9b 08 03 00 00000018 ffffffff 00000000 01020000 45510000`; EuControl → surface `9c` ×2, 32 B, and `9f` ×40, 72 B, after them. Meanings unknown. The whole E11 capture frames with these rules) (`8c`: one 12 B instance `8c 00 03 00 0000000c 00000000`, then `80 05` "Pro Tools 26Mac"; bridge dump 2026-11-16 14:27:49. Length rule HYPOTHESIS from one sample, but the rest of that dump frames cleanly with it) |
 | u32 total length at offset 12 / 16 / 20 | `86` / `8e` / `8f` |
 | header + u32 payload length | `96`: 16 + len@12 |
 
