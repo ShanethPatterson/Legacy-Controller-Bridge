@@ -14,12 +14,13 @@ import time
 
 from bridge.automation import Automation
 from bridge.constants import (
-    BLINK_HALF_PERIOD_S, CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED, COUNTER_SHOWN, DYN_SECTION,
-    EQ_SECTION, FLASH_S, GR_UNITY, LED_OFF, MAIN_UNIT, NAME_CELL, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT,
-    PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_RESET, PARAM_SELECT,
-    PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS,
-    STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM,
-    SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    APP_NAME_PLACEHOLDERS, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED,
+    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, GR_UNITY, LED_OFF, MAIN_UNIT, NAME_CELL, PARAM_AUTOMATION,
+    PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE,
+    PARAM_REC_ENABLE, PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S,
+    SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON,
+    STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE,
+    SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, TEXT_CELL_CHARS, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -78,6 +79,7 @@ class Bridge:
         surface.on_session_start = self.forget_objects
         surface.on_transport = self.transport_from_eucon
         surface.on_counter = self.counter_from_eucon
+        surface.on_app = self.app_from_eucon
 
     # --- plumbing ---
     def command(self, unit: str, fn) -> None:
@@ -352,6 +354,14 @@ class Bridge:
     def counter_from_eucon(self, which: int, text: str) -> None:
         if which == COUNTER_SHOWN:
             self.command(MAIN_UNIT, lambda st: (st.set_counter(text), st.set_led(*COUNTER_MODE_LED[which], True)))
+
+    def app_from_eucon(self, name: str) -> None:
+        """Focused application on the soft key display's top row, one word per 6-char cell."""
+        words = [] if name in APP_NAME_PLACEHOLDERS else name.split()
+        cells = [w[:TEXT_CELL_CHARS] for w in words][:len(SOFTKEY_DISPLAY_TOP)]
+        cells += [""] * (len(SOFTKEY_DISPLAY_TOP) - len(cells))
+        log.info("focused application: %r", name)
+        self.command(MAIN_UNIT, lambda st: [st.set_text(a, b, t) for (a, b), t in zip(SOFTKEY_DISPLAY_TOP, cells)])
 
     def transport_from_eucon(self, button: int, state: int) -> None:
         if button in self.transport_leds:

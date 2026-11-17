@@ -21,7 +21,7 @@ from datetime import datetime
 from collections.abc import Callable
 
 from bridge.constants import (
-    BRIDGE_LMAC, SOFTKEY_LEAD, SOFTKEY_SUB, COUNTER_KIND, COUNTER_LEAD, CONTROL_FLAGS_ACTIVATE, CONTROL_FLAGS_SUBSCRIBE, CONTROL_FLAGS_SURFACE, PARAM_TRACK_ACTIVATE, PARAM_TRACK_SUBSCRIBE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
+    APP_NAME_KIND, BRIDGE_LMAC, SOFTKEY_LEAD, SOFTKEY_SUB, COUNTER_KIND, COUNTER_LEAD, CONTROL_FLAGS_ACTIVATE, CONTROL_FLAGS_SUBSCRIBE, CONTROL_FLAGS_SURFACE, PARAM_TRACK_ACTIVATE, PARAM_TRACK_SUBSCRIBE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
     EUCON_VERSION_TXT, INIT_DELAY_S, LEVEL_STREAM_LEAD, METER_CONTAINER_LEAD, METER_CONTAINER_SUB, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
     TRACK_MAP_TIMEOUT_S, TRANSPORT_COMMAND, TRANSPORT_KIND, TRANSPORT_LEAD, TRANSPORT_STATE,
 )
@@ -46,6 +46,7 @@ KnobHandler = Callable[[int, int, int, int], None]    # 0x8d: (kind, group, inde
 MeterHandler = Callable[[str, int, int], None]        # ("level"|"gr", object, value)
 TransportHandler = Callable[[int, int], None]         # (button, state)
 CounterHandler = Callable[[int, str], None]           # (which counter, text)
+AppHandler = Callable[[str], None]                    # focused application name
 LABEL_LEAD = 0x8E
 KNOB_LEAD = 0x8D
 
@@ -66,6 +67,7 @@ class Surface:
         self.on_meter: MeterHandler = lambda *_: None
         self.on_transport: TransportHandler = lambda *_: None
         self.on_counter: CounterHandler = lambda *_: None
+        self.on_app: AppHandler = lambda *_: None
         self.on_session_start: Callable[[], None] = lambda: None   # new data connection: object ids reset
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
@@ -160,6 +162,9 @@ class Surface:
         elif msg[0] == METER_CONTAINER_LEAD and msg[1] == METER_CONTAINER_SUB:
             for record in parse_container(msg):
                 self.on_meter(*record)
+        elif msg[0] == COUNTER_LEAD and msg[1] == APP_NAME_KIND and msg[2] == 0:
+            strlen = struct.unpack_from("!I", msg, 8)[0]
+            self.on_app(msg[12:12 + strlen].decode("latin1"))
         elif msg[0] == COUNTER_LEAD and msg[1] == COUNTER_KIND:
             strlen = struct.unpack_from("!I", msg, 8)[0]
             self.on_counter(msg[2], msg[12:12 + strlen].decode("latin1"))

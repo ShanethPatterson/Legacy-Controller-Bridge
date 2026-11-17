@@ -54,6 +54,14 @@ COUNTER_SEPARATORS = ":.|"
 # 01 = "1:06.313" (min:sec), bridge dump 34. Which one is PT's main counter is HYPOTHESIS.
 COUNTER_LEAD, COUNTER_KIND = 0x80, 0x14
 COUNTER_SHOWN = 0x00
+# Focused EUCON application: EuControl sends 80 04 00 00 [len][strlen][text] = "Connected", then the app's name
+# ("Pro Tools 26Mac") when it takes focus (bridge dumps 2026-11-16). Shown on the soft key display's top row.
+APP_NAME_KIND = 0x04
+APP_NAME_PLACEHOLDERS = ("Connected", "")
+# Soft key display (main unit): 6 columns x 2 rows of 6-char cells; PT wrote "Pro"/"Tools", "Has"/"a", "Dialog"... down
+# the columns (PT-driven capture 16:11-16:19). Top row 1f/1e-23, bottom row 1f/24-29.
+SOFTKEY_DISPLAY_TOP = tuple((0x1F, 0x1E + col) for col in range(6))
+SOFTKEY_DISPLAY_BOTTOM = tuple((0x1F, 0x24 + col) for col in range(6))
 # Counter mode LEDs left of the display, top to bottom: 14/05 H:M:S:MS, 14/06 H:M:S:F, 14/07 Feet:Frms, 14/08 Bars:Beats.
 # 14/08 lit Bars:Beats alone (webcam 15:59); the other three step down in order but each photo also showed the LED
 # below lit, so their exact mapping is HYPOTHESIS.
