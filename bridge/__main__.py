@@ -1,6 +1,6 @@
 """Run the bridge: D-Command <-> emulated Avid Control <-> EuControl <-> Pro Tools.
 
-usage: python -m bridge --capture captures/ipadctl__app_connect__pt_front_29trk_fader_view__fader1_move.pcap
+usage: python -m bridge [--dump captures/run/dumpN.bin] [--mapping my-mapping.json]
 Close the Avid Control app first (EuControl accepts one Avid Control). Pro Tools must be in EUCON mode.
 """
 
@@ -22,12 +22,10 @@ from bridge.eucon.server import Surface, advertise
 async def main_async(args) -> None:
     loop = asyncio.get_running_loop()
     drop = frozenset(g for g in args.drop.split(",") if g) if args.drop else frozenset()
-    if args.synthesized:
-        script = handshake.synthesized()
-    elif args.capture:
+    if args.capture:                                   # fallback: replay a recorded iPad handshake
         script = surface_script.load(args.capture, drop_binding=args.no_binding, drop_groups=drop)
-    else:
-        raise SystemExit("give --capture (replay an iPad handshake) or --synthesized")
+    else:                                              # default (verified on the console 2026-11-17)
+        script = handshake.synthesized()
     surface = Surface(script, replay_tail=True,
                       dump_path=args.dump)
     bridge = Bridge(loop, surface, mapping.load(args.mapping))
@@ -52,9 +50,9 @@ async def main_async(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--capture", help="iPad connect capture to replay the surface handshake from")
-    parser.add_argument("--synthesized", action="store_true",
-                        help="build the handshake (greeting + identity reply) instead of replaying a capture")
+    parser.add_argument("--capture", help="replay the surface handshake from an iPad connect capture instead of "
+                        "building it (fallback; the built handshake is the default)")
+    parser.add_argument("--synthesized", action="store_true", help=argparse.SUPPRESS)   # the default now; kept for old scripts
     parser.add_argument("--port", type=int, default=EUCON_PORT)
     parser.add_argument("--no-binding", action="store_true", help="don't replay the recorded strip-binding messages")
     parser.add_argument("--drop", help="comma-separated replay groups to leave out, for handshake bisection: "

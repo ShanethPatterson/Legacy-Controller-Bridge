@@ -21,12 +21,11 @@ Prerequisites:
 - Pro Tools must be **frontmost** for EuControl to send track data.
 
 ```sh
-.venv/bin/python -m bridge --capture captures/ipadctl__app_connect__pt_front_29trk_fader_view__fader1_move.pcap \
-    [--dump captures/run/dumpN.bin]      # optional: append every byte EuControl sends, for analysis
+.venv/bin/python -m bridge [--dump captures/run/dumpN.bin]   # --dump: append every byte EuControl sends, for analysis
 pkill -TERM -f "\-m bridge --capture"    # stop it (SIGTERM shuts down cleanly)
 ```
 
-`--capture` is the iPad connect capture the surface handshake is replayed from. Console status on the strip name cells:
+The bridge builds its own EUCON handshake (no iPad capture needed; `--capture FILE` replays a recorded one instead). Console status on the strip name cells:
 
 | Message | Meaning |
 |---|---|

@@ -15,7 +15,9 @@ was clear that without the replayed `00` state records EuControl sends no `9a` m
 `87 01 03 00 …` messages (48 B, object, `08 00 30 0f`, centi-dB level). Bisection (replay minus one group): minus
 `state` → 8 × `9a`, 9,614 × `87`; minus `views` or `descriptor` → `9a` as normal. The synthesized handshake now sends
 those nine fixed state records (`handshake.INIT_STATE`) and gets `9a` meters (2,613 in 18 s, no `87`).
-**Not yet verified without the replay: EQ/DYN knob pages** (the TEST session's focused
+**2026-11-17: verified on the console** (meters, EQ and Dynamics knobs, user). The built handshake is now the default.
+
+Earlier note: **Not yet verified without the replay: EQ/DYN knob pages** (the TEST session's focused
 track had no plug-ins, and the bridge's knob messages use ctx `f88d98`, which the replay may register). Verify on the
 console before making `--synthesized` the default.
 
