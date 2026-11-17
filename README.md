@@ -31,7 +31,7 @@ pkill -TERM -f "\-m bridge --capture"    # stop it (SIGTERM shuts down cleanly)
 | Message | Meaning |
 |---|---|
 | `Bridge Ready / Waitng for EuCon` | Console claimed; EuControl has not connected yet (check EuControl's surface list) |
-| `EuCon Linkd / Waitng for Pro Tools` | EuControl connected, no track data yet (bring Pro Tools to the front, open a session) |
+| `EuCon Connct` + all Custom Fader lights on | EuControl connected, no track data: no EUCON app in front (bring Pro Tools to the front, open a session). The soft key display's top row names the app that is in front |
 
 The bridge recovers on its own from Pro Tools restarts, EuControl reconnects and the console's Ethernet adapter dropping.
 

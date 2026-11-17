@@ -14,7 +14,7 @@ largely mechanical.
 ## App v1 (SwiftUI, macOS menu-bar app)
 
 - **Run/stop the bridge** as a child process (`python -m bridge … --mapping <file>`). Show its status lines (the same
-  states as the console messages: Bridge Ready, EuCon Linkd, track data) and errors parsed from the log. Offer launch at
+  states as the console messages: Bridge Ready, EuCon Connct, track data) and errors parsed from the log. Offer launch at
   login.
 - **Mapping editor:** a picture of the main unit's panels (from `docs/dcommand-switch-map.md`), each switch showing its
   printed label and assigned action, and an action picker built from `bridge/mapping.py` ACTIONS. It saves the JSON

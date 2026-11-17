@@ -11,7 +11,7 @@ import asyncio
 import logging
 import signal
 
-from bridge import mapping
+from bridge import frontapp, mapping
 from bridge.bridge import Bridge
 from bridge.constants import EUCON_PORT
 from bridge.eucon import handshake
@@ -36,12 +36,14 @@ async def main_async(args) -> None:
     bridge.worker.start()
     blinker = asyncio.create_task(bridge.blink())
     status = asyncio.create_task(bridge.show_status())
+    front_app = asyncio.create_task(frontapp.watch(bridge.show_front_app))
     loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
     try:
         await asyncio.Event().wait()
     finally:
         blinker.cancel()
         status.cancel()
+        front_app.cancel()
         bonjour.terminate()
         server.close()
         bridge.worker.stopping.set()

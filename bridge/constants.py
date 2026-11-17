@@ -55,7 +55,9 @@ COUNTER_SEPARATORS = ":.|"
 COUNTER_LEAD, COUNTER_KIND = 0x80, 0x14
 COUNTER_SHOWN = 0x00
 # Focused EUCON application: EuControl sends 80 04 00 00 [len][strlen][text] = "Connected", then the app's name
-# ("Pro Tools 26Mac") when it takes focus (bridge dumps 2026-11-16). Shown on the soft key display's top row.
+# ("Pro Tools 26Mac") when it takes focus (bridge dumps 2026-11-16); logged only. The soft key display's top row shows
+# the frontmost macOS application instead (any app; bridge/frontapp.py), polled every FRONT_APP_POLL_S.
+FRONT_APP_POLL_S = 0.5
 APP_NAME_KIND = 0x04
 APP_NAME_PLACEHOLDERS = ("Connected", "")
 # Soft key display (main unit): 6 columns x 2 rows of 6-char cells; PT wrote "Pro"/"Tools", "Has"/"a", "Dialog"... down
@@ -232,7 +234,10 @@ LED_OFF, LED_ON = 0, 1                 # LED record value. Value 2 (PT wrote it 
 BLINK_HALF_PERIOD_S = 0.4              # software blink for solo-implied mutes; 0.25 felt too fast to the user
 # Status shown across the first name cells while there is no track data (6 chars per strip).
 STATUS_WAITING_EUCON = ("Bridge", "Ready", "", "Waitng", "for", "EuCon")
-STATUS_NO_TRACKS = ("EuCon", "Linkd", "", "Waitng", "for", "Pro", "Tools")
+STATUS_NO_TRACKS = ("EuCon", "Connct")          # EuControl connected, no EUCON app in front (its own "Connected")
+# While there is no track data, light every Custom Faders switch (Groups, Map, Tracks, Lock, Plug-In, Win, Bank/Cycle),
+# as Pro Tools does when it is not in front (user, 2026-11-17). Addresses: switch map; LED = switch address CONFIRMED.
+IDLE_LEDS = tuple((0x10, b) for b in range(0x34, 0x3B))
 STATUS_REFRESH_S = 1.0
 READOUT_HOLD_S = 0.5                   # keep a value readout this long after release, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit

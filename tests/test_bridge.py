@@ -269,10 +269,10 @@ class SoftKeys(BridgeCase):
 
 class FocusedApp(BridgeCase):
     def test_app_name_on_soft_key_display_top_row(self):
-        self.bridge.app_from_eucon("Pro Tools 26Mac")
+        self.bridge.show_front_app("Pro Tools 26Mac")
         texts = self.worker.units[M].texts
         self.assertEqual([texts[(0x1F, 0x1E + c)] for c in range(4)], ["Pro", "Tools", "26Mac", ""])
-        self.bridge.app_from_eucon("Connected")
+        self.bridge.show_front_app("Connected")
         self.assertEqual(texts[(0x1F, 0x1E)], "")
 
 
