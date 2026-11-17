@@ -109,6 +109,21 @@ class SynthesizedHandshake(unittest.TestCase):
         self.assertEqual(handshake.REPLY_TEMPLATE, script.load(REPLAY_CAPTURE).reply)
 
 
+class DumpFailure(unittest.TestCase):
+    def test_disk_full_stops_the_dump_not_the_connection(self):
+        from bridge.eucon import handshake
+        from bridge.eucon.server import Surface
+
+        class FullDisk:
+            def write(self, chunk): raise OSError(28, "No space left on device")
+
+        surface = Surface(handshake.synthesized())
+        surface.dump = FullDisk()
+        with self.assertLogs("bridge.eucon.server", "ERROR"):
+            surface.write_dump(b"\x00")
+        self.assertIsNone(surface.dump)
+
+
 if __name__ == "__main__":
     unittest.main()
 

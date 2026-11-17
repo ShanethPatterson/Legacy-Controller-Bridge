@@ -58,6 +58,7 @@ class Surface:
         self.base_script = script
         self.lmac = lmac                              # surface ID presented to EuControl (reply, descriptor, Bonjour)
         self.dump = open(dump_path, "ab") if dump_path else None   # raw EuControl bytes, for analysis
+        self.heartbeat_writer: asyncio.StreamWriter | None = None
         self.replay_tail = replay_tail
         self.focus = focus or []                      # strip-binding burst (iPad on PT focus), replayed last
         self.on_control = on_control or (lambda *_: None)
@@ -83,15 +84,23 @@ class Surface:
         peer = writer.get_extra_info("peername")
         is_data = self.data_writer is None or self.data_writer.is_closing()
         log.info("connection %d from %s (%s)", self._connections, peer, "data" if is_data else "heartbeat")
+        if not is_data:
+            self.heartbeat_writer = writer
         try:
             if is_data:
                 await self._data(reader, writer)
             else:
                 await self._heartbeat(reader, writer)
-        except (ConnectionError, asyncio.IncompleteReadError) as e:
+        except (OSError, asyncio.IncompleteReadError) as e:
             log.warning("connection from %s ended: %s", peer, e)
         finally:
             writer.close()
+            if is_data:
+                # Stop sending into a closed socket, and drop the heartbeat too so EuControl reconnects from scratch,
+                # as it does when the bridge restarts. Left alone, EuControl kept the heartbeat and never came back.
+                self.ready.clear()
+                if self.heartbeat_writer is not None:
+                    self.heartbeat_writer.close()
 
     async def _data(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         # Small control messages must go out immediately: Nagle + EuControl's delayed ACKs made knobs feel laggy.
@@ -108,8 +117,7 @@ class Surface:
         buffer = b""
         while chunk := await reader.read(READ_SIZE):
             if self.dump:
-                self.dump.write(chunk)
-                self.dump.flush()
+                self.write_dump(chunk)
             buffer += chunk
             i = 0
             while i < len(buffer) and (n := message_length(buffer, i)):
@@ -120,6 +128,15 @@ class Surface:
                 i = len(buffer)
             buffer = buffer[i:]
         log.warning("EuControl closed the data connection")
+
+    def write_dump(self, chunk: bytes) -> None:
+        """A failing dump (disk full, 2026-11-17 12:52) must not take the EuControl connection down with it."""
+        try:
+            self.dump.write(chunk)
+            self.dump.flush()
+        except OSError as e:
+            log.error("dump stopped (%s); the connection to EuControl continues", e)
+            self.dump = None
 
     def renumber(self, obj: int, track: int) -> None:
         """Inserting or moving a track in Pro Tools re-sends the new numbers of every shifted track (dump 66), so an

@@ -18,8 +18,8 @@ from bridge.constants import (
     COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, GR_UNITY, IDLE_LEDS, LED_OFF, MAIN_UNIT, NAME_CELL,
     PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR,
     PARAM_MUTE, PARAM_REC_ENABLE, PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    READOUT_HOLD_S, RENUMBER_REPAINT_S, SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S,
-    STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR,
+    READOUT_HOLD_S, RENUMBER_REPAINT_S, SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS,
+    STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR,
     SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, TEXT_CELL_CHARS, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
@@ -91,7 +91,14 @@ class Bridge:
 
     def from_console_thread(self, event) -> None:
         received = time.monotonic()
-        self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console(event, received)))
+        self.loop.call_soon_threadsafe(lambda: self.loop.create_task(self.from_console_guarded(event, received)))
+
+    async def from_console_guarded(self, event, received: float) -> None:
+        """EuControl can drop between the ready check and the send; that loses one press, not the bridge."""
+        try:
+            await self.from_console(event, received)
+        except ConnectionError as e:
+            log.warning("console %s not sent: %s", event, e)
 
     async def surface_control(self, obj: int, param: int, value: int, flags: bytes) -> None:
         if self.surface.ready.is_set():
