@@ -25,6 +25,8 @@ GREETING_LEAD = bytes.fromhex("00031c")
 CONTROL_LEAD = 0x82
 KNOB_LEAD = 0x8D
 HELLO_REPLY_LEAD = 0x0B
+# Replayed message groups by lead byte, for bisecting what EuControl actually needs (docs/handshake-synthesis.md).
+REPLAY_GROUPS = {"state": 0x00, "descriptor": 0x0D, "controls": 0x82, "slots": 0x88, "views": 0x8D}
 
 
 @dataclass(frozen=True)
@@ -80,7 +82,7 @@ def is_user_action(msg: bytes) -> bool:
     return msg[0] == KNOB_LEAD and msg[1] in USER_ACTION_KNOB_KINDS
 
 
-def load(path: str | Path, drop_binding: bool = False) -> SurfaceScript:
+def load(path: str | Path, drop_binding: bool = False, drop_groups: frozenset[str] = frozenset()) -> SurfaceScript:
     streams = _surface_streams(Path(path))
     if not streams:
         raise ValueError(f"{path}: no surface data connection with a greeting (needs the SYN)")
@@ -95,6 +97,8 @@ def load(path: str | Path, drop_binding: bool = False) -> SurfaceScript:
     messages = [(t, m) for t, m in messages if not is_user_action(m)]
     if drop_binding:     # strip-binding 0x82s name objects of the recorded connection; ids differ per connection
         messages = [(t, m) for t, m in messages if m[0] != CONTROL_LEAD]
+    dropped_leads = {REPLAY_GROUPS[g] for g in drop_groups}
+    messages = [(t, m) for t, m in messages if m[0] not in dropped_leads]
     init = [m for t, m in messages if reply_ts < t <= reply_ts + INIT_WINDOW_S]
     tail = [m for t, m in messages if t > reply_ts + INIT_WINDOW_S]
     return SurfaceScript(data[:GREETING_LEN], reply, init, tail, IPAD_LMAC, socket.inet_aton(surface_ip))

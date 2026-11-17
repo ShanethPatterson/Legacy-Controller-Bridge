@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "analysis"))      # analysis/ modules import each 
 
 from eucon import find_sync, iter_messages, message_length   # noqa: E402
 from tcpstream import tcp_streams                            # noqa: E402
+from bridge.eucon import script                              # noqa: E402
 
 CAPTURES = sorted(glob.glob(str(ROOT / "captures" / "ipadctl__*.pcap")))
 
@@ -74,5 +75,22 @@ class CaptureReplay(unittest.TestCase):
         self.assertGreater(checked, 0)
 
 
+REPLAY_CAPTURE = ROOT / "captures" / "ipadctl__app_connect__pt_front_29trk_fader_view__fader1_move.pcap"
+
+
+@unittest.skipUnless(REPLAY_CAPTURE.exists(), "replay capture not present")
+class ReplayScript(unittest.TestCase):
+    def test_no_stale_object_messages_replayed(self):            # subscriptions name the recording's object ids
+        sc = script.load(REPLAY_CAPTURE)
+        self.assertFalse([m for m in sc.init + sc.tail if m[0] == 0x82])
+
+    def test_drop_groups_remove_only_their_lead(self):
+        full = script.load(REPLAY_CAPTURE)
+        dropped = script.load(REPLAY_CAPTURE, drop_groups=frozenset({"slots"}))
+        self.assertFalse([m for m in dropped.init + dropped.tail if m[0] == 0x88])
+        self.assertEqual([m for m in full.init + full.tail if m[0] != 0x88], dropped.init + dropped.tail)
+
+
 if __name__ == "__main__":
     unittest.main()
+
