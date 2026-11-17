@@ -13,7 +13,7 @@ from bridge.automation import next_auto
 from bridge.bridge import ALL_STRIPS, Bridge
 from bridge.constants import (
     AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
-    DO_TO_ALL, FADER_TOUCH_B, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
+    DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_TEXT,
     PARAM_PAN_TOUCH, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, SOLO_CLEAR, STRIP_KNOB_CELL,
     STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
@@ -182,6 +182,37 @@ class Automation(BridgeCase):
         self.console(Switch(M, *DO_TO_ALL, True))
         self.press(M, *latch)
         self.assertEqual(len(self.controls_sent(PARAM_AUTOMATION)), TRACKS)
+
+
+class ModifiersAndGanging(BridgeCase):
+    def hold(self, address) -> None:
+        self.console(Switch(M, *address, True))
+
+    def test_do_to_all_mute_sets_every_track_to_the_new_state(self):
+        self.bridge.from_eucon(obj(5), PARAM_MUTE, 1)                     # already muted: must not be toggled off
+        self.hold(DO_TO_ALL)
+        self.press(F, 0, SWITCH_MUTE)
+        tapped = {o for o, _ in self.controls_sent(PARAM_MUTE)}
+        self.assertEqual(tapped, {obj(t) for t in range(1, TRACKS + 1)} - {obj(5)})
+
+    def test_option_shift_solo_hits_selected_only(self):
+        for t in (2, 3):
+            self.bridge.from_eucon(obj(t), PARAM_SELECT, 1)
+        self.hold(MOD_OPTION)
+        self.hold(MOD_SHIFT)
+        self.press(F, 1, SWITCH_SOLO)                                     # strip 2 is selected too
+        self.assertEqual(sorted(o for o, _ in self.controls_sent(PARAM_SOLO)), [obj(2), obj(3)])
+
+    def test_option_touch_resets_fader(self):
+        self.hold(MOD_OPTION)
+        self.console(Switch(F, 0, FADER_TOUCH_B, True))
+        self.assertEqual(self.controls_sent(PARAM_RESET), [(obj(1), 0)])
+
+    def test_shift_auto_steps_backward(self):
+        self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, AUTO_READ)
+        self.hold(MOD_SHIFT)
+        self.press(F, 0, SWITCH_AUTO_MODE)
+        self.assertEqual(self.controls_sent(PARAM_AUTOMATION), [(obj(1), 0)])   # Read -> Off
 
 
 class SectionsAndFocus(BridgeCase):

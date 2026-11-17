@@ -22,6 +22,11 @@ tcpdump -i en11 -U -w captures/ipadctl__batchD__stereo_pan_sends_inserts_transpo
 
 (`192.0.2.124` is the iPad's address on 2026-11-16; check with `route -n get` that it still routes via en11.) Narrate each step:
 
+- [ ] 0. **Per-strip knob sets (blocks encoder Sends/Inserts modes)**: in the iPad's fader view, switch the strips' knob
+      set from Pan to **Sends** (send A, then B), then to **Inserts**; turn track 1's send A level, mute it, and bypass insert
+      1 from the strip. Reason: in fader view EuControl streams ~40 params per track (pan 44/47, fader, mute, auto, I/O
+      names…) but **no send levels, send names or insert names** (bridge dump 40), so the D-Command Sends/Inserts modes
+      need whatever the iPad subscribes to for those knob sets.
 - [ ] 1. **Stereo right pan**: Pan page, stereo track; turn the **right** pan knob hard L, hard R, center (3 time stamps).
       Then the left knob hard L once, to separate the two params.
 - [ ] 2. **Send level per strip**: Sends page; track 1 send A to −∞, then 0 dB; track 2 send A to −∞, then 0 dB.

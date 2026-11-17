@@ -14,10 +14,11 @@ import time
 
 from bridge.automation import Automation
 from bridge.constants import (
-    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, CONTROL_FLAGS_TAP,
-    COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DYN_SECTION, EQ_SECTION, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM,
-    GR_UNITY, LED_OFF, MAIN_UNIT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT,
-    PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO,
+    BANK_LEFT, BANK_RIGHT, BANK_UNIT, BLINK_HALF_PERIOD_S, CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD,
+    CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED, COUNTER_SHOWN, DO_TO_ALL, DO_TO_SELECTED, DYN_SECTION,
+    EQ_SECTION, FLASH_S, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GR_UNITY, HELD_SWITCHES, LED_OFF, MAIN_UNIT, MOD_OPTION,
+    MOD_SHIFT, NAME_CELL, NUDGE_LEFT, NUDGE_RIGHT, PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH,
+    PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE, PARAM_RESET, PARAM_SELECT, PARAM_SOLO,
     PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, SELECT_TAP_VALUE, SOLO_CLEAR, STATUS_NO_TRACKS,
     STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM,
     SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
@@ -36,6 +37,7 @@ log = logging.getLogger("bridge")
 SECTION_UNIT = MAIN_UNIT               # EQ and DYN sections live on the main unit
 LAG_REPORT_EVERY = 30
 
+GANG_PARAMS = (PARAM_MUTE, PARAM_SOLO, PARAM_REC_ENABLE, PARAM_INPUT_MONITOR)   # Do to All/Selected applies
 SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
                    SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
 STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
@@ -58,6 +60,7 @@ class Bridge:
         self.focus_obj: int | None = None              # track shown in the EQ/DYN sections (EUCON param 17)
         self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
         self.blink_on = True
+        self.held: set[tuple[int, int]] = set()       # modifiers and Do to All/Selected currently held
         self.console_lag: list[float] = []
         self.mutes = MuteSolo()
         self.automation = Automation(self)
@@ -147,7 +150,7 @@ class Bridge:
             self.bank(BANK_STEPS[(event.a, event.b)])
         elif event.pressed and on_strip and event.b in (SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM):
             if (obj := self.object_for(event.unit, event.a)) is not None and self.surface.ready.is_set():
-                await self.automation.strip_switch(obj, event.b)
+                await self.automation.strip_switch(obj, event.b, backward=MOD_SHIFT in self.held)
         elif is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)
@@ -158,20 +161,44 @@ class Bridge:
                     self.loop.call_later(READOUT_HOLD_S, self.show_label, obj)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
+                if event.pressed and MOD_OPTION in self.held:          # Option + touch: fader to 0 dB (E5 reset)
+                    await self.surface.send_control(obj, PARAM_RESET, 0, CONTROL_FLAGS_RESET)
         elif event.pressed and on_strip and event.b in SWITCH_TO_PARAM:
             obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
             if param == PARAM_MUTE:
                 self.mutes.mute_pressed(STRIP_TRACKS[event.unit] + event.a + self.bank_offset)
             if obj is not None and self.surface.ready.is_set():
-                await self.surface.send_control(obj, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
+                await self.tap_strip_switch(obj, param)
+
+    async def tap_strip_switch(self, obj: int, param: int) -> None:
+        """Tap one track's switch, or with Do to All/Selected (Option, Option+Shift) set every target track to the
+        state the pressed track is toggling to."""
+        scope = self.scope() if param in GANG_PARAMS else None
+        targets = self.scope_objects(scope) if scope else [obj]
+        wanted = not self.controls.get(obj, {}).get(param)
+        for o in targets:
+            if o == obj or bool(self.controls.get(o, {}).get(param)) != wanted:
+                await self.surface.send_control(o, param, SELECT_TAP_VALUE.get(param, 1), CONTROL_FLAGS_TAP[param])
+
+    def scope(self) -> str | None:
+        """'all', 'selected' or None, from Do to All/Selected or the Pro Tools Option / Option+Shift convention."""
+        if DO_TO_ALL in self.held or (MOD_OPTION in self.held and MOD_SHIFT not in self.held):
+            return "all"
+        if DO_TO_SELECTED in self.held or {MOD_OPTION, MOD_SHIFT} <= self.held:
+            return "selected"
+        return None
+
+    def scope_objects(self, scope: str) -> list[int]:
+        objects = list(self.surface.track_objects.values())
+        return objects if scope == "all" else [o for o in objects if self.controls.get(o, {}).get(PARAM_SELECT)]
 
     async def main_switch(self, event: Switch) -> bool:
         """Transport, global automation, Do to All and Solo Clear on the main unit; False if not one of these."""
         address = (event.a, event.b)
         handled = (address in CONSOLE_TRANSPORT or address in GLOBAL_AUTO_MODES
                    or address in (GLOBAL_AUTO_TRIM, SOLO_CLEAR))
-        if address == DO_TO_ALL:
-            self.automation.do_to_all = event.pressed
+        if address in HELD_SWITCHES:
+            (self.held.add if event.pressed else self.held.discard)(address)
         elif address in CONSOLE_TRANSPORT_HOLD:                      # Rewind / FF run while held
             if self.surface.ready.is_set():
                 await self.surface.send_transport(CONSOLE_TRANSPORT_HOLD[address], int(event.pressed))

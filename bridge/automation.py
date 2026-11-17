@@ -10,24 +10,24 @@ from typing import TYPE_CHECKING
 from bridge.constants import (
     AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
     CONTROL_FLAGS_AUTOMATION, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, MAIN_UNIT, PARAM_AUTOMATION,
-    PARAM_SELECT, STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, STRIP_AUTO_LEDS, SWITCH_AUTO_MODE,
+    STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, STRIP_AUTO_LEDS, SWITCH_AUTO_MODE,
 )
 
 if TYPE_CHECKING:
     from bridge.bridge import Bridge
 
 
-def next_auto(mode: int) -> int:
-    """The strip auto switch steps Read -> Touch -> Latch -> Write -> Off, keeping Trim."""
+def next_auto(mode: int, backward: bool = False) -> int:
+    """The strip auto switch steps Read -> Touch -> Latch -> Write -> Off (Shift: backward), keeping Trim."""
     base = mode & ~AUTO_TRIM_BIT
-    step = AUTO_CYCLE[(AUTO_CYCLE.index(base) + 1) % len(AUTO_CYCLE)] if base in AUTO_CYCLE else AUTO_CYCLE[0]
+    direction = -1 if backward else 1
+    step = AUTO_CYCLE[(AUTO_CYCLE.index(base) + direction) % len(AUTO_CYCLE)] if base in AUTO_CYCLE else AUTO_CYCLE[0]
     return step | (mode & AUTO_TRIM_BIT)
 
 
 class Automation:
     def __init__(self, bridge: Bridge):
         self.bridge = bridge
-        self.do_to_all = False                     # Do to All held: global modes hit every track, not just selected
 
     # ---------- state ----------
     def mode(self, obj: int | None) -> int:
@@ -37,20 +37,18 @@ class Automation:
         return any(self.mode(o) & ~AUTO_TRIM_BIT == AUTO_WRITE for o in self.bridge.surface.track_objects.values())
 
     def targets(self) -> list[int]:
-        objects = self.bridge.surface.track_objects.values()
-        if self.do_to_all:
-            return list(objects)
-        return [o for o in objects if self.bridge.controls.get(o, {}).get(PARAM_SELECT)]
+        """Global modes act on the selected tracks unless Do to All (or Option) is held."""
+        return self.bridge.scope_objects("all" if self.bridge.scope() == "all" else "selected")
 
     # ---------- console -> EuControl ----------
     async def set(self, objects: list[int], modes: list[int]) -> None:
         for obj, mode in zip(objects, modes):
             await self.bridge.surface.send_control(obj, PARAM_AUTOMATION, mode, CONTROL_FLAGS_AUTOMATION)
 
-    async def strip_switch(self, obj: int, switch: int) -> None:
-        """Strip auto switch steps the mode; strip trim switch toggles Trim."""
+    async def strip_switch(self, obj: int, switch: int, backward: bool = False) -> None:
+        """Strip auto switch steps the mode (Shift: backward); strip trim switch toggles Trim."""
         mode = self.mode(obj)
-        await self.set([obj], [next_auto(mode) if switch == SWITCH_AUTO_MODE else mode ^ AUTO_TRIM_BIT])
+        await self.set([obj], [next_auto(mode, backward) if switch == SWITCH_AUTO_MODE else mode ^ AUTO_TRIM_BIT])
 
     async def global_switch(self, address: tuple[int, int]) -> bool:
         """A global auto-mode or Trim switch press; False if the address is neither."""

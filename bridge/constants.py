@@ -199,7 +199,14 @@ GLOBAL_AUTO_MODES = {(0x10, 0x3B): AUTO_WRITE, (0x10, 0x3D): AUTO_TOUCH, (0x10, 
 GLOBAL_AUTO_TRIM = (0x10, 0x3C)
 GLOBAL_LED_MIRROR = 0x11               # PT lit each global-section LED at 10/xx and 11/xx together (16:16-16:18)
 FLASH_S = 0.15                         # Nudge/Bank LED blip on press (PT flashed them briefly)
-DO_TO_ALL = (0x10, 0x20)               # held: global automation applies to every track, not just selected ones
+DO_TO_ALL = (0x10, 0x20)               # held: the next strip/automation action applies to every track
+DO_TO_SELECTED = (0x10, 0x1F)          # held: ... to the selected tracks
+# Modifiers (sweep 16:10:25, narrated "shift control option alt"; docs/dcommand-switch-map.md). Pro Tools convention:
+# Option = all tracks, Option+Shift = selected tracks; Option + fader touch = reset to 0 dB.
+MOD_SHIFT, MOD_CTRL, MOD_OPTION, MOD_CMD = (0x21, 0x00), (0x21, 0x01), (0x21, 0x02), (0x21, 0x03)
+HELD_SWITCHES = (DO_TO_ALL, DO_TO_SELECTED, MOD_SHIFT, MOD_CTRL, MOD_OPTION, MOD_CMD)
+PARAM_RESET = 89                       # reset the touched control to its default (E5: fader -> 750); value 0
+CONTROL_FLAGS_RESET = bytes(3)
 SOLO_CLEAR = (0x10, 0x2E)
 NAME_CELL = 0x07                       # bottom strip display (hardware-verified)
 INTERFACE_RETRY_S = 2.0                # reopen BPF this often while the console's Ethernet adapter is gone
