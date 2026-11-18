@@ -17,6 +17,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
 | E11 | `captures/ipadctl__fader17_neginf_plus12_unity.pcap` | 11:51:40–11:52:23. iPad on the Pro Tools layout, track 17 fader −∞ → +12 → unity (user narration, 11:51:49 onward). |
 | P1 | `captures/ipadctl__pt_probe1__new_delete_track_2026-11-18.pcap` (+ `.markers.jsonl`) | iPad (198.51.100.8) connected to EuControl, TEST session (32 tracks). Pro Tools driven by `tools/pt_probe.py --observe` via Accessibility; markers give each step's wall-clock window: new track (after the selected track 16), delete it. |
+| S2 | `captures/ipadctl__softkey_page_view_2026-11-18.pcap` | From 11:11:51 (Mac clock). iPad soft-key grid: "menu" key (top-left) to page 6 and back to page 1 (11:12:36, 11:12:38); then channel page → Sends, config mode, send a assigned to bus PRINT (11:14:08), level 0 → −6 dB, send b to output M One L (11:14:45), sends c–h assigned in Pro Tools (11:14:54–11:15:12). |
 | S1 | `captures/ipadctl__softkey_save_confirm_lit_2026-11-18.pcap` (+ markers) | Session made unsaved by two Loop Playback menu toggles (11:04:20–29), then the user double-tapped the iPad's Save soft key (Mac clock 11:04:49.66 / 49.92; the iPad clock reads ~9 s earlier) and reported the lights. |
 | P2 | `captures/ipadctl__pt_probe2__tracks_save_transport_2026-11-18.pcap` (+ markers) | Same setup: new track, Make Inactive, Make Active, Delete, File > Save Session, Options > Loop Playback ×2. The record/stop/end/RTZ keystroke steps had no effect (Cmd+Space is Spotlight's shortcut); no transport data from them. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
@@ -234,6 +235,19 @@ Batch C (iPad, `captures/ipadctl__batchC__rew_ff_hold_eq_shape_2026-11-16.pcap`,
 | EQ band shape (LF, HF) | `8d 09 00 [freq slot]` press/release, i.e. the In tap under the band's Freq slot (LF slot 0, HF slot 6) | CONFIRMED (16:37:14–26, 16:37:27–32); `8d 09 00 04` (HMF) toggled HMF's mode, meaning not checked |
 | Plug-in window | No command: EuControl opens the window with the EQ/Dynamics channel page and closes it on Inserts | user observation |
 
+Soft-key grid paging (S2, 24-key 4×6 grid = bank `02`, keys `00`–`17` row by row):
+
+| Direction | Message | Meaning | Status |
+|-----------|---------|---------|--------|
+| surface → EC | `00 13 a2 00 [u32 page]` | Select grid page (0-based) after a navigation key press (`00 02 00 00 1/0` "MENU" → page 5; `00 02 17 …` → page 0) | CONFIRMED shape (S2 11:12:36, 11:12:38); whether the surface or EuControl decides the target page is open: the iPad sent it 20 ms after the press |
+| EC → surface | `00 02 1f 00 00000096`, `00 02 1b 00 [page]`, `00 02 1a 00 [page]` | Page count (150) and the current page | CONFIRMED (S2) |
+| EC → surface | `8f 02 [key] [field] 00000000 [u32 page] … [u32 len @20] [u32 strlen @24] [text @28]` | Grid key text for that page: field `00` label ("MENU", "CLIP\r\nGAIN", "FILE", "Cancel", "OK", "HOME"…), `01` icon name (`PT10_-_WIN_View_Clip_List_gif`), `03` font ("Arial Bold") | CONFIRMED (S2; the bridge's connection receives these too: 18,938 in dump 66) |
+| EC → surface | `90 02 [key] …` (52 B) | Per-key record sent with each page; HYPOTHESIS: key state/colour (the grid's lights) | HYPOTHESIS |
+| surface → EC | `88 [id 3B] [u32 len] 00000002 [u32 page] [u32 slot] [u32 strlen] [icon name]` | After each page change the surface registers the page's 24 slots with the icon names EuControl just sent (empty name for blank keys) | CONFIRMED shape (S2); HYPOTHESIS: required before presses on that page work |
+
+Page 1 (index 0) of the user's layout is a category menu (MENU, TRANS, VIEW, … USER PAGES, Mix/Edit Window Toggle);
+page 6 (index 5) holds the menu-bar commands (PRO TOOLS, FILE, EDIT, … Cancel, OK, HOME).
+
 Soft keys (`captures/ipadctl__softkeys__save_loop_memloc_2026-11-16.pcap`, Wi-Fi, narrated 21:04–21:06):
 
 | Direction | Message | Meaning | Status |
@@ -270,6 +284,12 @@ Sends page (E10, page idx 4): knob N = send letter a–h of the focused track; n
 destination; unassigned sends show the letter only), value `8e 66 00 N` = `"   --   "` (−∞) or `"-24.4 dB"`; title
 `8e 67 06 04` = "Sends". CONFIRMED (E10 11:48:10–24). Page idx 0 = **Inserts** (label only; its knob contents are not
 captured).
+
+Sends page with real assignments (S2): knobs show exactly sends **a–h** (no i/j seen with all 10 assigned in PT);
+names follow assignment live (`a PRINT`, `b @M One L`, `c Vocal Slap` … `h BAND`), values `  0.0 dB`, ` -6.0 dB`, a
+newly assigned send shows `   --   ` then `  0.0 dB`. Config mode (knob Select `8d 08`): knob 0 = "output", knob 1 =
+"bus", turning scrolls the destination list (value text = candidate name); In (`8d 09`) commits. CONFIRMED (S2
+11:13:30–11:14:46).
 
 **Bridge implication:** keep each knob's current position from `8d kind 64`, add the D-Command encoder delta (`0x40 ± n`, scaled), and send the result as `8d kind 02`. Sends page: knob label `8e 67 00 N` = `"a BAND.L"` (send letter + destination bus), value `"   --   "` = −∞. The rings come from `8d kind 64` (0..999), and the 6-character displays from the `8e` name/value text.
 
