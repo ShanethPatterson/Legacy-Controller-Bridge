@@ -17,6 +17,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
 | E11 | `captures/ipadctl__fader17_neginf_plus12_unity.pcap` | 11:51:40–11:52:23. iPad on the Pro Tools layout, track 17 fader −∞ → +12 → unity (user narration, 11:51:49 onward). |
 | P1 | `captures/ipadctl__pt_probe1__new_delete_track_2026-11-18.pcap` (+ `.markers.jsonl`) | iPad (198.51.100.8) connected to EuControl, TEST session (32 tracks). Pro Tools driven by `tools/pt_probe.py --observe` via Accessibility; markers give each step's wall-clock window: new track (after the selected track 16), delete it. |
+| S1 | `captures/ipadctl__softkey_save_confirm_lit_2026-11-18.pcap` (+ markers) | Session made unsaved by two Loop Playback menu toggles (11:04:20–29), then the user double-tapped the iPad's Save soft key (Mac clock 11:04:49.66 / 49.92; the iPad clock reads ~9 s earlier) and reported the lights. |
 | P2 | `captures/ipadctl__pt_probe2__tracks_save_transport_2026-11-18.pcap` (+ markers) | Same setup: new track, Make Inactive, Make Active, Delete, File > Save Session, Options > Loop Playback ×2. The record/stop/end/RTZ keystroke steps had no effect (Cmd+Space is Spotlight's shortcut); no transport data from them. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
@@ -242,7 +243,10 @@ Soft keys (`captures/ipadctl__softkeys__save_loop_memloc_2026-11-16.pcap`, Wi-Fi
 | EC → surface | `00 [bank] [key] 06/07 [0/1]` | Sent with each press; HYPOTHESIS: key assigned/enabled flags | HYPOTHESIS |
 | EC → surface | `80 [bank] [key] [field] [u32 len] [u32 strlen] [text]` | Soft key label text: "Marker 1 Is This" on bank 03 key 00 right after the marker was named (21:05:51) | CONFIRMED for one label; `field` meaning (00 label, 01/03 others) HYPOTHESIS |
 | EC → surface | `00 02 1a 00 1`, `00 02 1b 00 1` | Sent at the Save press while the Save soft key's "unsaved" light went off | unknown: which record drives the light is not resolved |
-| EC → surface | `00 03 0b 07 [0/1]` | 0 → 1 at File > Save Session, 1 → 0 at the next session change (Loop Playback toggle), 0→1→0 pulse at delete/inactive (P2). HYPOTHESIS: a "saved" flag, or the LED of a Save soft key on the iPad's current page (the iPad's page layout was not recorded) | HYPOTHESIS |
+| EC → surface | `00 [bank] [key] 07 [0/1]` | Soft key **light, inverted: 0 = lit, 1 = off**. iPad Save key (`03/0b`, label "Save"): 0 while the session is unsaved (user: lit), 1 after the confirmed save (user: off); Cancel (`03/0a`) 0 (lit) while the save awaits confirmation, 1 after it. Menu Save and the next edit flip Save the same way (P2) | CONFIRMED (S1, user observation 11:05–11:07) |
+| EC → surface | `00 [bank] [key] 09 [0/1]` | Press highlight (S1: one 1/0 pulse per tap on Save) | CONFIRMED |
+| EC → surface | `00 [bank] [key] 05 [u32]`, `… 06 1` | Key colour (Save `ff3333a6`, Cancel `ff1390df`) and HYPOTHESIS: key present/enabled | HYPOTHESIS |
+| — | bank `03` | **The soft-key page currently shown**, not a fixed set: the bridge's connection sees Memory Locations there (`<Mem Loc 1>`…, `Home`, page keys; dump 66), the iPad a page with Save at `03/0b` and Cancel at `03/0a` (S1). Save requires two taps (confirm); Cancel appears after the first | CONFIRMED |
 | surface → EC | `88 [id] … [type 2] … [icon name]` | Soft key page registration with icon names (`PT10_-_NAV_Arrow…`, `DOC_Save_3_gif`) | HYPOTHESIS |
 
 EuControl → surface counter text: `80 14 01 ... "1:06.313"` (min:sec) and `80 14 00 ... "38| 2| 262"` (bars|beats|ticks) while playing. CONFIRMED shape (bridge dump 34); which counter mode is which sub is HYPOTHESIS.
@@ -261,6 +265,11 @@ Labels and readouts arrive as **`0x8e`** text (`8e [sub] [grp] [idx] …`, strle
 | `66` / `00`, idx 0–7 | Value text: `200.0 Hz`…`450.0 Hz`, `-0.2 dB`…`+15.0 dB`, `1.0k Hz`, `16.0k Hz` |
 | `67` / `01`, idx 0–8 | Page/section buttons: Inserts, Input, Dynamics, EQ, Sends, Pan, Group, Mix, HEAT |
 | `67` / `06`, idx 3 | Plugin name: `bx_console SSL 4000 E` |
+
+Sends page (E10, page idx 4): knob N = send letter a–h of the focused track; name `8e 67 00 N` = `"a BAND.L"` (letter +
+destination; unassigned sends show the letter only), value `8e 66 00 N` = `"   --   "` (−∞) or `"-24.4 dB"`; title
+`8e 67 06 04` = "Sends". CONFIRMED (E10 11:48:10–24). Page idx 0 = **Inserts** (label only; its knob contents are not
+captured).
 
 **Bridge implication:** keep each knob's current position from `8d kind 64`, add the D-Command encoder delta (`0x40 ± n`, scaled), and send the result as `8d kind 02`. Sends page: knob label `8e 67 00 N` = `"a BAND.L"` (send letter + destination bus), value `"   --   "` = −∞. The rings come from `8d kind 64` (0..999), and the 6-character displays from the `8e` name/value text.
 
