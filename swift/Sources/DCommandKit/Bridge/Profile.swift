@@ -199,7 +199,7 @@ extension Profile {
             "plugin_maps": pluginMaps.mapValues { map in Dictionary(uniqueKeysWithValues: map.map { ($0.key.key, $0.value) }) },
             "prefs": ["bank_align": prefs.bankAlign, "sends_align": prefs.sendsAlign, "meter_mono": prefs.meterMono,
                       "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units,
-                      "follow_focus": prefs.followFocus],
+                      "follow_focus": prefs.followFocus, "focus_strip": prefs.focusStrip],
         ]
         try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
     }
@@ -213,10 +213,11 @@ public struct Prefs: Equatable, Sendable {
     public var meterRange = "full"      // compact: level in the green zone, GR in the yellow
     public var units = defaultUnits
     public var followFocus = "off"      // on: bank to the focused track when it is off the surface (EUCON-style)
+    public var focusStrip = "off"       // on: the last strip always shows the focused track
 
     static let choices: [String: [String]] = ["bank_align": ["left", "right"], "sends_align": ["left", "right"],
         "meter_mono": ["level_gr", "level", "gr"], "meter_stereo": ["lr", "lr_gr", "sum_gr"], "meter_range": ["full", "compact"],
-        "follow_focus": ["off", "on"]]
+        "follow_focus": ["off", "on"], "focus_strip": ["off", "on"]]
 
     public init() {}
 
@@ -236,6 +237,7 @@ public struct Prefs: Equatable, Sendable {
             case "meter_mono": meterMono = choice
             case "meter_stereo": meterStereo = choice
             case "follow_focus": followFocus = choice
+            case "focus_strip": focusStrip = choice
             default: meterRange = choice
             }
         }

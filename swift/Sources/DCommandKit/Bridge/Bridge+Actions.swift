@@ -144,7 +144,7 @@ extension Bridge {
             break
         case .bank(let step), .nudge(let step):
             flash(address)
-            if case .bank = action { bank(step * hw.strips.count) } else { bank(step) }
+            if case .bank = action { bank(step * bankStrips.count) } else { bank(step) }
         case .layout(let n):
             recallLayout(activeLayout == n ? nil : n)
         case .layoutStore(let n):

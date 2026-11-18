@@ -166,7 +166,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
 @Suite struct Units {
     @Test func mainUnitAlone() throws {
         let h = Harness(units: [M])
-        #expect(h.bridge.objectFor(Strip(M, 0)) == obj(1) && h.bridge.stripFor(obj(9)) == nil)
+        #expect(h.bridge.objectFor(Strip(M, 0)) == obj(1) && h.bridge.stripsFor(obj(9)).isEmpty)
         h.press(M, bankRight.a, bankRight.b)
         #expect(h.bridge.objectFor(Strip(M, 0)) == obj(9))
     }
@@ -174,7 +174,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
     @Test func faderModuleAloneIgnoresMainControls() {
         let h = Harness(units: [F])
         h.eucon(obj(3), paramSolo, 1)
-        #expect(h.led(M, soloClear.a, soloClear.b) == nil && h.bridge.stripFor(obj(16)) == Strip(F, 15))
+        #expect(h.led(M, soloClear.a, soloClear.b) == nil && h.bridge.stripsFor(obj(16)) == [Strip(F, 15)])
         #expect(throws: ConfigError.self) { try Hardware(units: ["D-CTRL-X"]) }
         #expect(throws: ConfigError.self) { try Hardware(units: [F, F]) }
     }
@@ -439,6 +439,22 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.eucon(obj(5), paramFocusTrack, 1)                               // on the surface: stay
         #expect(h.bridge.objectFor(Strip(F, 0)) == obj(1))
         h.eucon(obj(28), paramFocusTrack, 1)                              // off it: bank (clamped to the last bank)
-        #expect(h.bridge.stripFor(obj(28)) != nil)
+        #expect(!h.bridge.stripsFor(obj(28)).isEmpty)
+    }
+}
+
+@Suite struct FocusStrip {
+    @Test func lastStripFollowsFocusAndBanksSkipIt() {
+        var profile = Profile()
+        profile.prefs.focusStrip = "on"
+        let h = Harness(profile: profile)
+        let last = Strip(M, 7)
+        h.eucon(obj(20), paramFocusTrack, 1)
+        #expect(h.bridge.objectFor(last) == obj(20) && h.bridge.stripsFor(obj(20)) == [Strip(M, 3), last])
+        h.eucon(obj(20), paramFader, 750)
+        #expect(h.units[M]!.faders[7] == 772 && h.units[M]!.faders[3] == 772)   // both strips follow
+        h.press(M, bankRight.a, bankRight.b)                                     // bank by the 23 banked strips
+        #expect(h.bridge.objectFor(Strip(F, 0)) == obj(7) && h.bridge.objectFor(Strip(M, 6)) == obj(29))   // 29 − 23 = 6
+        #expect(h.bridge.objectFor(last) == obj(20))
     }
 }

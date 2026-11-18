@@ -12,7 +12,7 @@ extension Bridge {
 
     /// Repaint the given parts of the strip showing obj, if it is on the surface.
     func update(_ obj: UInt32, _ parts: Part...) {
-        if let strip = stripFor(obj) { parts.forEach { $0(strip, obj) } }
+        for strip in stripsFor(obj) { parts.forEach { $0(strip, obj) } }
     }
 
     func paint(_ strip: Strip) {

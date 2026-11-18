@@ -95,7 +95,7 @@ public final class Bridge: @unchecked Sendable {
         encoders.sendControl = { [unowned self] obj, param, value, flags in surface.sendControl(obj, param, value, flags: flags) }
         encoders.command = { [unowned self] in command($0, $1) }
         encoders.objectFor = { [unowned self] in objectFor($0) }
-        encoders.stripFor = { [unowned self] in stripFor($0) }
+        encoders.stripsFor = { [unowned self] in stripsFor($0) }
     }
 
     private func wireSurface() {
@@ -120,39 +120,47 @@ public final class Bridge: @unchecked Sendable {
 
     // MARK: - strip <-> track (the bridge scrolls its map; EuControl streams every track)
 
+    /// The strips that bank, page layouts and show spills: all, or all but the focus strip (pref focus_strip).
+    var bankStrips: [Strip] { focusStrip == nil ? hw.strips : Array(hw.strips.dropLast()) }
+
+    /// The last strip, showing the focused track wherever the bank is (D-Command FCStrp, Dock attention fader).
+    var focusStrip: Strip? { profile.prefs.focusStrip == "on" && hw.strips.count > 1 ? hw.strips.last : nil }
+
     /// The track on a strip; none while the strip shows a send.
     func objectFor(_ strip: Strip) -> UInt32? {
-        guard sendsSlot(strip) == nil, hw.strips.contains(strip) else { return nil }
-        let i = hw.index(strip)
-        if let layout, case let j = i + layoutPage * hw.strips.count { return j < layout.count ? layout[j] : nil }
+        guard sendsSlot(strip) == nil else { return nil }
+        if strip == focusStrip { return focusObj }
+        guard let i = bankStrips.firstIndex(of: strip) else { return nil }
+        if let layout, case let j = i + layoutPage * bankStrips.count { return j < layout.count ? layout[j] : nil }
         return surface.trackObjects[i + 1 + bankOffset]
     }
 
     func trackFor(_ obj: UInt32) -> Int? { surface.trackObjects.first { $0.value == obj }?.key }
 
-    func stripFor(_ obj: UInt32) -> Strip? {
-        let i: Int?
+    /// The strips showing a track: its bank or layout strip, and the focus strip while it is focused.
+    func stripsFor(_ obj: UInt32) -> [Strip] {
+        let strips = bankStrips, i: Int?
         if let layout {
-            let page = layoutPage * hw.strips.count
-            i = layout.dropFirst(page).prefix(hw.strips.count).firstIndex(of: obj).map { $0 - page }
+            let page = layoutPage * strips.count
+            i = layout.dropFirst(page).prefix(strips.count).firstIndex(of: obj).map { $0 - page }
         } else {
             i = trackFor(obj).map { $0 - 1 - bankOffset }
         }
-        guard let i, hw.strips.indices.contains(i), sendsSlot(hw.strips[i]) == nil else { return nil }
-        return hw.strips[i]
+        let banked = i.flatMap { strips.indices.contains($0) ? strips[$0] : nil }
+        return ([banked] + [obj == focusObj ? focusStrip : nil]).compactMap { $0 }.filter { sendsSlot($0) == nil }
     }
 
     /// Lowest and highest strip offset. Right-justified, a session smaller than the surface ends on the last strip
     /// (offset < 0 leaves the first strips empty); a bigger one banks as usual.
     func bankRange() -> (Int, Int) {
-        let spare = (surface.trackObjects.keys.max() ?? 0) - hw.strips.count
+        let spare = (surface.trackObjects.keys.max() ?? 0) - bankStrips.count
         let lowest = profile.prefs.bankAlign == "right" ? min(0, spare) : 0
         return (lowest, max(lowest, spare))
     }
 
     func bank(_ step: Int) {
         if let layout, activeLayout != nil {                  // a layout pages instead of banking
-            let pages = max(1, (layout.count + hw.strips.count - 1) / hw.strips.count)
+            let pages = max(1, (layout.count + bankStrips.count - 1) / bankStrips.count)
             let page = max(0, min(pages - 1, layoutPage + step.signum()))
             if page != layoutPage { layoutPage = page; paintAll() }
             return
@@ -201,7 +209,7 @@ public final class Bridge: @unchecked Sendable {
             focusObj = obj
             sections.cycled.removeAll()                    // Cycle picks among this track's inserts
             if status == nil { sections.prime() }          // EQ/DYN now follow this track
-            if profile.prefs.followFocus == "on", layout == nil, stripFor(obj) == nil, let track = trackFor(obj) {
+            if profile.prefs.followFocus == "on", layout == nil, stripsFor(obj).allSatisfy({ $0 == focusStrip }), let track = trackFor(obj) {
                 bank(track - 1 - bankOffset)               // bring it onto the surface (first strip, clamped)
             }
         } else if !focused && obj == focusObj {

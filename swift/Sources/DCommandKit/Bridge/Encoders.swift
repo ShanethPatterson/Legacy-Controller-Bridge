@@ -17,7 +17,7 @@ public final class StripEncoders {
     var sendControl: (UInt32, UInt32, Int32, Bytes) -> Void = { _, _, _, _ in }
     var command: (String, @escaping (UnitState) -> Void) -> Void = { _, _ in }
     var objectFor: (Strip) -> UInt32? = { _ in nil }
-    var stripFor: (UInt32) -> Strip? = { _ in nil }
+    var stripsFor: (UInt32) -> [Strip] = { _ in [] }
     private var values: [ParamKey: Int] = [:]          // (object, param) -> position
     private var texts: [ParamKey: String] = [:]
     private var targets: [TargetKey: Int] = [:]        // a held knob -> its running target
@@ -41,13 +41,13 @@ public final class StripEncoders {
     func onControl(_ obj: UInt32, _ param: UInt32, _ value: Int) {
         guard textFor[param] != nil else { return }
         values[ParamKey(object: obj, param: param)] = value
-        if let strip = stripFor(obj) { paint(strip, obj) }
+        for strip in stripsFor(obj) { paint(strip, obj) }
     }
 
     func onText(_ obj: UInt32, _ param: UInt32, _ text: String) {
         guard textFor.values.contains(param) else { return }
         texts[ParamKey(object: obj, param: param)] = text
-        if let strip = stripFor(obj) { paint(strip, obj) }
+        for strip in stripsFor(obj) { paint(strip, obj) }
     }
 
     func paint(_ strip: Strip, _ obj: UInt32?) {

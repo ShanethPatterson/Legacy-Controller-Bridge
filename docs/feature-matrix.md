@@ -68,7 +68,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Focus a track from the console (Select/Focus mode) | ✅ [DC 46, 109] | ✅ Sel attentions [UES 41–42] | ⬜ | |
 | Attention follows DAW clicks | n/f | ✅ EC settings per area [UES 42–43] | 🔶 | inherited from EuControl, not tested per trigger |
 | Auto-bank to selected / attentioned track | — | ✅ [UES 44, 149][S6 47] | 🔶 | `follow_focus` pref, off by default |
-| Dedicated attention fader | ✅ FCStrp duplicate [DC 90, 110] | ✅ Dock fader [DK 23]; S6 Automation Module [S6 2] | ⬜ | |
+| Dedicated attention fader | ✅ FCStrp duplicate [DC 90, 110] | ✅ Dock fader [DK 23]; S6 Automation Module [S6 2] | 🔶 | pref `focus_strip`: last strip, kept out of banking |
 | Do to All / Do to Selected | ✅ tap / hold / latch [DC 46] | ✅ Option / Option+Shift [S6 111][UES 109] | 🔶 | held only; DTA + Mute live-tested |
 | Modifier keys on the surface | ✅ [DC 42] | ✅ S1 Track Color modifiers [S1 46] | 🔶 | |
 

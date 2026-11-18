@@ -5,7 +5,7 @@
 extension Bridge {
     func sendsStrips() -> [Strip] {
         guard sendsObj != nil else { return [] }
-        return profile.prefs.sendsAlign == "right" ? Array(hw.strips.suffix(knobSlots)) : Array(hw.strips.prefix(knobSlots))
+        return profile.prefs.sendsAlign == "right" ? Array(bankStrips.suffix(knobSlots)) : Array(bankStrips.prefix(knobSlots))
     }
 
     func sendsSlot(_ strip: Strip) -> Int? { sendsStrips().firstIndex(of: strip) }
@@ -70,8 +70,8 @@ extension Bridge {
         var members: [UInt32] = []
         while let o = surface.trackObjects[track + members.count + 1], controls[o]?[paramFolderMember] != nil { members.append(o) }
         guard !members.isEmpty else { return Log.write(.info, "bridge", "folder spill: track \(track) has no folder members") }
-        let spill = Array(([folder] + members).prefix(hw.strips.count)).map(Optional.some)
-        let blanks = [UInt32?](repeating: nil, count: hw.strips.count - spill.count)
+        let spill = Array(([folder] + members).prefix(bankStrips.count)).map(Optional.some)
+        let blanks = [UInt32?](repeating: nil, count: bankStrips.count - spill.count)
         (activeLayout, layoutPage) = (nil, 0)
         setLayout(profile.prefs.sendsAlign == "right" ? blanks + spill : spill + blanks)
     }
@@ -97,10 +97,10 @@ extension Bridge {
 
     /// What the strips show now becomes layout n (created if needed).
     func storeLayout(_ n: Int) {
-        let shown = hw.strips.map { objectFor($0).flatMap { names[$0] } }
+        let shown = bankStrips.map { objectFor($0).flatMap { names[$0] } }
         var layouts = profile.layouts
         while layouts.count < n { layouts.append(FaderLayout(name: "Layout \(layouts.count + 1)", tracks: [])) }
-        var tracks = layouts[n - 1].tracks, start = activeLayout == n ? layoutPage * hw.strips.count : 0
+        var tracks = layouts[n - 1].tracks, start = activeLayout == n ? layoutPage * bankStrips.count : 0
         if start + shown.count > tracks.count { tracks += Array(repeating: nil, count: start + shown.count - tracks.count) }
         tracks.replaceSubrange(start..<start + shown.count, with: shown)   // this page only; the others stay
         layouts[n - 1].tracks = tracks
