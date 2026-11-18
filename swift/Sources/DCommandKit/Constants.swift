@@ -204,6 +204,7 @@ public let softkeyPanel: UInt8 = 0x1F, sessionPanel: UInt8 = 0x1E, transportPane
 public let consoleSoftkeys = 24               // 1f/00-1f/17
 public let consoleFuncKeys: [UInt8] = Array(0x18...0x1D)   // the six Func soft keys
 public let softkeyDisplayTop = (0..<6).map { Address(0x1F, 0x1E + UInt8($0)) }
+public let softkeyDisplayBottom = (0..<6).map { Address(0x1F, 0x24 + UInt8($0)) }   // PT-driven capture 16:11-16:19
 public let customFaderLEDs = (0x34...0x3A).map { Address(0x10, UInt8($0)) }
 public let counterModeLED: [UInt8: Address] = [0x00: Address(0x14, 0x08), 0x01: Address(0x14, 0x05)]
 public let counterShown: UInt8 = 0x00

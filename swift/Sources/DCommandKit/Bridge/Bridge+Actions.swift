@@ -176,6 +176,17 @@ extension Bridge {
         }
     }
 
+    /// The soft key display's bottom row names what each Func soft key below it does: the EuControl key's label
+    /// (Mem Loc names, commands), else the action's name.
+    func softkeyDisplays() {
+        let cells = consoleFuncKeys.map { b -> String in
+            guard let action = profile.main[Address(softkeyPanel, b)]?.actions[.press] else { return "" }
+            if let key = softkeyFor(action) { return abbreviate(surface.softkeys.labels[key] ?? "") }
+            return ""
+        }
+        command(hw.main) { st in zip(softkeyDisplayBottom, cells).forEach { st.setText($0.a, $0.b, $1) } }
+    }
+
     func softkeyLEDs() {
         for (address, binding) in profile.main {
             if case .softkeyLabel(let label)? = binding.actions[.press] {
@@ -183,6 +194,7 @@ extension Bridge {
                 mainLED(address, on)
             }
         }
+        softkeyDisplays()
     }
 
     // MARK: - Automation: strip and global mode switches -> param 20, and the strip and global mode LEDs

@@ -219,4 +219,22 @@ struct Live {
         #expect(name == "Lo_Q")
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
+
+    /// Protocol probe (read-only): does pressing the EQ / Dynamics page button again cycle to the next plug-in?
+    @Test func cycleProbe() {
+        for page in [pageEQ, pageDynamics] {
+            rig.on { $0.sections.page = nil; $0.sections.show(page) {} }
+            Thread.sleep(forTimeInterval: 0.6)
+            var titles = [rig.on { $0.sections.pluginNames[pageSection(page)] ?? "-" }]
+            for _ in 0..<3 {
+                rig.on { $0.sections.tap(knobKindPush, pageGroup, page) }
+                Thread.sleep(forTimeInterval: 0.6)
+                titles.append(rig.on { b in "\(b.sections.pluginNames[pageSection(page)] ?? "-") [\(b.sections.names[0] ?? "-")]" })
+            }
+            Log.write(.info, "live", "page \(page) re-press: \(titles)")
+        }
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
 }
+
+private func pageSection(_ page: UInt8) -> UInt8 { page == pageEQ ? eqSection : dynSection }

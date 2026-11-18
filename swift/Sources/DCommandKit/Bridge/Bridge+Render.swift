@@ -106,6 +106,7 @@ extension Bridge {
             if case .layout(let n)? = binding.actions[.press] { mainLED(address, activeLayout == n) }   // lit while shown
         }
         globalAutoLEDs()
+        softkeyDisplays()
     }
 
     // MARK: status and the periodic tick

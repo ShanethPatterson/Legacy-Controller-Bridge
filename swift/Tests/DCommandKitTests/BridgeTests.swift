@@ -6,6 +6,7 @@ import Testing
 
 private let F = "D-CMD-F", M = "D-CMD-M"
 private let tracks = 29
+private let swiftOnlyCells = Set(softkeyDisplayBottom)    // features added after Python became the reference
 private func obj(_ track: Int) -> UInt32 { UInt32(100 + track) }
 
 /// Runs scheduled work when the test advances time.
@@ -326,7 +327,8 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
             let st = h.units[unit]!, py = python[unit]!
             #expect(Dictionary(uniqueKeysWithValues: st.faders.map { (String($0.key), $0.value) }) == py["faders"] as! [String: Int], "\(unit) faders")
             #expect(Dictionary(uniqueKeysWithValues: st.leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
-            #expect(Dictionary(uniqueKeysWithValues: st.texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
+            let texts = st.texts.filter { !swiftOnlyCells.contains($0.key) }              // Python froze before these
+            #expect(Dictionary(uniqueKeysWithValues: texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
             let meters = Dictionary(uniqueKeysWithValues: st.meters.map { (String($0.key), [$0.value.0, $0.value.1, $0.value.2, $0.value.3].map(Int.init)) })
             #expect(meters == py["meters"] as! [String: [Int]], "\(unit) meters")
         }
@@ -398,5 +400,18 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.sent.removeAll()
         h.press(M, eqSection, sectionBypass)
         #expect(h.sent.allSatisfy { $0.first != transportLead })
+    }
+}
+
+@Suite struct SoftkeyDisplays {
+    /// EuControl labels its 12-key set (bank 03); the Func soft keys bound to them show the labels below the front app.
+    @Test func funcKeysShowTheirEuControlLabels() {
+        let h = Harness()
+        var msg: Bytes = [counterLead, softkeyBankMemLoc, 0x01, softkeyLabelField]
+        msg.append(u32: 19)
+        msg.append(u32: 7)
+        h.surface.feed(msg + Array("Verse 2".utf8))
+        #expect(h.units[M]!.texts[softkeyDisplayBottom[1]] == abbreviate("Verse 2"))
+        #expect(h.units[M]!.texts[softkeyDisplayBottom[0]] == "")
     }
 }
