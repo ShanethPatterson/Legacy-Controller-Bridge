@@ -78,7 +78,12 @@ extension Sections {
     /// the Inserts page (knob push, bracketed by touch as the iPad does, I1), step its pages until page 0 returns (L1),
     /// then back to the slot list.
     func readParameters(slot: Int, done: @escaping ([[Int: String]]) -> Void) {
-        open(slot) { [self] in readPages(from: 1, first: names, found: [names]) { [self] pages in close(); done(pages) } }
+        open(slot) { [self] in readAllPages { [self] pages in close(); done(pages) } }
+    }
+
+    /// Every parameter page of the knob page shown, from page 0, until page 0 comes back (L1).
+    func readAllPages(_ done: @escaping ([[Int: String]]) -> Void) {
+        readPages(from: 1, first: names, found: [names], done)
     }
 
     private func readPages(from page: Int, first: [Int: String], found: [[Int: String]], _ done: @escaping ([[Int: String]]) -> Void) {

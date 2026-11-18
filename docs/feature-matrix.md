@@ -55,7 +55,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Folder spill (double-press Sel) | — | ✅ [UES 51–54] | 🔶 | at one edge; nested folders HYPOTHESIS |
 | Recall last spilled (Nudge + Nudge) | — | ✅ [UES 52] | — | |
 | Sync PT folder state with spill | — | ✅ [UES 54] | — | |
-| VCA spill | ✅ Bypass/Spill → Custom Faders [DC 129] | ✅ S1/S3 [UES 117–121]; S6 [S6 156] | ⛔ | VCA membership not seen from EuControl |
+| VCA spill | ✅ Bypass/Spill → Custom Faders [DC 129] | ✅ S1/S3 [UES 117–121]; S6 [S6 156] | ✅ | double-press Select on a VCA: members from the Mix page (live: VCA 1 → Audio 17–20) |
 | Spill zones / multi-master | — | ✅ S6 two zones [S6 198–200]; 2+ S1 [UES 53] | 🔶 | fixed edge only (`sends_align`) |
 | Spill / show tracks by type | ✅ CF Tracks mode [DC 129] | ✅ S6 Type [S6 90]; App filters [AC 40] | 🔶 | layouts by type (VCA, Aux, …; param 50) |
 | Strip lock (pin a track) | — | ✅ S6 [S6 93] | — | |
@@ -204,7 +204,7 @@ what's needed from EuControl.
 | 10 | **Insert / send assign and plug-in presets** through Config | [UES 96–102, 107–109] | Fair: deep menus on 6-char displays, but the D-Command does the same natively [DC 51–52] | Have (I1 config browser) |
 | 11 | **AutoMatch and per-parameter auto LEDs** | [UES 123][S1 37–38] | Exact: AutoMatch arrows and encoder auto LEDs [DC 36, 41] | Unknown: not decoded |
 | 12 | **Per-strip Sends / Inserts / Flip** (send A on every strip, B/M/P mute/pre, ring meters) | S1 Aux / Inserts / Flip [S1 41–43] | Exact: the D-Command's core strip modes [DC 36–39, 43] | ⛔ N0: needs S1 emulation or a knob-slot experiment |
-| 13 | **VCA spill** | [UES 117–121] | Exact: Bypass/Spill on VCA masters [DC 129] | ⛔ VCA membership |
+| 13 | ~~VCA spill~~ built: Mix page lists a focused VCA's tracks (L1) | [UES 117–121] | Exact | Have |
 | 14 | **Workstation switching** through EuControl's external workstations | [UES 145–146] | Fair: map the Machine switch [DC 81] to a soft key | Untested |
 
 Out of reach on this hardware: track colours on the surface, waveforms and Universe views, touch-screen editing,

@@ -407,6 +407,34 @@ struct Live {
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
 
+    /// Read-only probe: how a VCA names its group (Group / Mix pages and params with VCA 1 focused, then Audio 17).
+    @Test func vcaProbe() {
+        for name in ["VCA 1", "Audio 17"] {
+            focus(name)
+            let obj = rig.on { b in b.names.first { $0.value == name }!.key }
+            Log.write(.info, "live", "\(name) params: \(rig.on { b in (b.controls[obj] ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" } })")
+            for page: UInt8 in [6, 7] {
+                rig.on { $0.sections.page = nil; $0.sections.show(page) {} }
+                Thread.sleep(forTimeInterval: 0.8)
+                Log.write(.info, "live", "\(name) page \(page): \(rig.on { b in (0..<knobSlots).map { "\(b.sections.names[$0] ?? "-")=\(b.sections.values[$0] ?? "")" } })")
+            }
+        }
+        focus("Audio 16")
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
+
+    /// VCA spill: VCA 1 and the tracks it controls at the right end (TEST session: Audio 17–20). Focus only.
+    @Test func vcaSpill() {
+        let vca = rig.on { b in b.names.first { $0.value == "VCA 1" }!.key }
+        rig.on { $0.folderSpill(vca) }
+        _ = rig.until(5) { $0.layout != nil }
+        let shown = rig.on { b in b.bankStrips.compactMap { b.objectFor($0).flatMap { b.names[$0] } } }
+        Log.write(.info, "live", "VCA spill: \(shown)")
+        #expect(shown == ["VCA 1", "Audio 17", "Audio 18", "Audio 19", "Audio 20"])
+        rig.on { $0.setLayout(nil) }
+        focus("Audio 16")
+    }
+
     /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
     @Test func restoreAudio1Unity() {
         let obj = rig.on { b in b.names.first { $0.value == "Audio 1" }!.key }

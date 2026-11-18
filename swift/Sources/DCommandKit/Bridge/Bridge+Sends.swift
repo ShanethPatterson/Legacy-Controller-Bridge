@@ -61,6 +61,7 @@ extension Bridge {
     /// The folder and its members side by side at the sendsAlign end; again (any strip) to return. Members are the
     /// tracks right after it that carry param 81 (I2); a closed folder is opened first, since its members are unnumbered.
     func folderSpill(_ folder: UInt32) {
+        if controls[folder]?[paramTrackType] == trackTypes["vca"] { return vcaSpill(folder) }
         guard (controls[folder]?[paramFolderOpen] ?? 0) != 0 else {
             surface.sendControl(folder, paramFolderOpen, 1, flags: controlFlagsZero)
             controls[folder, default: [:]][paramFolderOpen] = 1
@@ -70,7 +71,30 @@ extension Bridge {
         var members: [UInt32] = []
         while let o = surface.trackObjects[track + members.count + 1], controls[o]?[paramFolderMember] != nil { members.append(o) }
         guard !members.isEmpty else { return Log.write(.info, "bridge", "folder spill: track \(track) has no folder members") }
-        let spill = Array(([folder] + members).prefix(bankStrips.count)).map(Optional.some)
+        spill(folder, members)
+    }
+
+    /// A VCA and the tracks it controls: EuControl's Mix page lists them by name while the VCA is focused (L1).
+    func vcaSpill(_ vca: UInt32) {
+        if focusObj != vca { surface.sendControl(vca, paramSelect, selectTapValue, flags: controlFlagsTap[paramSelect]!) }
+        after(focusWaitS) { [unowned self] in
+            sections.page = nil
+            sections.show(pageMix) { [unowned self] in
+                sections.readAllPages { [unowned self] pages in
+                    let wanted = Set(pages.flatMap(\.values).filter { !$0.isEmpty })
+                    let members = surface.trackObjects.sorted { $0.key < $1.key }.map(\.value).filter { names[$0].map(wanted.contains) == true }
+                    sections.page = nil
+                    sections.prime()
+                    guard !members.isEmpty else { return Log.write(.info, "bridge", "VCA spill: no tracks under \(names[vca] ?? "?")") }
+                    spill(vca, members)
+                }
+            }
+        }
+    }
+
+    /// The master and its members side by side at the sendsAlign end.
+    private func spill(_ master: UInt32, _ members: [UInt32]) {
+        let spill = Array(([master] + members).prefix(bankStrips.count)).map(Optional.some)
         let blanks = [UInt32?](repeating: nil, count: bankStrips.count - spill.count)
         (activeLayout, layoutPage) = (nil, 0)
         setLayout(profile.prefs.sendsAlign == "right" ? blanks + spill : spill + blanks)

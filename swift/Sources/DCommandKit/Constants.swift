@@ -249,6 +249,8 @@ public let knobKindTouch: UInt8 = 0x00, knobKindPush: UInt8 = 0x01, knobKindValu
 public let knobKindSelect: UInt8 = 0x08, knobKindIn: UInt8 = 0x09, knobKindPosition: UInt8 = 0x64
 public let knobKindEnterChannel: UInt8 = 0x0B, enterChannelGroup: UInt8 = 0x04, enterChannelValue: Int32 = 0x82
 public let knobGroup: UInt8 = 0x00, pageGroup: UInt8 = 0x01, titleGroup: UInt8 = 0x06
+public let focusWaitS = 0.3                    // a select tap until EuControl has moved its focus
+public let pageMix: UInt8 = 7                  // with a VCA focused: the tracks it controls, by name (L1 16:42)
 public let channelPages: [String: UInt8] = ["inserts": 0, "input": 1, "dynamics": 2, "eq": 3, "sends": 4, "pan": 5,
                                             "group": 6, "mix": 7]   // EuControl's knob-page list (protocol-eucon.md)
 public let encoderSelUpper: UInt8 = 0x12, encoderBMPUpper: UInt8 = 0x18   // the upper encoder's two switches

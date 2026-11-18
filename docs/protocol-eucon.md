@@ -318,6 +318,9 @@ Inserts page (I1, page idx 0; all on the shared knob page, ctx `f88d98`):
 | surface → EC | Inserts page: touch 1, push 1/0, touch 0 on a slot; then `8d 06` pages; `8d 03` back | Reads every parameter of each insert: AIR Enhancer 6, EQuilibrium 156 (20 pages), Compassion 30, RBass 4, COFFEEPREZL 6, IVORY5 22, Trim 4, Time Adjuster 2 | CONFIRMED (L1 14:05–14:06, `Sections.readParameters`) |
 | surface → EC | knob Select (`8d 08 00 [slot]`) on an EQ-page Freq slot | Flips it to that band's Q and back, on all four bands of EQuilibrium (`Lo Freq` ↔ `Lo Q`, … `Hi Freq` ↔ `Hi Q`); Gain slots do not flip | CONFIRMED (L1 14:13:21–28) |
 | surface → EC | the EQ / Dynamics page button again (`8d 01 01 [page]`) | Does **not** cycle to another plug-in (EQuilibrium / Compassion stayed, with IVORY5 and AIR Enhancer also on the track) | CONFIRMED (L1 14:27:47–49) |
+| EC → surface | Mix page (`8d 01 01 07`) with a **VCA** focused | Knob names = the tracks the VCA controls (`Audio 17` … `Audio 20`, values = their levels); with an audio track focused: its output (`Apogee Stereo DAC`) | CONFIRMED (L1 16:42:16; user: Audio 17–20 in VCA 1 Grp on VCA 1) |
+| EC → surface | param 29 | Group colour of the track's group (ARGB); `0xff6c6c6c` = in no group. Audio 17–20 (VCA 1 Grp) = `0xff14475f` | CONFIRMED (L1 16:37, user) |
+| EC → surface | Group page (`8d 01 01 06`) | The session's groups: `!: <ALL>`, `a: VCA 1 Grp` (same with any track focused) | CONFIRMED (L1 16:38) |
 | surface → EC | showing a knob page (`8d 01 01 [page]`) | Resets that page to parameter page 0 (EQ page 1 → Dynamics → EQ showed page 0) | CONFIRMED (L1 14:02:07–08) |
 | surface → EC | `8d 03 00 00 1/0` | Back from the plug-in to the slot list | CONFIRMED (11:30:17.9, 29.9) |
 | surface → EC | `8d 02 00 N [value]` | Parameter knob gesture, absolute 0..999 as on the EQ page | CONFIRMED (11:30:25–28) |
