@@ -36,7 +36,9 @@ struct PreferencesView: View {
                 .onMove { model.profile.prefs.units.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { model.profile.prefs.units.remove(atOffsets: $0) }
                 Menu("Add unit") {
-                    ForEach(unitStrips.keys.sorted(), id: \.self) { unit in Button(unitTitle(unit)) { model.profile.prefs.units.append(unit) } }
+                    ForEach(unitStrips.keys.sorted().filter { !model.profile.prefs.units.contains($0) }, id: \.self) { unit in
+                        Button(unitTitle(unit)) { model.profile.prefs.units.append(unit) }
+                    }
                 }
             }
         }
@@ -46,5 +48,5 @@ struct PreferencesView: View {
         .padding()
     }
 
-    private func unitTitle(_ unit: String) -> String { mainUnitModels.contains(unit) ? "Main unit (8 strips)" : "Fader module (\(unitStrips[unit] ?? 0) strips)" }
+    private func unitTitle(_ unit: String) -> String { "\(mainUnitModels.contains(unit) ? "Main unit" : "Fader module") (\(unitStrips[unit] ?? 0) strips)" }
 }

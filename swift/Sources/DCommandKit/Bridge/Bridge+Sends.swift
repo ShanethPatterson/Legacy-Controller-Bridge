@@ -96,10 +96,15 @@ extension Bridge {
 
     /// What the strips show now becomes layout n (created if needed).
     func storeLayout(_ n: Int) {
-        let tracks = hw.strips.map { objectFor($0).flatMap { names[$0] } }
-        while profile.layouts.count < n { profile.layouts.append(FaderLayout(name: "Layout \(profile.layouts.count + 1)", tracks: [])) }
-        profile.layouts[n - 1].tracks = tracks
-        Log.write(.info, "bridge", "stored layout \(n): \(tracks.compactMap { $0 }.count) tracks")
+        let shown = hw.strips.map { objectFor($0).flatMap { names[$0] } }
+        var layouts = profile.layouts
+        while layouts.count < n { layouts.append(FaderLayout(name: "Layout \(layouts.count + 1)", tracks: [])) }
+        var tracks = layouts[n - 1].tracks, start = activeLayout == n ? layoutPage * hw.strips.count : 0
+        if start + shown.count > tracks.count { tracks += Array(repeating: nil, count: start + shown.count - tracks.count) }
+        tracks.replaceSubrange(start..<start + shown.count, with: shown)   // this page only; the others stay
+        layouts[n - 1].tracks = tracks
+        profile.layouts = layouts
+        Log.write(.info, "bridge", "stored layout \(n): \(shown.compactMap { $0 }.count) tracks")
         onProfileChange(profile)
     }
 }

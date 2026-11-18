@@ -160,12 +160,12 @@ public struct Profile: Sendable {
 }
 
 extension Profile {
-    /// Switches whose binding differs from the defaults (the GUI's "changes from D-Command").
+    /// Switches whose binding differs from the defaults (the GUI's "changes from D-Command"); prefs and layouts aside.
     public var changes: Int {
         func diff<K>(_ table: [K: SwitchBinding], _ defaults: [K: SwitchBinding]) -> Int {
             Set(table.keys).union(defaults.keys).filter { table[$0] != defaults[$0] }.count
         }
-        return diff(main, Self.defaultMain) + diff(strip, Self.defaultStrip) + (prefs == Prefs() ? 0 : 1) + layouts.count
+        return diff(main, Self.defaultMain) + diff(strip, Self.defaultStrip)
     }
 
     /// The file `load` reads back: only what differs from the defaults ("none" = a default removed), plus prefs.

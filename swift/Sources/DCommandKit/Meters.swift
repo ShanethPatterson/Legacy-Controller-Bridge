@@ -29,7 +29,7 @@ public func parseContainer(_ msg: Bytes) -> [MeterSample] {
 public func parseClips(_ msg: Bytes) -> [MeterSample] {
     let count = Int(msg.u32(at: levelCountOffset))
     let end = min(msg.count, levelEntriesOffset + count * levelEntryLen)
-    return stride(from: levelEntriesOffset, to: end, by: levelEntryLen).map {
+    return stride(from: levelEntriesOffset, to: end - 1, by: levelEntryLen).map {
         MeterSample(kind: .clip, object: UInt32(msg[$0 + 1]), value: msg[$0] & levelClipFlag != 0 ? 1 : 0)
     }
 }

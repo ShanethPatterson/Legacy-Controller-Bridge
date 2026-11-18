@@ -63,14 +63,16 @@ public final class UnitState {
         return pending
     }
 
-    /// Every known output, e.g. after a (re)claim. Clears the pending queue.
+    /// Every known output, e.g. after a (re)claim. Clears the pending queue; the meter frame goes out again too.
     public func redraw() -> [Bytes] {
         pending = []
+        metersDirty = true
         return faders.map { motor($0.key, $0.value) }
             + leds.map { led($0.key.a, $0.key.b, $0.value) }
             + rings.map { ring($0.key.a, $0.key.b, $0.value) }
             + texts.map { text($0.key.a, $0.key.b, $0.value) }
             + (counter.map { [DCommandKit.counter($0)] } ?? [])
+            + sectionMeters.map { $0.key == kindEQMeter ? eqMeter($0.value) : dynMeter($0.value) }
     }
 
     public func meterFrameBody() -> Bytes { meterBody(meters) }

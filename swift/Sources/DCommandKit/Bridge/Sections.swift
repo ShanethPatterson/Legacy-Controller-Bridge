@@ -33,6 +33,7 @@ public final class Sections {
     public var page: UInt8?
     var channelMode = false
     var touched: [Address: Int] = [:]                             // (section, addr_b) -> slot while touched
+    private var held = Set<Address>()                             // physically held now (a touch can end during a page wait)
     public private(set) var pluginNames: [UInt8: String] = [:]   // section -> focused plug-in name
     static let displayCell: UInt8 = 0x00                          // S2: EQ value text at 1a/00, DYN at 1b/00
 
@@ -151,17 +152,21 @@ public final class Sections {
     func touch(_ section: UInt8, _ b: UInt8, pressed: Bool) {
         let address = Address(section, b)
         guard pressed else {
+            held.remove(address)
             if let slot = touched.removeValue(forKey: address) {
                 send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 0))
                 after(readoutHoldS) { [weak self] in self?.showPluginName(section) }
             }
             return
         }
+        held.insert(address)
         ensurePage(section) { [self] in
+            guard held.contains(address) else { return }                // released while the page was switching
             guard let slot = findSlot(section, b) else {
                 return Log.write(.info, "sections", String(format: "no EuControl knob for %02x/%02x (labels \(labels))", section, b))
             }
             fixQMode(section, b, slot) { [self] in
+                guard held.contains(address) else { return }
                 let slot = findSlot(section, b) ?? slot
                 touched[address] = slot
                 send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))

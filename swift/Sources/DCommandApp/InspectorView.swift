@@ -38,7 +38,11 @@ struct InspectorView: View {
 
     /// Every action, plus the soft keys EuControl currently reports, by label.
     private var choices: [Action] {
-        Action.names.compactMap(Action.init) + model.snapshot.softkeyLabels.map { .softkeyLabel($0) }
+        let layouts = model.profile.layouts.indices.flatMap { [Action.layout($0 + 1), .layoutStore($0 + 1)] }
+        let current = model.selection.flatMap { model.binding(for: $0) }.map { Array($0.actions.values) } ?? []
+        var seen = Set<Action>()
+        return (Action.names.compactMap(Action.init) + layouts + model.snapshot.softkeyLabels.map { .softkeyLabel($0) } + current)
+            .filter { seen.insert($0).inserted }
     }
 
     private func actionBinding(_ control: ControlSpec, _ binding: SwitchBinding, _ gesture: PressGesture) -> Binding<Action?> {

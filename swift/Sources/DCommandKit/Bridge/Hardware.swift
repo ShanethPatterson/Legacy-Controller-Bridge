@@ -19,6 +19,9 @@ public struct Hardware: Sendable {
         guard unknown.isEmpty else {
             throw ConfigError(description: "unknown console units \(unknown); known: \(unitStrips.keys.sorted())")
         }
+        // Units are told apart by model name, so two of a model are not supported yet (whether two fader modules
+        // announce distinct names is unknown until a second one is on the network).
+        guard Set(units).count == units.count else { throw ConfigError(description: "each console unit model can appear once: \(units)") }
         self.units = units
         strips = units.flatMap { unit in (0..<unitStrips[unit]!).map { Strip(unit, $0) } }
         main = units.first(where: mainUnitModels.contains)

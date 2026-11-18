@@ -88,7 +88,12 @@ public final class EuconSurface: @unchecked Sendable {
     }
 
     // MARK: EuControl -> surface
+    /// Bytes `handle` reads before any text, per lead (fixed-size leads are framed whole).
+    private let headerLen: [UInt8: Int] = [textLead: 20, labelLead: 24, levelStreamLead: levelEntriesOffset, trackListLead: trackListHeader,
+                                           counterLead: 12, gridLabelLead: 28, meterContainerLead: 8]
     private func handle(_ msg: Bytes) {
+        // Length-prefixed messages can frame shorter than the fixed fields read below; never index past them.
+        guard msg.count >= headerLen[msg[0]] ?? 0 else { return Log.write(.warning, "eucon", "short message: \(msg.hex)") }
         switch msg[0] {
         case clientHelloLead where !ready:
             write(Handshake.reply(lmac: lmac, ip: localIP))
@@ -101,7 +106,7 @@ public final class EuconSurface: @unchecked Sendable {
                 process()
             }
         case trackListLead where msg.slice(1, 4) == trackListKind:
-            let count = Int(msg.u32(at: 8))
+            let count = min(Int(msg.u32(at: 8)), (msg.count - trackListHeader) / 4)
             keepTracks(Set((0..<count).map { msg.u32(at: trackListHeader + 4 * $0) }))
         case textLead:
             let object = msg.u32(at: 4), param = msg.u32(at: 8), strlen = Int(msg.u32(at: 16))

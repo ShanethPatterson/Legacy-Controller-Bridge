@@ -259,8 +259,8 @@ EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console
 SYNC_REFRESH_S = 1.0                  # full repaint of every strip from EuControl's state (bridge/strips.py)
 DOUBLE_PRESS_S = 0.3                  # second press within this = double press (switches that map one)
 HOLD_S = 0.6                          # held this long = press and hold (switches that map one)
-RENUMBER_REPAINT_S = 0.2
-FOLDER_OPEN_WAIT_S = 0.3              # opening a folder before a spill: wait for its members' track numbers              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
+RENUMBER_REPAINT_S = 0.2              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
+FOLDER_OPEN_WAIT_S = 0.3              # opening a folder before a spill: wait for its members' track numbers
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
 
 # --- D-Command EQ section (D-CMD-M, addr_a 0x1A; live survey 13:09–13:12, docs/protocol-dcommand.md) ---

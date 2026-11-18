@@ -213,9 +213,7 @@ public final class Bridge: @unchecked Sendable {
                 renumberPending = true
                 after(renumberRepaintS) { [unowned self] in
                     renumberPending = false
-                    if let n = activeLayout { layout = resolveLayout(n) }
-                    bank(0)                                // re-clamp: the session may have grown past the old range
-                    paintAll()
+                    resync()
                 }
             }
         } else if [paramTrackName, paramTrackNumber, paramFaderText].contains(param) {
@@ -245,6 +243,15 @@ public final class Bridge: @unchecked Sendable {
         mutes = MuteSolo()
         encoders.clear()
         sections.reset()
+        (sendsObj, focusObj) = (nil, nil)                  // old ids; a layout re-resolves once names arrive
+        layout = activeLayout.flatMap(resolveLayout)
+    }
+
+    /// The session's tracks changed (renumbered, renamed, removed): re-resolve the layout, re-clamp the bank, repaint.
+    func resync() {
+        if let n = activeLayout { layout = resolveLayout(n) }
+        bank(0)
+        paintAll()
     }
 
     func tracksRemoved(_ objs: [UInt32]) {
@@ -252,8 +259,7 @@ public final class Bridge: @unchecked Sendable {
             (names[obj], faderTexts[obj], controls[obj], meterInputs[obj]) = (nil, nil, nil, nil)
             mutes.forget(obj)                              // a deleted soloed track must not keep Solo Clear lit
         }
-        bank(0)                                            // re-clamp: the session shrank
-        paintAll()
+        resync()
     }
 
     /// Frontmost application on the soft key display's top row, one word per 6-char cell.

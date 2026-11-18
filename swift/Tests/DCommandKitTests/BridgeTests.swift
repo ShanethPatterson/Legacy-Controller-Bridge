@@ -175,6 +175,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.eucon(obj(3), paramSolo, 1)
         #expect(h.led(M, soloClear.a, soloClear.b) == nil && h.bridge.stripFor(obj(16)) == Strip(F, 15))
         #expect(throws: ConfigError.self) { try Hardware(units: ["D-CTRL-X"]) }
+        #expect(throws: ConfigError.self) { try Hardware(units: [F, F]) }
     }
 }
 
@@ -368,5 +369,19 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.clock.advance(holdS + 0.01)
         h.bridge.fromConsole(.switch(unit: M, a: 0x10, b: 0x36, pressed: false))
         #expect(stored?.layouts.count == 2 && stored?.layouts[1].tracks.prefix(3) == ["T1", "T2", "T3"])
+    }
+
+    @Test func storingAPageKeepsTheOtherPages() {
+        let h = harness(["T5"] + Array(repeating: nil, count: 23) + ["T29"])
+        h.bridge.profile.main[Address(0x10, 0x36)] = SwitchBinding([.press: .layout(1), .hold: .layoutStore(1)])
+        var stored: Profile?
+        h.bridge.onProfileChange = { stored = $0 }
+        h.press(M, 0x10, 0x36)
+        h.clock.advance(1)
+        h.press(M, bankRight.a, bankRight.b)                               // page 2: T29 first
+        h.bridge.fromConsole(.switch(unit: M, a: 0x10, b: 0x36, pressed: true))
+        h.clock.advance(holdS + 0.01)
+        h.bridge.fromConsole(.switch(unit: M, a: 0x10, b: 0x36, pressed: false))
+        #expect(stored?.layouts[0].tracks.first == "T5" && stored?.layouts[0].tracks[24] == "T29")
     }
 }

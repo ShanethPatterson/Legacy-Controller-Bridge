@@ -10,7 +10,7 @@ import Testing
         profile.strip[switchSelect] = SwitchBinding([.press: .track(.select)])            // default double dropped
         profile.prefs.sendsAlign = "left"
         profile.layouts = [FaderLayout(name: "Drums + Vox", tracks: ["Kick", nil, "Snare"])]
-        #expect(profile.changes == 5)
+        #expect(profile.changes == 3)
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("profile-\(UUID()).json").path
         try profile.save(to: path)
         let back = try Profile.load(path)

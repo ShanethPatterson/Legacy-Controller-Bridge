@@ -15,9 +15,16 @@ final class AppModel {
     static let profileURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("DCommand/profile.json")
 
+    private var loadFailed = false                   // never overwrite a profile that did not load
+
     init(runEngine: Bool = true) {
-        profile = (try? Profile.load(FileManager.default.fileExists(atPath: Self.profileURL.path) ? Self.profileURL.path : nil)) ?? Profile()
-        if runEngine { startEngine() }
+        do {
+            profile = try Profile.load(FileManager.default.fileExists(atPath: Self.profileURL.path) ? Self.profileURL.path : nil)
+        } catch {
+            profile = Profile()
+            (loadFailed, engineError) = (true, "\(Self.profileURL.path): \(error)")
+        }
+        if runEngine && !loadFailed { startEngine() }
     }
 
     private func startEngine() {
@@ -38,6 +45,7 @@ final class AppModel {
     }
 
     private func profileChanged() {
+        guard !loadFailed else { return }
         engine?.update(profile)
         try? FileManager.default.createDirectory(at: Self.profileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? profile.save(to: Self.profileURL.path)
@@ -62,7 +70,8 @@ final class AppModel {
         }
     }
 
-    func restoreDefaults() { profile = Profile() }
+    /// Stock D-Command switch behaviour; layouts and preferences stay.
+    func restoreDefaults() { (profile.main, profile.strip) = (Profile.defaultMain, Profile.defaultStrip) }
 }
 
 enum Page: String, CaseIterable, Identifiable {

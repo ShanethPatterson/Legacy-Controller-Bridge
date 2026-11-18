@@ -41,7 +41,7 @@ extension Bridge {
     private func stripSwitch(_ event: Event) {
         guard case .switch(let unit, let a, let b, let pressed) = event else { return }
         let strip = Strip(unit, Int(a))
-        if isFaderTouch(event) {
+        if b == faderTouchB && Int(a) < hw.stripsOn(unit) {
             if pressed { touched.insert(strip) } else { touched.remove(strip) }
             if let slot = sendsSlot(strip) { return sendsTouch(slot, pressed) }
             guard let obj = objectFor(strip) else { return }
