@@ -188,9 +188,14 @@ public final class Sections {
     }
 
     /// EQ band In and shape, and the sections' Bypass: tap EuControl's In under that knob, or the page's In.
+    /// The section switches driven here (band In, Shape, Bypass); the others are programmable main-unit switches.
+    static func handles(_ section: UInt8, _ b: UInt8) -> Bool {
+        (section == eqSection && (eqInButtons.values.contains(b) || eqModeButtons.values.contains(b))) || b == sectionBypass
+    }
+
     func press(_ section: UInt8, _ b: UInt8) {
         let inBand = eqInButtons.first { $0.value == b }?.key, shapeBand = eqModeButtons.first { $0.value == b }?.key
-        guard (section == eqSection && (inBand != nil || shapeBand != nil)) || b == sectionBypass else { return }
+        guard Self.handles(section, b) else { return }
         ensurePage(section) { [self] in
             if section == eqSection, let band = inBand {
                 if let slot = findSlot(section, eqKnobs[band]![gain]) { tap(knobKindIn, knobGroup, UInt8(slot)) }

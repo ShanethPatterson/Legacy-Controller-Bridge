@@ -56,7 +56,7 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)
 - ✅ (offline) One self-contained Swift app: engine ported (`swift/`, parity with Python on the recorded session), SwiftUI app runs it in-process
-- 🔶 Console skeleton editor: units from prefs, strip templates, soft keys / session / transport with real labels; hover = action, click = inspector (EQ/DYN/global sections still to draw)
+- 🔶 Console skeleton editor: units from prefs, strip templates, soft keys / session / transport with real labels; hover = action, click = inspector (EQ/DYN drawn from manual pp. 61–73; global sections still to draw)
 - ✅ Per-control single press, double press, press and hold (main-unit switches, `bridge/gestures.py`)
 - ✅ Strip template: strip switches programmable once for all strips, with gestures; LEDs follow the action
 - ⬜ Light commands; configurable metering

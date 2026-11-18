@@ -32,7 +32,7 @@ extension Bridge {
                 sections.touch(a, b, pressed: pressed)
             } else if stripKnobRows.contains(b) && Int(a) < hw.stripsOn(unit) {
                 encoders.touch(Strip(unit, Int(a)), row: b, pressed: pressed)
-            } else if inSection {
+            } else if inSection && Sections.handles(a, b) {
                 if pressed && surface.ready { sections.press(a, b) }
             } else if !(unit == hw.main && mainSwitch(Address(a, b), pressed: pressed)) {
                 stripSwitch(event)

@@ -69,6 +69,37 @@ enum MainLayout {
                             key("Loop", transportPanel, 0x1D)]
 }
 
+/// The EQ and Dynamics sections as on the panel (manual pp. 61–73, docs/dcommand-switch-map.md). Knobs and the switches
+/// the bridge drives itself (band In, Shape, Bypass) are fixed; the rest are programmable main-unit switches.
+enum PluginLayout {
+    typealias Column = (title: String, controls: [ControlSpec])
+    private static func knob(_ label: String) -> ControlSpec { ControlSpec(label, Theme.blue, .knob) }
+    private static let shape = ControlSpec("Shape", Theme.blue), bandIn = ControlSpec("In", Theme.yellow)
+    private static let noShape = ControlSpec(" ", .clear)          // keeps the knob rows level across the bands
+
+    static let eq: [Column] = [
+        ("LF/HPF", [knob("Q"), shape, knob("Freq"), knob("Gain"), bandIn]),
+        ("LMF/MF", [knob("Q"), noShape, knob("Freq"), knob("Gain"), bandIn]),
+        ("HMF/LVL", [knob("Q / In"), noShape, knob("Freq / Out"), knob("Gain"), bandIn]),
+        ("HF/LPF", [knob("Q"), shape, knob("Freq"), knob("Gain"), bandIn]),
+    ]
+    static let dynamics: [Column] = [("", [knob("Knee"), knob("Ratio")]), ("", [knob("Attack"), knob("Release")]),
+                                     ("", [knob("Gain"), knob("Thresh")])]
+
+    /// Channel Select and the edit/display switches, shared by both sections (Dynamics adds the key switches).
+    static func edit(_ a: UInt8) -> [[ControlSpec]] {
+        func key(_ label: String, _ b: UInt8, _ color: Color = Theme.green) -> ControlSpec { MainLayout.key(label, a, b, color) }
+        let keys = a == dynSection ? [key("Ext Key", 0x39), key("Key Lstn", 0x3A)] : []
+        return [[key("Lock", 0x04), key("Save", 0x08), key("L", 0x07), key("C", 0x09), key("R", 0x0B)],
+                [key("Save As", 0x03), key("Ls", 0x0C), key("LFE", 0x0D), key("Rs", 0x0E)],
+                [key("Link", 0x06), key("Sel·Link·Byp", 0x14, Theme.blue)],
+                keys + [key("Auto", 0x12), key("Safe", 0x13)],
+                [key("Compare", 0x11), key("Window", 0x10)],
+                [key("Cycle", 0x02, Theme.blue), ControlSpec("Bypass", Theme.yellow),
+                 key("Page", a == dynSection ? 0x1E : 0x43, Theme.yellow)]]
+    }
+}
+
 /// Human titles for actions (the profile stores the bridge's action names).
 func title(_ action: Action?) -> String {
     guard let action else { return "Nothing" }

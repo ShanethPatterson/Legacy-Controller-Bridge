@@ -28,6 +28,12 @@ struct ConsoleCanvas: View {
                 TemplateView(title: "Strip · bottom", rows: StripLayout.bottom)
                 if model.profile.prefs.units.contains(where: mainUnitModels.contains) { MainSectionsView() }
             }
+            if model.profile.prefs.units.contains(where: mainUnitModels.contains) {
+                HStack(alignment: .top, spacing: 16) {
+                    PluginSectionView(title: "DYNAMICS", display: "DYNAM", columns: PluginLayout.dynamics, edit: PluginLayout.edit(dynSection))
+                    PluginSectionView(title: "EQ", display: "EQ", columns: PluginLayout.eq, edit: PluginLayout.edit(eqSection))
+                }
+            }
         }
         .padding(20)
     }
@@ -105,6 +111,29 @@ struct MainSectionsView: View {
             }
             if sections.contains(.transport) {
                 PanelSection(title: "TRANSPORT") { HStack(spacing: 16) { ForEach(MainLayout.transport) { ControlView(control: $0, big: true) } } }
+            }
+        }
+    }
+}
+
+/// An EQ or Dynamics section: knob columns, then the display and the shared switch block.
+private struct PluginSectionView: View {
+    let title: String, display: String, columns: [PluginLayout.Column], edit: [[ControlSpec]]
+    var body: some View {
+        PanelSection(title: title) {
+            HStack(alignment: .top, spacing: 14) {
+                ForEach(columns.indices, id: \.self) { i in
+                    VStack(spacing: 10) {
+                        if !columns[i].title.isEmpty { Text(columns[i].title).font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.ink).fixedSize() }
+                        ForEach(columns[i].controls) { ControlView(control: $0) }
+                    }
+                    .padding(8)
+                    .background(Theme.inset.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ControlView(control: ControlSpec(display, .clear, .display))
+                    ForEach(edit.indices, id: \.self) { r in HStack(spacing: 8) { ForEach(edit[r]) { ControlView(control: $0) } } }
+                }
             }
         }
     }

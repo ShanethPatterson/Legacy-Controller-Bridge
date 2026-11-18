@@ -385,3 +385,18 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(stored?.layouts[0].tracks.first == "T5" && stored?.layouts[0].tracks[24] == "T29")
     }
 }
+
+@Suite struct SectionSwitches {
+    /// EQ/DYN switches the bridge doesn't drive (Lock, Save, Compare, Page …) take main-unit bindings; Bypass stays fixed.
+    @Test func undrivenSwitchesAreProgrammable() {
+        var profile = Profile()
+        profile.main[Address(eqSection, 0x04)] = SwitchBinding([.press: .transport(transportPlay)])
+        profile.main[Address(eqSection, sectionBypass)] = SwitchBinding([.press: .transport(transportPlay)])
+        let h = Harness(profile: profile)
+        h.press(M, eqSection, 0x04)
+        #expect(h.sent.filter { $0.first == transportLead }.count == 1)
+        h.sent.removeAll()
+        h.press(M, eqSection, sectionBypass)
+        #expect(h.sent.allSatisfy { $0.first != transportLead })
+    }
+}
