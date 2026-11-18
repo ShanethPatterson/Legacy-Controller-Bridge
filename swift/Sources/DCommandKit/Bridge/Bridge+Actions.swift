@@ -78,11 +78,12 @@ extension Bridge {
     func stripAction(_ action: Action, _ strip: Strip) {
         guard case .track(let track) = action else { return tap(action, Address(UInt8(strip.index), 0)) }
         if track == .sendsOnFaders, let current = sendsObj { return toggleSends(current) }   // from any strip: back
-        if track == .folderSpill, layout != nil, activeLayout == nil { return setLayout(nil) }   // end the spill
+        if [.folderSpill, .groupSpill].contains(track), layout != nil, activeLayout == nil { return setLayout(nil) }   // end the spill
         guard let obj = objectFor(strip), surface.ready else { return }
         switch track {
         case .sendsOnFaders: toggleSends(obj)
         case .folderSpill: folderSpill(obj)
+        case .groupSpill: groupSpill(obj)
         case .folderOpen: surface.sendControl(obj, paramFolderOpen, 1, flags: controlFlagsZero)
         case .automation, .trim: stripAutoSwitch(obj, trim: track == .trim, backward: held.contains("modifier.shift"))
         default:

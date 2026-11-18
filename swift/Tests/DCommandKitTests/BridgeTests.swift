@@ -549,3 +549,20 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(h.units[F]!.meters[0]!.1 < peak)
     }
 }
+
+@Suite struct GroupSpill {
+    @Test func spillsTheTracksSharingTheGroupColour() {
+        var profile = Profile()
+        profile.strip[switchSolo] = SwitchBinding([.press: .track(.groupSpill)])
+        let h = Harness(profile: profile)
+        for t in 1...tracks { h.eucon(obj(t), paramGroupColor, Int32(noGroupColor)) }
+        for t in [17, 18, 19, 20] { h.eucon(obj(t), paramGroupColor, -15448225) }
+        h.press(F, 1, switchSolo)                                          // track 2: in no group, nothing happens
+        #expect(h.bridge.layout == nil)
+        h.press(M, 2, switchSolo)                                          // strip 19 = track 19
+        let shown = h.bridge.bankStrips.compactMap { h.bridge.objectFor($0) }
+        #expect(shown == [obj(19), obj(17), obj(18), obj(20)])
+        h.press(M, 2, switchSolo)                                          // again: back
+        #expect(h.bridge.layout == nil)
+    }
+}

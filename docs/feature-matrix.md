@@ -166,7 +166,8 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 |---|---|---|---|---|
 | Track name (6 chars) | ✅ [DC 40] | ✅ S1 OLED [S1 38] | ✅ | status messages when no data |
 | Display modes (track #, group, headroom) | ✅ [DC 40, 47] | ✅ track numbers [S1 38][UES 152] | ⬜ | |
-| Group ID / GRP LED | ✅ [DC 41] | ✅ App Group ID [AC 27] | ⬜ | EUCON data not decoded |
+| Group ID / GRP LED | ✅ [DC 41] | ✅ App Group ID [AC 27] | ⛔ | data decoded (param 29 = group colour); GRP LED address unknown: switch test mode |
+| Group spill | ✅ CF Groups [DC 127] | ✅ [UES 76–77] | 🔶 | `track.group_spill`: tracks sharing the group colour |
 | Track colour on surface | — | ✅ S6 strips [S6 1]; S1 Track Color keys [S1 45] | — | no colour hardware |
 | Layout breaks / layouts by track colour | — | ✅ S6 Display Breaks On Track Color [S6 47] | 🔶 | layouts by colour follow recolouring; param 27 HYPOTHESIS |
 | Display sleep / brightness | ✅ [DC 138–139] | ✅ [UES 157, 160] | ⬜ | maybe console firmware |

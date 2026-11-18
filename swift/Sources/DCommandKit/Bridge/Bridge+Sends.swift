@@ -92,6 +92,14 @@ extension Bridge {
         }
     }
 
+    /// The tracks sharing this track's group (param 29: the group colour), this one first.
+    func groupSpill(_ obj: UInt32) {
+        guard let color = controls[obj]?[paramGroupColor], color != noGroupColor else {
+            return Log.write(.info, "bridge", "group spill: \(names[obj] ?? "?") is in no group")
+        }
+        spill(obj, surface.trackObjects.sorted { $0.key < $1.key }.map(\.value).filter { $0 != obj && controls[$0]?[paramGroupColor] == color })
+    }
+
     /// The master and its members side by side at the sendsAlign end.
     private func spill(_ master: UInt32, _ members: [UInt32]) {
         let spill = Array(([master] + members).prefix(bankStrips.count)).map(Optional.some)

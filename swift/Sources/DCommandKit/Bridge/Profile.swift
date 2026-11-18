@@ -7,7 +7,7 @@ import Foundation
 
 public enum TrackAction: String, CaseIterable, Sendable {
     case mute, solo, select, rec, input, automation, trim
-    case sendsOnFaders = "sends_on_faders", folderSpill = "folder_spill", folderOpen = "folder_open"
+    case sendsOnFaders = "sends_on_faders", folderSpill = "folder_spill", folderOpen = "folder_open", groupSpill = "group_spill"
 }
 
 public enum Action: Hashable, Sendable {
