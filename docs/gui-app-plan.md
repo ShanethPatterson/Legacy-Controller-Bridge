@@ -58,7 +58,15 @@ Feature list: `docs/roadmap.md`.
 2. Mappings beyond main-unit switches: strip switches, encoder modes, section switches.
 3. A synthesized handshake (`docs/handshake-synthesis.md`), so the app need not ship or find a private iPad capture.
 
-## Swift port (later)
+## Swift port (started 2026-11-18, user: "port the engine to Swift first")
+
+`swift/` is a Swift package: `DCommandKit` (the engine) + `dcommand` (CLI, like `python -m bridge`) + Swift Testing
+tests ported from `tests/`. Order: pure leaf modules (constants, taper, text, meters, D-Command codec, unit state,
+events) → EUCON framing and handshake → BPF raw socket → console session/worker → EUCON server + Bonjour → bridge
+logic (hardware, profile, gestures, strips, encoders, sections, sends, soft keys) → CLI. The Python bridge stays the
+reference until both behave identically on recorded dumps (`tools/sync_check.py` replays).
+
+## Swift port (original plan)
 
 The pieces map directly: BPF raw socket (`ioctl` + `read` via Darwin), the D-Command codec and session, EUCON
 framing and server (Network.framework), Bonjour (`NetService`/`NWListener` instead of `dns-sd`). Port module by module
