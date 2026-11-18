@@ -15,7 +15,7 @@ from bridge.automation import next_auto
 from bridge.bridge import Bridge
 from bridge.constants import (
     AUTO_LATCH, AUTO_READ, CUSTOM_FADER_LEDS, KNOB_GROUP, KNOB_KIND_POSITION, KNOB_KIND_VALUE, LABEL_SUB_NAME,
-    SWITCH_SENDS, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
+    PARAM_FOLDER_MEMBER, PARAM_FOLDER_OPEN, SWITCH_SENDS, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT,
     PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
@@ -236,6 +236,14 @@ class GestureSwitches(BridgeCase):
         self.wait(0.04)
         self.assertEqual(self.transports(), [TRANSPORT_STOP])
 
+    def test_instant_single_and_double(self):
+        self.bridge.gesture_map[self.PLAY]["instant"] = True
+        self.press(M, *self.PLAY)
+        self.assertEqual(self.transports(), [TRANSPORT_PLAY])              # no wait for the double window
+        self.press(M, *self.PLAY)
+        self.wait(0.04)
+        self.assertEqual(self.transports(), [TRANSPORT_PLAY, TRANSPORT_STOP])
+
     def test_hold_fires_once_and_release_adds_nothing(self):
         self.console(Switch(M, *self.PLAY, True))
         self.wait(0.07)
@@ -289,6 +297,26 @@ class SendsOnFaders(BridgeCase):
         self.assertIsNone(self.bridge.sends.obj)
         self.assertFalse(any(self.led(M, *a) for a in CUSTOM_FADER_LEDS))
         self.assertEqual(self.bridge.object_for(M, 0), obj(17))
+
+
+class FolderSpill(BridgeCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.bridge.from_eucon(obj(10), PARAM_FOLDER_OPEN, 1)
+        for member in (11, 12):
+            self.bridge.from_eucon(obj(member), PARAM_FOLDER_MEMBER, 2)
+
+    def test_spill_folder_and_members_at_the_right_end_and_back(self):
+        self.run_async(self.bridge.strip_action("track.folder_spill", F, 9))     # track 10's strip
+        self.assertEqual([self.bridge.object_for(M, s) for s in (4, 5, 6, 7)], [None, obj(10), obj(11), obj(12)])
+        self.assertIsNone(self.bridge.object_for(F, 0))
+        self.run_async(self.bridge.strip_action("track.folder_spill", M, 0))     # any strip, even a blank one
+        self.assertEqual(self.bridge.object_for(F, 9), obj(10))
+
+    def test_closed_folder_is_opened_first(self):
+        self.bridge.from_eucon(obj(10), PARAM_FOLDER_OPEN, 0)
+        self.run_async(self.bridge.strip_action("track.folder_spill", F, 9))
+        self.assertEqual(self.controls_sent(PARAM_FOLDER_OPEN), [(obj(10), 1)])
 
 
 class SoftKeysByLabel(BridgeCase):

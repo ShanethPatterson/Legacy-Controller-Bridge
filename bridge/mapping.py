@@ -36,9 +36,10 @@ SOFTKEY_PREFIX = "softkey."               # "softkey.<bank>.<key>", hex, e.g. "s
 SOFTKEY_LABEL_PREFIX = "softkey:"         # "softkey:<label>", the EuControl soft key with that label, e.g. "softkey:Save"
 HELD_ACTIONS = ("do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd")
 BANK_ACTIONS = ("bank.left", "bank.right", "nudge.left", "nudge.right")
-GESTURES = ("press", "double", "hold")
+GESTURES = ("press", "double", "hold", "instant")   # instant: true = the single fires at once even with a double
 TRACK_ACTIONS = ("track.mute", "track.solo", "track.select", "track.rec", "track.input", "track.automation",
-                 "track.trim", "track.sends_on_faders")   # strip switches: act on that strip's track
+                 "track.trim", "track.sends_on_faders", "track.folder_spill",
+                 "track.folder_open")          # strip switches: act on that strip's track
 ACTIONS = (*TRANSPORT_ACTIONS, *TRANSPORT_HOLD_ACTIONS, *AUTOMATION_ACTIONS, "automation.trim", "solo_clear",
            *HELD_ACTIONS, *BANK_ACTIONS, *TRACK_ACTIONS)
 
@@ -84,7 +85,8 @@ DEFAULT_MAPPING: dict[Address, str] = _defaults()
 DEFAULT_STRIP: dict[int, str] = {SWITCH_MUTE: "track.mute", SWITCH_SOLO: "track.solo", SWITCH_SELECT: "track.select",
                                  SWITCH_REC_ENABLE: "track.rec", SWITCH_INPUT_MONITOR: "track.input",
                                  SWITCH_AUTO_MODE: "track.automation", SWITCH_AUTO_TRIM: "track.trim"}
-DEFAULT_STRIP_GESTURES: dict[int, dict[str, str]] = {SWITCH_SENDS: {"double": "track.sends_on_faders"}}
+DEFAULT_STRIP_GESTURES: dict[int, dict] = {SWITCH_SENDS: {"double": "track.sends_on_faders", "instant": True},
+                                           SWITCH_SELECT: {"double": "track.folder_spill", "instant": True}}
 MAIN, STRIP = "main_unit", "strip"
 DEFAULTS = {MAIN: DEFAULT_MAPPING, STRIP: DEFAULT_STRIP}
 DEFAULT_GESTURES = {MAIN: {}, STRIP: DEFAULT_STRIP_GESTURES}
@@ -112,7 +114,10 @@ def _entries(path: str | Path, section: str) -> dict:
         for gesture, action in binding.items():
             if gesture not in GESTURES:
                 raise ValueError(f"{path}: unknown gesture {gesture!r} for {key}; known: {', '.join(GESTURES)}")
-            if not (action == NONE or is_action(action)):
+            if gesture == "instant":
+                if not isinstance(action, bool):
+                    raise ValueError(f"{path}: 'instant' for {key} must be true or false")
+            elif not (action == NONE or is_action(action)):
                 raise ValueError(f"{path}: unknown action {action!r} for {key}; known: {', '.join(ACTIONS)}, "
                                  f"{SOFTKEY_LABEL_PREFIX}<label> or {SOFTKEY_PREFIX}<bank>.<key> (hex)")
         out[address] = binding
@@ -135,7 +140,7 @@ def load_gestures(path: str | Path | None, section: str = MAIN) -> dict:
     gestures = {s: dict(g) for s, g in DEFAULT_GESTURES[section].items()}
     for switch, binding in (_entries(path, section) if path else {}).items():
         merged = {**gestures.get(switch, {}), **{g: a for g, a in binding.items() if g != "press"}}
-        gestures[switch] = {g: a for g, a in merged.items() if a != NONE}
+        gestures[switch] = {g: a for g, a in merged.items() if a not in (NONE, False)}
     return {s: g for s, g in gestures.items() if g}
 
 

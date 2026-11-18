@@ -1,5 +1,6 @@
 """Single / double / hold presses of switches whose mapping uses double or hold. Other switches never pass through
-here, so they keep firing on the press itself with no added latency."""
+here, so they keep firing on the press itself with no added latency. "instant" keeps that for a switch with a double
+too: the single fires at once, and a quick second press runs the double instead of a second single."""
 
 from __future__ import annotations
 
@@ -31,6 +32,9 @@ class Gestures:
             timer.cancel()
         if switch in self.consumed:
             self.consumed.discard(switch)
+        elif "double" in kinds and "instant" in kinds:
+            self.fire(switch, "press")
+            self.single[switch] = self.loop.call_later(self.double_s, self.single.pop, switch, None)
         elif "double" in kinds:
             self.single[switch] = self.loop.call_later(self.double_s, self._single, switch)
         else:

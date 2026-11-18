@@ -14,10 +14,10 @@ import time
 
 from bridge.automation import Automation
 from bridge.constants import (
-    APP_NAME_PLACEHOLDERS, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED,
-    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, IDLE_LEDS, PARAM_AUTOMATION, PARAM_FADER,
+    APP_NAME_PLACEHOLDERS, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_FOLDER, CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED,
+    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, IDLE_LEDS, PARAM_AUTOMATION, PARAM_FADER, PARAM_FOLDER_MEMBER, PARAM_FOLDER_OPEN,
     PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE,
-    PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, RENUMBER_REPAINT_S,
+    PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, FOLDER_OPEN_WAIT_S, RENUMBER_REPAINT_S,
     SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON,
     STRIP_KNOB_ROWS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SYNC_REFRESH_S, TEXT_CELL_CHARS,
 )
@@ -66,6 +66,7 @@ class Bridge:
         self.controls: dict[int, dict[int, int]] = {}   # object -> param -> last EuControl value (repaint on bank)
         self.meter_inputs: dict[int, dict[str, int]] = {}   # object -> latest left/right/gr/clip values
         self.bank_offset = 0                           # tracks scrolled off the left edge
+        self.layout: list[int | None] | None = None    # explicit strip -> object (None = blank), e.g. a folder spill
         self.focus_obj: int | None = None              # track shown in the EQ/DYN sections (EUCON param 17)
         self.status: tuple[str, ...] | None = None    # message on the name cells while there is no track data
         self.blink_on = True
@@ -199,7 +200,7 @@ class Bridge:
     def fire_strip_gesture(self, key: tuple[str, int, int], gesture: str) -> None:
         unit, strip, switch = key
         action = self.strip_map.get(switch) if gesture == "press" else self.strip_gesture_map[switch].get(gesture)
-        if action:
+        if isinstance(action, str):
             self.loop.create_task(self.strip_action(action, unit, strip))
 
     async def strip_action(self, action: str, unit: str, strip: int) -> None:
@@ -210,11 +211,18 @@ class Bridge:
         if action == "track.sends_on_faders" and self.sends.obj is not None:   # from any strip: back to tracks
             await self.sends.toggle(self.sends.obj)
             return
+        if action == "track.folder_spill" and self.layout is not None:
+            self.set_layout(None)
+            return
         obj = self.object_for(unit, strip)
         if obj is None or not self.surface.ready.is_set():
             return
         if action == "track.sends_on_faders":
             await self.sends.toggle(obj)
+        elif action == "track.folder_spill":
+            await self.folder_spill(obj)
+        elif action == "track.folder_open":
+            await self.surface.send_control(obj, PARAM_FOLDER_OPEN, 1, CONTROL_FLAGS_FOLDER)
         elif action in TRACK_PARAMS:
             if TRACK_PARAMS[action] == PARAM_MUTE:
                 self.mutes.mute_pressed(obj)
@@ -259,7 +267,7 @@ class Bridge:
 
     def fire_gesture(self, address: Address, gesture: str) -> None:
         action = self.mapping.get(address) if gesture == "press" else self.gesture_map[address].get(gesture)
-        if action:
+        if isinstance(action, str):
             self.loop.create_task(self.tap(action, address))
 
     async def tap(self, action: str, address: Address) -> None:
@@ -306,7 +314,10 @@ class Bridge:
         """The track on a strip; none while the strip shows a send."""
         if self.sends.slot(unit, strip) is not None:
             return None
-        return self.surface.track_objects.get(self.hw.index(unit, strip) + 1 + self.bank_offset)
+        i = self.hw.index(unit, strip)
+        if self.layout is not None:
+            return self.layout[i] if i < len(self.layout) else None
+        return self.surface.track_objects.get(i + 1 + self.bank_offset)
 
     def strip_of(self, track: int) -> tuple[str, int] | None:
         i = track - 1 - self.bank_offset
@@ -317,8 +328,34 @@ class Bridge:
         return next((t for t, o in self.surface.track_objects.items() if o == obj), None)
 
     def strip_for(self, obj: int) -> tuple[str, int] | None:
+        if self.layout is not None:
+            where = self.hw.strips[self.layout.index(obj)] if obj in self.layout[:len(self.hw.strips)] else None
+            return where if where and self.sends.slot(*where) is None else None
         track = self.track_for(obj)
         return self.strip_of(track) if track else None
+
+    def set_layout(self, layout: list[int | None] | None) -> None:
+        self.layout = layout
+        self.strips.paint_all()
+
+    async def folder_spill(self, folder: int) -> None:
+        """The folder and its members side by side at the sends_align end; again (any strip) to return."""
+        if self.layout is not None:
+            self.set_layout(None)
+            return
+        if not self.controls.get(folder, {}).get(PARAM_FOLDER_OPEN):     # closed members have no track numbers
+            await self.surface.send_control(folder, PARAM_FOLDER_OPEN, 1, CONTROL_FLAGS_FOLDER)
+            await asyncio.sleep(FOLDER_OPEN_WAIT_S)
+        members, track = [], self.track_for(folder)
+        while track and (o := self.surface.track_objects.get(track + len(members) + 1)) \
+                and PARAM_FOLDER_MEMBER in self.controls.get(o, {}):
+            members.append(o)
+        if not members:
+            log.info("folder spill: track %s has no folder members", track)
+            return
+        spill = [folder, *members][:len(self.hw.strips)]
+        blanks = [None] * (len(self.hw.strips) - len(spill))
+        self.set_layout(blanks + spill if self.prefs.get("sends_align", "right") == "right" else spill + blanks)
 
     def bank_range(self) -> tuple[int, int]:
         """Lowest and highest strip offset. Right-justified, a session smaller than the surface ends on the last strip

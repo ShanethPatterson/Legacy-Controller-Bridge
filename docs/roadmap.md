@@ -65,9 +65,9 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Layout pages: a layout spans several pages of strips; the console's page/bank buttons step through them
 - ⬜ Auto layouts from track colors: one layout per Pro Tools track color (needs track color, param 27, decoded)
 - ✅ Closed-folder members leave their strips (empty track number), their solo still counts for Solo Clear
-- ⬜ Folder open/close from the console (param 80 decoded, I2)
-- ⬜ Folder spill: double-click a folder's Select → folder track to one edge, its members spilled next to it (like a VCA
-  spill); press again to return
+- ✅ (offline) Folder open/close action `track.folder_open` (param 80, I2)
+- ✅ (offline) Folder spill: double-click a folder's Select → the folder and its members at one edge (membership from
+  param 81, HYPOTHESIS for nested folders); again to return. Explicit strip layouts (`Bridge.layout`) underpin it
 - ✅ Stereo right pan on the lower encoder (param 47 + touch 49, I2)
 - ⬜ High-end console ideas (S6, DiGiCo, RIVAGE, dLive): `docs/console-research.md` (in progress)
 - ⬜ Nearly every behavior is an assignable action; simple defaults, deep customization

@@ -15,7 +15,8 @@ write.
 
 - **Gestures:** a value may be an object instead of an action: `{"press": "transport.play", "double":
   "transport.stop", "hold": "transport.loop"}`. Switches without `double` or `hold` act on the press itself; with
-  `double` the single press waits `DOUBLE_PRESS_S` (0.3 s) for a second one; `hold` fires after `HOLD_S` (0.6 s).
+  `double` the single press waits `DOUBLE_PRESS_S` (0.3 s) for a second one, unless `"instant": true`: then the single
+  fires at once and a quick second press runs the double instead; `hold` fires after `HOLD_S` (0.6 s).
 - **Keys** are switch addresses `"a/b"` in hex. The console's switch test mode shows the same address as `rgn`/`id` in
   decimal, and `docs/dcommand-switch-map.md` lists every surveyed switch with its printed label.
 - **Values** are action names. `"none"` unassigns a default. An unknown action or a malformed address stops the bridge
@@ -49,7 +50,9 @@ labels do not match your EuControl assignments). The six Func keys `1f/18`–`1f
            "46": "track.automation", "4c": "track.trim"}}
 ```
 
-`track.sends_on_faders` (default: double press of Sends, `22`, address unconfirmed) puts that track's sends a–h on the
+`track.folder_spill` (default: instant double press of Select) shows a folder and its members side by side at the
+`sends_align` end (opening the folder first if needed), again from any strip to return; `track.folder_open` toggles
+the folder. `track.sends_on_faders` (default: instant double press of Sends, `22`, address unconfirmed) puts that track's sends a–h on the
 8 faders at the `sends_align` end; the same action from any strip returns to tracks. Track actions act on that strip's track (Do to All / Option ganging included); a switch's LED shows the state its
 action toggles, so remapping moves the light with it. Any main-unit action also works on a strip switch, and strip
 switches take the same `{"press", "double", "hold"}` gestures.

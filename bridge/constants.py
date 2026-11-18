@@ -125,6 +125,9 @@ CONTROL_FLAGS_SURFACE = bytes.fromhex("000003")   # flags the iPad used on fader
 PARAM_FADER = 9
 PARAM_FADER_TOUCH = 12
 PARAM_TRACK_NUMBER = 30                # 0x86 text: track number of an object (object ids are per connection)
+PARAM_FOLDER_OPEN = 80                 # folder track: 1 open / 0 closed; a surface tap toggles it (I2)
+PARAM_FOLDER_MEMBER = 81               # only folder members carry it (2 open, 3 closed; I2). HYPOTHESIS: members of one
+                                       # folder are the run of tracks right after it that carry it
 TEXT_LEAD = 0x86
 # Track list: 84 01 00 01 | u32 length | u32 count | u32 count | u32 count*4 | count x u32 object id. CONFIRMED: sent
 # whenever the set of tracks changes; a deleted or inactive track's object leaves it, a re-activated track comes back
@@ -174,6 +177,7 @@ CONTROL_FLAGS_TAP = {PARAM_MUTE: bytes.fromhex("000001"), PARAM_SOLO: bytes.from
                      PARAM_SELECT: bytes.fromhex("000003"), PARAM_REC_ENABLE: bytes.fromhex("000002"),
                      PARAM_INPUT_MONITOR: bytes.fromhex("000003")}   # flags the iPad used (E5, E11)
 CONTROL_FLAGS_AUTOMATION = bytes.fromhex("110110")                  # E11
+CONTROL_FLAGS_FOLDER = bytes(3)                                     # iPad folder icon: 82 000000 [obj] 50 1 (I2)
 AUTO_OFF, AUTO_READ, AUTO_TOUCH, AUTO_LATCH, AUTO_WRITE = 0x00, 0x01, 0x02, 0x04, 0x0C   # E11; Write by order only
 AUTO_TOUCH_LATCH = 0x08
 AUTO_TRIM_BIT = 0x20
@@ -255,7 +259,8 @@ EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console
 SYNC_REFRESH_S = 1.0                  # full repaint of every strip from EuControl's state (bridge/strips.py)
 DOUBLE_PRESS_S = 0.3                  # second press within this = double press (switches that map one)
 HOLD_S = 0.6                          # held this long = press and hold (switches that map one)
-RENUMBER_REPAINT_S = 0.2              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
+RENUMBER_REPAINT_S = 0.2
+FOLDER_OPEN_WAIT_S = 0.3              # opening a folder before a spill: wait for its members' track numbers              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
 
 # --- D-Command EQ section (D-CMD-M, addr_a 0x1A; live survey 13:09–13:12, docs/protocol-dcommand.md) ---
