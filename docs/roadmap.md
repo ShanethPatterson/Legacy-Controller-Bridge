@@ -16,11 +16,11 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 ## Soft keys
 - ✅ Soft keys by **label** (offline-tested; press needs a live check): the bridge learns EuControl's soft keys (labels, lights) and maps a console switch to one
   by name, e.g. `"1e/05": "softkey:Save"`; the switch LED mirrors the key's light (no per-key logic)
-- 🔨 Grid paging: reach a labelled key on any of EuControl's grid pages (`00 13 a2`, icon registration `88`) —
-  verify with EuControl pointed at the bridge
+- 🔶 Grid paging: `softkey.page.N` sends `00 13 a2 00 [page]` (Swift, HYPOTHESIS); icon registration `88` not sent —
+  verify with EuControl pointed at the bridge (docs/console-test-plan.md)
 - ⬜ The D-Command's own soft keys (soft key section, Func keys) assignable in the app, with their 6-char displays
   showing the assigned key's label
-- ⬜ Auto-match D-Command soft keys to EuControl soft keys of the same name
+- ✅ (offline, Swift app) Auto-match D-Command soft keys to EuControl soft keys of the same name (labels of the grid page shown)
 - ⬜ Default assignment set shipped with the app
 - ⬜ Importable EuControl soft-key page with everything the defaults need on one page (needs an EuControl export file to
   learn the format)
@@ -39,8 +39,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Custom plug-in maps in the GUI app: for plug-ins EuControl doesn't map to the EQ/Dynamics pages (e.g. Acustica,
   an EQ with unmapped parameters), assign the plug-in's parameters to the EQ/DYN section knobs and switches (parameter names
   and pages decoded, I1)
-- ⬜ Auto-generate plug-in maps by matching parameter names ("mid low gain", "mid high gain", "threshold") to the
-  console's EQ/Dynamics controls; the user reviews and adjusts (names available, I1)
+- 🔶 Auto-generate plug-in maps by matching parameter names to the console's EQ/Dynamics roles: matcher done and tested
+  on EQ3 7-Band / IVORY5 / bx_console names (`PluginMaps.swift`); driving the Inserts page from the bridge still to build
 - ⬜ EQ/DYN Page switch shows "Page n/m" on the section display: our maps define their own pages; for EuControl's
   own mappings the page count must come from EuControl (look in I1)
 - ⬜ Per-plug-in "main control" on the strip encoder when the encoders show inserts: one chosen parameter per plug-in
@@ -55,14 +55,14 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Per-strip meter modes, peak/clip hold times (Metering page)
 
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)
-- ⬜ One self-contained Swift app: UI and console engine in one (Python bridge = reference until ported)
-- ⬜ Console skeleton editor: zoom into sections, real printed labels, click a control to program it
+- ✅ (offline) One self-contained Swift app: engine ported (`swift/`, parity with Python on the recorded session), SwiftUI app runs it in-process
+- 🔶 Console skeleton editor: units from prefs, strip templates, soft keys / session / transport with real labels; hover = action, click = inspector (EQ/DYN/global sections still to draw)
 - ✅ Per-control single press, double press, press and hold (main-unit switches, `bridge/gestures.py`)
 - ✅ Strip template: strip switches programmable once for all strips, with gestures; LEDs follow the action
 - ⬜ Light commands; configurable metering
 - ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
-- ⬜ Custom fader layouts: any order, blank faders anywhere
-- ⬜ Layout pages: a layout spans several pages of strips; the console's page/bank buttons step through them
+- ✅ (offline, Swift) Custom fader layouts: tracks by name, blanks, pages; `layout.N` recall/toggle, `layout.store.N` (map to a hold); app page with drag and drop
+- ✅ (offline, Swift) Layout pages: Bank steps through a layout longer than the surface
 - ⬜ Auto layouts from track colors: one layout per Pro Tools track color (needs track color, param 27, decoded)
 - ✅ Closed-folder members leave their strips (empty track number), their solo still counts for Solo Clear
 - ✅ (offline) Folder open/close action `track.folder_open` (param 80, I2)
