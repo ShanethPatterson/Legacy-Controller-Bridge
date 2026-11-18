@@ -7,8 +7,8 @@ from collections.abc import Iterator
 
 from bridge.constants import (
     GR_OBJECT_BASE, GR_TOP_BIT, GR_UNITS_PER_DB, GR_UNITY, LEVEL_BYTE_ANCHORS, LEVEL_CLIP_FLAG, LEVEL_COUNT_OFFSET,
-    LEVEL_ENTRIES_OFFSET, LEVEL_ENTRY_LEN, LEVEL_SAMPLE_OFFSETS, METER_CLIP_BIT, METER_RECORD_LEAD, METER_RECORD_LEN,
-    METER_SEGMENT_ANCHORS, SECTION_GR_SCALE_DB, SECTION_GR_SHIFT, SECTION_OUTPUT_SCALE_DB,
+    LEVEL_ENTRIES_OFFSET, LEVEL_ENTRY_LEN, LEVEL_SAMPLE_OFFSETS, METER_CLIP_BIT, METER_GREEN_SEGMENTS,
+    METER_RECORD_LEAD, METER_RECORD_LEN, METER_SEGMENT_ANCHORS, METER_YELLOW_SEGMENTS, SECTION_GR_SCALE_DB, SECTION_GR_SHIFT, SECTION_OUTPUT_SCALE_DB,
 )
 
 GR_RECORD = 0x03
@@ -44,8 +44,8 @@ def level_db(level: int) -> float | None:
     return d0 + (level - b0) * (d1 - d0) / (b1 - b0)
 
 
-def level_bits(level: int, clip: bool = False) -> int:
-    """Thermometer bitmask for a level byte, plus the Clip LED."""
+def level_bits(level: int, clip: bool = False, compact: bool = False) -> int:
+    """Thermometer bitmask for a level byte, plus the Clip LED; compact squeezes the scale into the green zone."""
     bits = (1 << METER_CLIP_BIT) if clip else 0
     db = level_db(level)
     if db is None:
@@ -55,6 +55,8 @@ def level_bits(level: int, clip: bool = False) -> int:
         if d0 <= db <= d1:
             segments = round(s0 + (s1 - s0) * (db - d0) / (d1 - d0))
             break
+    if compact:
+        segments = round(segments * METER_GREEN_SEGMENTS / METER_CLIP_BIT)
     return (1 << segments) - 1 | bits
 
 
@@ -74,7 +76,9 @@ def section_gr_bits(raw: int | None) -> int:
     return ((0xFF << (8 - lit)) & 0xFF) << SECTION_GR_SHIFT
 
 
-def gr_bits(raw: int) -> int:
-    """Gain reduction drawn top-down from just below the Clip LED (manual p.130)."""
+def gr_bits(raw: int, compact: bool = False) -> int:
+    """Gain reduction drawn top-down from just below the Clip LED (manual p.130); compact: within the yellow zone."""
     leds = min(GR_TOP_BIT + 1, round(max(0, GR_UNITY - raw) / GR_UNITS_PER_DB))
+    if compact:
+        leds = round(leds * METER_YELLOW_SEGMENTS / (GR_TOP_BIT + 1))
     return sum(1 << (GR_TOP_BIT - k) for k in range(leds))

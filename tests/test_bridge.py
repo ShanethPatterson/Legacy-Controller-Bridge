@@ -15,7 +15,7 @@ from bridge.automation import next_auto
 from bridge.bridge import Bridge
 from bridge.constants import (
     AUTO_LATCH, AUTO_READ, CUSTOM_FADER_LEDS, KNOB_GROUP, KNOB_KIND_POSITION, KNOB_KIND_VALUE, LABEL_SUB_NAME,
-    PARAM_FOLDER_MEMBER, PARAM_FOLDER_OPEN, SWITCH_SENDS, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
+    GR_UNITS_PER_DB, GR_UNITY, PARAM_FOLDER_MEMBER, PARAM_FOLDER_OPEN, SWITCH_SENDS, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT,
     PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
@@ -25,6 +25,7 @@ from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
 from bridge.eucon.server import Surface
 from bridge.hardware import Hardware
+from bridge.meters import gr_bits, level_bits
 from bridge.sections import knob_msg
 from bridge.softkeys import SoftKeys as SoftKeyStore
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
@@ -317,6 +318,17 @@ class FolderSpill(BridgeCase):
         self.bridge.from_eucon(obj(10), PARAM_FOLDER_OPEN, 0)
         self.run_async(self.bridge.strip_action("track.folder_spill", F, 9))
         self.assertEqual(self.controls_sent(PARAM_FOLDER_OPEN), [(obj(10), 1)])
+
+
+class MeterPrefs(BridgeCase):
+    def test_stereo_lr_with_gr_overlaid_on_both_columns(self):
+        self.bridge.prefs = {**self.bridge.prefs, "meter_stereo": "lr_gr"}
+        for kind, value in (("left", 0x60), ("right", 0x50), ("gr", GR_UNITY - 6 * GR_UNITS_PER_DB)):
+            self.bridge.meter_from_eucon(kind, obj(1), value)
+        left, _, right, _ = self.worker.units[F].meters[0]
+        gr = gr_bits(GR_UNITY - 6 * GR_UNITS_PER_DB)
+        self.assertEqual((left & gr, right & gr), (gr, gr))
+        self.assertEqual((left & ~gr, right & ~gr), (level_bits(0x60), level_bits(0x50)))
 
 
 class SoftKeysByLabel(BridgeCase):

@@ -292,7 +292,9 @@ Labels and readouts arrive as **`0x8e`** text (`8e [sub] [grp] [idx] …`, strle
 
 Sends page (E10, page idx 4): knob N = send letter a–h of the focused track; name `8e 67 00 N` = `"a BAND.L"` (letter +
 destination; unassigned sends show the letter only), value `8e 66 00 N` = `"   --   "` (−∞) or `"-24.4 dB"`; title
-`8e 67 06 04` = "Sends". CONFIRMED (E10 11:48:10–24). Page idx 0 = **Inserts**, see below (I1).
+`8e 67 06 04` = "Sends". CONFIRMED (E10 11:48:10–24). Page idx 0 = **Inserts**, see below (I1). No page *count* is sent while paging a plug-in (I1 11:30:11–25): per knob
+slot EuControl sends `8d 72 00 N` (1, 2 or 5; HYPOTHESIS: control type) and `8d 6e 00 N` (1 = slot used, 0 = empty, so
+a page with empty slots is the last); `8d 6c 00 00` = 1 on the slot list, 0 inside a plug-in.
 
 Sends page with real assignments (S2): knobs show exactly sends **a–h** (no i/j seen with all 10 assigned in PT);
 names follow assignment live (`a PRINT`, `b @M One L`, `c Vocal Slap` … `h BAND`), values `  0.0 dB`, ` -6.0 dB`, a

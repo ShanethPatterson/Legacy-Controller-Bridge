@@ -89,14 +89,23 @@ class Strips:
         bridge.command(unit, lambda st: st.set_text(strip, NAME_CELL, text))
 
     def meter(self, unit: str, strip: int, obj: int | None) -> None:
-        """Stereo tracks: L/R on the two columns. Mono: level left, dynamics gain reduction right (manual p.89/130)."""
+        """The two meter columns by preference. Defaults: stereo L/R; mono level left, gain reduction right (manual
+        p.89/130). Where level and GR share a column (lr_gr) both light, as on a real meter."""
         if obj is None:
             words = (0, 0, 0, 0)
         else:
-            inputs = self.bridge.meter_inputs.get(obj, {})
-            clip = bool(inputs.get("clip"))
-            right = level_bits(inputs["right"], clip) if "right" in inputs else gr_bits(inputs.get("gr", GR_UNITY))
-            words = (level_bits(inputs.get("left", 0), clip), 0, right, 0)
+            prefs, inputs = self.bridge.prefs, self.bridge.meter_inputs.get(obj, {})
+            compact, clip = prefs.get("meter_range") == "compact", bool(inputs.get("clip"))
+            level = lambda raw: level_bits(raw, clip, compact)
+            left, right = level(inputs.get("left", 0)), level(inputs.get("right", 0))
+            gr = gr_bits(inputs.get("gr", GR_UNITY), compact)
+            if "right" in inputs:
+                both = level(max(inputs.get("left", 0), inputs["right"]))
+                columns = {"lr": (left, right), "lr_gr": (left | gr, right | gr), "sum_gr": (both, gr)}
+                a, b = columns[prefs.get("meter_stereo", "lr")]
+            else:
+                a, b = {"level_gr": (left, gr), "level": (left, left), "gr": (gr, gr)}[prefs.get("meter_mono", "level_gr")]
+            words = (a, 0, b, 0)
         self.bridge.command(unit, lambda st: st.set_meter(strip, words))
 
     def main_leds(self) -> None:

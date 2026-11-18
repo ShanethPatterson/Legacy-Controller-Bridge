@@ -68,7 +68,10 @@ the bridge with an error.
 
 | Preference | Values | Behaviour |
 |------------|--------|-----------|
-| `sends_align` | `right` (default), `left` | Which end of the surface shows sends on faders |
+| `sends_align` | `right` (default), `left` | Which end of the surface shows sends on faders (and folder spills) |
+| `meter_mono` | `level_gr` (default), `level`, `gr` | Mono strip meter columns: level + gain reduction, level on both, or GR on both |
+| `meter_stereo` | `lr` (default), `lr_gr`, `sum_gr` | Stereo: L/R, L/R with GR overlaid on both columns, or the louder side + GR |
+| `meter_range` | `full` (default), `compact` | `compact`: level uses only the green segments (clip still lights), GR only the yellow |
 | `bank_align` | `left` (default), `right` | `right`: a session with fewer tracks than the 24 strips ends on strip 24, so the tracks sit next to the main unit and the left-hand strips stay empty. A bigger session banks as usual; set once track data arrives on each connection |
 | `units` | list, default `["D-CMD-F", "D-CMD-M"]` | The console units, left to right: any mix of `D-CMD-F` (16-strip fader module) and `D-CMD-M` (main unit, 8 strips); strips are numbered across them in this order. Without a main unit its controls are simply absent |
 

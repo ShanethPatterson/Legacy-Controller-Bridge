@@ -49,9 +49,9 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 
 ## Metering
 - ✅ Stereo tracks L/R on the two columns, mono level + gain reduction, clip mirrors Pro Tools
-- ⬜ Stereo option: L/R with GR overlaid on the same columns (GR hangs from the top of each column)
+- ✅ (offline) Stereo option: L/R with GR overlaid on the same columns (`meter_stereo: lr_gr`)
 - ⬜ Stereo GR (separate L/R gain reduction), if EuControl ever reports it per side
-- ⬜ Compact option: level uses only the green segments (clip still lights), GR only the yellow segment
+- ✅ (offline) Compact option `meter_range: compact`: level in the 23 green segments (clip still lights), GR in the 8 yellow
 - ⬜ Per-strip meter modes, peak/clip hold times (Metering page)
 
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)

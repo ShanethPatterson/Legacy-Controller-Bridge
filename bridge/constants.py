@@ -319,6 +319,9 @@ METER_SILENCE_CENTI_DB = -14400
 METER_SEGMENT_ANCHORS = ((-60.0, 1), (-40.0, 3), (-20.0, 10), (-16.0, 13), (-6.0, 23), (0.0, 31))
 METER_CLIP_BIT = 31
 GR_TOP_BIT = 30                        # gain reduction lights downward from just below Clip
+# Colour zones (manual p.7 meter drawing: green up to -6 dB, yellow from -6 dB to just below Clip; -6 dB lights 23
+# segments in the tone tests): bits 0-22 green, 23-30 yellow. "compact" range keeps level/GR inside one zone.
+METER_GREEN_SEGMENTS, METER_YELLOW_SEGMENTS = 23, 8
 # 9a 01 level samples: 10 01 (mono) has one 4-byte field at record offset 16, 10 02 (stereo) two (L, R at 16, 20).
 # Field = [00][level u8][? u8][? u8]; the level byte = 2 x the 0x95 byte + 1 and arrives ~8x as often.
 LEVEL_SAMPLE_OFFSETS = {0x01: (17,), 0x02: (17, 21)}   # stereo L/R order: HYPOTHESIS

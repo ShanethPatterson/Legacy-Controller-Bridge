@@ -144,9 +144,13 @@ def load_gestures(path: str | Path | None, section: str = MAIN) -> dict:
     return {s: g for s, g in gestures.items() if g}
 
 
-DEFAULT_PREFS = {"bank_align": "left", "sends_align": "right", "units": list(DEFAULT_UNITS)}
+DEFAULT_PREFS = {"bank_align": "left", "sends_align": "right", "meter_mono": "level_gr", "meter_stereo": "lr",
+                 "meter_range": "full", "units": list(DEFAULT_UNITS)}
 PREF_CHOICES = {"bank_align": ("left", "right"),   # right: a session smaller than the surface ends on the last strip
-                "sends_align": ("left", "right")}  # which end of the surface shows sends on faders
+                "sends_align": ("left", "right"),  # which end of the surface shows sends on faders
+                "meter_mono": ("level_gr", "level", "gr"),      # strip meter columns for a mono track
+                "meter_stereo": ("lr", "lr_gr", "sum_gr"),      # ... for a stereo track (lr_gr: GR over both)
+                "meter_range": ("full", "compact")}             # compact: level in the green zone, GR in the yellow
 
 
 def load_prefs(path: str | Path | None) -> dict:

@@ -54,5 +54,17 @@ class Container(unittest.TestCase):
         self.assertEqual(list(parse_clips(msg)), [("clip", 1, 0), ("clip", 2, 1)])
 
 
+class CompactRange(unittest.TestCase):
+    def test_level_stays_green_gr_stays_yellow(self):
+        from bridge.constants import GR_TOP_BIT, GR_UNITS_PER_DB, GR_UNITY, METER_CLIP_BIT, METER_GREEN_SEGMENTS
+        from bridge.meters import gr_bits, level_bits
+        full_scale = level_bits(0xFF, compact=True)
+        self.assertEqual(full_scale.bit_length(), METER_GREEN_SEGMENTS)              # 0 dBFS tops the green zone
+        self.assertTrue(level_bits(0xFF, clip=True, compact=True) >> METER_CLIP_BIT)  # clip still lights
+        deepest = gr_bits(GR_UNITY - 40 * GR_UNITS_PER_DB, compact=True)
+        self.assertEqual(bin(deepest).count("1"), 8)
+        self.assertTrue(deepest >> (GR_TOP_BIT - 7) & 1 and not deepest >> (GR_TOP_BIT - 8) & 1)
+
+
 if __name__ == "__main__":
     unittest.main()
