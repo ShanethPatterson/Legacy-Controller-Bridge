@@ -47,6 +47,10 @@ extension Bridge {
 
     func channelBack() { onChannelPage { [unowned self] in sections.tap(knobKindBack, knobGroup, 0) } }
 
+    /// EuControl's config browser on the channel knobs: Sel steps in (slot -> category -> plug-in, or a send's
+    /// destination list), B/M/P (In) commits (I1, S2). HYPOTHESIS on the console: config on/off is one tap each.
+    func channelConfig() { onChannelPage { [unowned self] in sections.tap(knobKindConfig, knobGroup, 0) } }
+
     /// Repaint one channel knob while its page is the one shown (another page's labels are not this knob's).
     func channelUpdated(_ slot: Int) {
         let strips = channelStrips()

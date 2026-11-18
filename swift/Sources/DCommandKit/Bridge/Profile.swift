@@ -17,6 +17,7 @@ public enum Action: Hashable, Sendable {
     case layout(Int), layoutStore(Int)                // custom fader layout N (1-based): recall/toggle, store
     case channel(UInt8)                               // Channel mode: EuControl knob page on the main unit's encoders
     case channelBack                                  // Channel mode: out of an open plug-in (8d 03)
+    case channelConfig                                // Channel mode: config (assign inserts / sends; In commits)
     case softkeyPage(Int)                             // show EuControl soft-key grid page N (1-based); HYPOTHESIS (S2)
 
     static let named: [String: Action] = {
@@ -29,6 +30,7 @@ public enum Action: Hashable, Sendable {
             "nudge.left": .nudge(-1), "nudge.right": .nudge(1), "layout.menu": .layoutMenu]
         for (name, page) in channelPages { out["channel." + name] = .channel(page) }
         out["channel.back"] = .channelBack
+        out["channel.config"] = .channelConfig
         for name in heldActions { out[name] = .held(name) }
         for t in TrackAction.allCases { out["track." + t.rawValue] = .track(t) }
         return out

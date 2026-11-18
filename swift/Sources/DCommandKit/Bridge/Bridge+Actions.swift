@@ -169,6 +169,8 @@ extension Bridge {
             mainLED(address, channelPage == page)
         case .channelBack:
             channelBack()
+        case .channelConfig:
+            channelConfig()
         case .layoutMenu:                                        // on, next six layouts, …, off
             let pages = (profile.layouts.count + consoleFuncKeys.count - 1) / consoleFuncKeys.count
             layoutMenuPage = layoutMenuPage.map { $0 + 1 < pages ? $0 + 1 : nil } ?? (pages > 0 ? 0 : nil)

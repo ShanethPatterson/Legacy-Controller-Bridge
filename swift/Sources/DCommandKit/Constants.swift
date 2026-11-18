@@ -253,6 +253,7 @@ public let channelPages: [String: UInt8] = ["inserts": 0, "input": 1, "dynamics"
 public let encoderSelUpper: UInt8 = 0x12, encoderBMPUpper: UInt8 = 0x18   // the upper encoder's two switches
 public let pageInserts: UInt8 = 0, pageEQ: UInt8 = 3, pageDynamics: UInt8 = 2, pageSends: UInt8 = 4
 public let knobKindParamPage: UInt8 = 0x06, knobKindBack: UInt8 = 0x03   // inside an open plug-in (I1)
+public let knobKindConfig: UInt8 = 0x07       // config mode on/off: insert / send browser (I1 11:30:33–48, S2)
 public let knobKindSlotUsed: UInt8 = 0x6E                                 // per knob: 1 = has a parameter (I1)
 public let sectionPageSwitch: [UInt8: UInt8] = [0x1A: 0x43, 0x1B: 0x1E]    // EQ / DYN Page (switch map, HYPOTHESIS strong)
 public let sectionCycleSwitch: UInt8 = 0x02     // EQ / DYN Cycle (1b/02 test mode CONFIRMED; 1a/02 HYPOTHESIS strong)

@@ -88,10 +88,10 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Plug-in bypass | ✅ [DC 66, 73] | ✅ S1 X switch [S1 44]; App In [UES 96] | ✅ | bypasses the EQ/DYN section |
 | Multi-page plug-ins (Page) | ✅ [DC 66, 68] | ✅ Page > [S1 44] | ✅ | live: "Pg n/m", EQ 3 pages, DYN 4; knobs jump to their page; console addresses unverified |
 | Plug-in window open/close | ✅ Window [DC 66, 73] | ✅ [UES 96, 149] | 🔶 | EuControl opens it with the EQ/DYN page (observed) |
-| Insert a plug-in / assign a send (Config) | ✅ Assign [DC 51–52] | ✅ [UES 99–102, 107–109] | ⬜ | config browser decoded (I1) |
+| Insert a plug-in / assign a send (Config) | ✅ Assign [DC 51–52] | ✅ [UES 99–102, 107–109] | 🔶 | `channel.config` in Channel mode: Sel steps in, B/M/P commits (not run live: changes plug-ins) |
 | Plug-in presets | ✅ Cmd + Page [DC 57] | ✅ Config [UES 96–97] | — | |
 | Plug-in settings copy / paste | ✅ [DC 58] | ✅ App [UES 103] | — | |
-| Group membership / suspend | ✅ CF Groups, Suspend [DC 48, 127] | ✅ S1 Group knob set [UES 76–77] | — | Group page exists in EuControl's list |
+| Group membership / suspend | ✅ CF Groups, Suspend [DC 48, 127] | ✅ S1 Group knob set [UES 76–77] | 🔶 | `channel.group` puts EuControl's Group page on the encoders (contents not yet seen) |
 | Track I/O assign | ✅ [DC 51–52, 105] | ✅ Input / Mix knob sets [UES 71–74] | — | |
 | Send pan | ✅ [DC 36, 39] | ✅ [UES 111] | — | |
 | Mic pre / Instrument / HEAT | ✅ [DC 36–38, 110] | ✅ [UES 75][S1 42] | — | |
