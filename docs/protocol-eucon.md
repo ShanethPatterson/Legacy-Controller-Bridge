@@ -310,6 +310,9 @@ Inserts page (I1, page idx 0; all on the shared knob page, ctx `f88d98`):
 | surface → EC | `8d 01 00 [slot] 1/0` (knob push, bracketed by touch `8d 00`) | Open that slot's plug-in: knobs become its parameters, title `8e 67 06 [slot]` = plug-in name | CONFIRMED (slot 0 → EQ3 at 11:30:11, slot 5 → IVORY5 at 11:30:21) |
 | EC → surface | `8e 67 00 N` = parameter names, 8 per page | e.g. EQ3: "High Band Freq", "High Band Gain", … ; IVORY5: "Lo_gain", "MidLo_gain", "MidHi_gain", "Hi_gain", "Input_Trim", "Output", "Lo_Q", "MidLo_Q" / … / "Pre", "Lo", … "Master Bypass" | CONFIRMED |
 | surface → EC | `8d 06 00 00 [page]` | Parameter page of the open plug-in (EQ3 0–1, IVORY5 0–2); also sent with 0 around every page change | CONFIRMED (11:30:13–15, 11:30:22–24) |
+| surface → EC | `8d 06 00 00 [page]` on EuControl's **EQ page** | Steps the focused EQ plug-in's parameter pages too (EQuilibrium: 0 = Lo/Mid/Hi freq+gain, 1 = HPF/Mid/LPF, 2 = slopes) | CONFIRMED (L1 2026-11-18 14:01, Swift live probe) |
+| surface → EC | `8d 06` past the last page | Shows page 0 again (pages 3–6 of a 3-page EQuilibrium all showed page 0); no page count is ever sent, so count by stepping until page 0's labels return | CONFIRMED (L1 14:01:16–19) |
+| surface → EC | showing a knob page (`8d 01 01 [page]`) | Resets that page to parameter page 0 (EQ page 1 → Dynamics → EQ showed page 0) | CONFIRMED (L1 14:02:07–08) |
 | surface → EC | `8d 03 00 00 1/0` | Back from the plug-in to the slot list | CONFIRMED (11:30:17.9, 29.9) |
 | surface → EC | `8d 02 00 N [value]` | Parameter knob gesture, absolute 0..999 as on the EQ page | CONFIRMED (11:30:25–28) |
 | surface → EC | `8d 07 00 00 1/0` | Config mode on/off | CONFIRMED (11:30:33, 48.1) |

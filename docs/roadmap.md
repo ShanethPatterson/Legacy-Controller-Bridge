@@ -41,8 +41,9 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
   and pages decoded, I1)
 - 🔶 Auto-generate plug-in maps by matching parameter names to the console's EQ/Dynamics roles: matcher done and tested
   on EQ3 7-Band / IVORY5 / bx_console names (`PluginMaps.swift`); driving the Inserts page from the bridge still to build
-- ⬜ EQ/DYN Page switch shows "Page n/m" on the section display: our maps define their own pages; for EuControl's
-  own mappings the page count must come from EuControl (look in I1)
+- 🔶 EQ/DYN Page switch steps the plug-in's parameter pages and shows "Pg n/m" (6-character display): EuControl sends no
+  count, so the first press counts pages until page 0 returns; Page LED lit when there is more than one. Verified live on
+  the EQ page (EQuilibrium, 3 pages, Swift LiveTests); DYN page and the console switch addresses (1a/43, 1b/1e) unverified
 - ⬜ Per-plug-in "main control" on the strip encoder when the encoders show inserts: one chosen parameter per plug-in
   (e.g. Threshold on a compressor, Peak Reduction on an LA-2A style), with sensible defaults
 - ⬜ Plug-in swap from the console (config browser: slot → category → plug-in → In), decoded (I1)

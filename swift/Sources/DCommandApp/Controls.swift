@@ -70,7 +70,7 @@ enum MainLayout {
 }
 
 /// The EQ and Dynamics sections as on the panel (manual pp. 61–73, docs/dcommand-switch-map.md). Knobs and the switches
-/// the bridge drives itself (band In, Shape, Bypass) are fixed; the rest are programmable main-unit switches.
+/// the bridge drives itself (band In, Shape, Bypass, Page) are fixed; the rest are programmable main-unit switches.
 enum PluginLayout {
     typealias Column = (title: String, controls: [ControlSpec])
     private static func knob(_ label: String) -> ControlSpec { ControlSpec(label, Theme.blue, .knob) }
@@ -95,8 +95,7 @@ enum PluginLayout {
                 [key("Link", 0x06), key("Sel·Link·Byp", 0x14, Theme.blue)],
                 keys + [key("Auto", 0x12), key("Safe", 0x13)],
                 [key("Compare", 0x11), key("Window", 0x10)],
-                [key("Cycle", 0x02, Theme.blue), ControlSpec("Bypass", Theme.yellow),
-                 key("Page", a == dynSection ? 0x1E : 0x43, Theme.yellow)]]
+                [key("Cycle", 0x02, Theme.blue), ControlSpec("Bypass", Theme.yellow), ControlSpec("Page", Theme.yellow)]]
     }
 }
 

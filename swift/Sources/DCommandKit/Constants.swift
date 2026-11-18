@@ -242,7 +242,11 @@ public let knobKindTouch: UInt8 = 0x00, knobKindPush: UInt8 = 0x01, knobKindValu
 public let knobKindSelect: UInt8 = 0x08, knobKindIn: UInt8 = 0x09, knobKindPosition: UInt8 = 0x64
 public let knobKindEnterChannel: UInt8 = 0x0B, enterChannelGroup: UInt8 = 0x04, enterChannelValue: Int32 = 0x82
 public let knobGroup: UInt8 = 0x00, pageGroup: UInt8 = 0x01, titleGroup: UInt8 = 0x06
-public let pageEQ: UInt8 = 3, pageDynamics: UInt8 = 2, pageSends: UInt8 = 4
+public let pageInserts: UInt8 = 0, pageEQ: UInt8 = 3, pageDynamics: UInt8 = 2, pageSends: UInt8 = 4
+public let knobKindParamPage: UInt8 = 0x06, knobKindBack: UInt8 = 0x03   // inside an open plug-in (I1)
+public let knobKindSlotUsed: UInt8 = 0x6E                                 // per knob: 1 = has a parameter (I1)
+public let sectionPageSwitch: [UInt8: UInt8] = [0x1A: 0x43, 0x1B: 0x1E]    // EQ / DYN Page (switch map, HYPOTHESIS strong)
+public let maxParamPages = 16                 // stop counting a plug-in's pages here if page 0 never comes back
 public let labelSubName: UInt8 = 0x67, labelSubValue: UInt8 = 0x66
 public let knobMax = 999, knobSlots = 8, panCenter = 500
 public let ringCCWBit = 31, ringLEDs = 15     // bits 31 (CCW) down to 17 (CW); bit 24 = center

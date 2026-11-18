@@ -40,12 +40,17 @@ public final class Sections {
     var touched: [Address: Int] = [:]                             // (section, addr_b) -> slot while touched
     private var held = Set<Address>()                             // physically held now (a touch can end during a page wait)
     public private(set) var pluginNames: [UInt8: String] = [:]   // section -> focused plug-in name
+    private(set) var paramPage = 0                                     // the shown knob page's parameter page
+    private var pageCounts: [UInt8: Int] = [:]                    // section -> its plug-in's parameter pages, once counted
+    private var counting = false                                  // Page presses while counting are dropped
+    private var readouts = 0                                      // only the latest "Pg n/m" hands back to the name
     static let displayCell: UInt8 = 0x00                          // S2: EQ value text at 1a/00, DYN at 1b/00
 
     // MARK: EuControl -> state
     func onLabel(_ sub: UInt8, _ group: UInt8, _ idx: UInt8, _ s: String) {
         let slot = Int(idx), trimmed = s.trimmingCharacters(in: .whitespaces)
         if sub == labelSubName && group == titleGroup, let section = pageSection[idx] {
+            if pluginNames[section] != trimmed { pageCounts[section] = nil }   // another plug-in: count its pages again
             pluginNames[section] = trimmed
             showPluginName(section)
             return
@@ -122,6 +127,7 @@ public final class Sections {
         labels.removeAll()
         names.removeAll()
         pluginNames.removeAll()
+        pageCounts.removeAll()
     }
 
     /// EuControl shows one knob page at a time; visit Dynamics then EQ so both sections show rings and plug-in names
@@ -143,7 +149,7 @@ public final class Sections {
             channelMode = true
         }
         tap(knobKindPush, pageGroup, newPage)
-        page = newPage
+        (page, paramPage) = (newPage, 0)                  // showing a page resets its parameter page (live 2026-11-18)
         labels.removeAll()
         names.removeAll()
         after(labelWaitS) { [self] in
@@ -187,15 +193,17 @@ public final class Sections {
         }
     }
 
-    /// EQ band In and shape, and the sections' Bypass: tap EuControl's In under that knob, or the page's In.
-    /// The section switches driven here (band In, Shape, Bypass); the others are programmable main-unit switches.
+    /// The section switches driven here (band In, Shape, Bypass, Page); the others are programmable main-unit switches.
     static func handles(_ section: UInt8, _ b: UInt8) -> Bool {
-        (section == eqSection && (eqInButtons.values.contains(b) || eqModeButtons.values.contains(b))) || b == sectionBypass
+        (section == eqSection && (eqInButtons.values.contains(b) || eqModeButtons.values.contains(b)))
+            || b == sectionBypass || sectionPageSwitch[section] == b
     }
 
+    /// EQ band In and shape, and the sections' Bypass: tap EuControl's In under that knob, or the page's In.
     func press(_ section: UInt8, _ b: UInt8) {
         let inBand = eqInButtons.first { $0.value == b }?.key, shapeBand = eqModeButtons.first { $0.value == b }?.key
         guard Self.handles(section, b) else { return }
+        if sectionPageSwitch[section] == b { return nextParamPage(section) }
         ensurePage(section) { [self] in
             if section == eqSection, let band = inBand {
                 if let slot = findSlot(section, eqKnobs[band]![gain]) { tap(knobKindIn, knobGroup, UInt8(slot)) }
@@ -204,6 +212,44 @@ public final class Sections {
             } else {
                 tap(knobKindIn, titleGroup, 0)
             }
+        }
+    }
+
+    // MARK: Page switch: the plug-in's next parameter page (8d 06), "Pg n/m" on the section display
+
+    /// EuControl sends no page count; a page past the last shows page 0 again (live 2026-11-18), so the first press
+    /// steps through until page 0's labels come back.
+    private func nextParamPage(_ section: UInt8) {
+        guard !counting else { return }
+        ensurePage(section) { [self] in
+            if let count = pageCounts[section] { return showParamPage(section, (paramPage + 1) % count) }
+            counting = true
+            countPages(section, from: 1, firstPage: names) { [self] count in
+                (pageCounts[section], counting) = (count, false)
+                led(section, sectionPageSwitch[section]!, count > 1)      // lit when there is more than one page (p.66)
+                showParamPage(section, 1 % count)
+            }
+        }
+    }
+
+    private func countPages(_ section: UInt8, from page: Int, firstPage: [Int: String], done: @escaping (Int) -> Void) {
+        requestParamPage(page) { [self] in
+            names == firstPage || page >= maxParamPages ? done(page) : countPages(section, from: page + 1, firstPage: firstPage, done: done)
+        }
+    }
+
+    private func requestParamPage(_ page: Int, then done: @escaping () -> Void) {
+        send(knobMsg(knobKindParamPage, knobGroup, 0, Int32(page)))
+        paramPage = page
+        after(labelWaitS, done)
+    }
+
+    private func showParamPage(_ section: UInt8, _ page: Int) {
+        requestParamPage(page) { [self] in
+            text(section, Self.displayCell, "Pg \(page + 1)/\(pageCounts[section] ?? 1)")
+            readouts += 1
+            let readout = readouts
+            after(readoutHoldS) { [weak self] in if self?.readouts == readout { self?.showPluginName(section) } }
         }
     }
 

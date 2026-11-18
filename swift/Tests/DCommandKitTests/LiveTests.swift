@@ -144,4 +144,22 @@ struct Live {
         rig.on { $0.stripAction(.track(.sendsOnFaders), Strip(F, 0)) }
         #expect(rig.until { $0.sendsObj == nil })
     }
+
+    /// The EQ Page switch steps the focused EQ plug-in's parameter pages and shows "Pg n/m" (needs a multi-page EQ
+    /// on the focused track, e.g. EQuilibrium: 3 pages).
+    @Test func eqPageSwitch() {
+        rig.on { $0.sections.page = nil }
+        var shown: [String] = []
+        for i in 0..<4 {
+            rig.press(M, eqSection, sectionPageSwitch[eqSection]!)
+            Thread.sleep(forTimeInterval: i == 0 ? 0.9 : 0.4)        // the first press counts the pages; inside readoutHoldS
+            let display = rig.units[M]!.texts[Address(eqSection, 0x00)] ?? ""
+            let first = rig.on { $0.sections.names[0] ?? "-" }
+            shown.append("\(display) [\(first)]")
+        }
+        Log.write(.info, "live", "EQ Page presses: \(shown)")
+        #expect(shown.allSatisfy { $0.hasPrefix("Pg ") })
+        while rig.on({ $0.sections.paramPage }) != 0 { rig.press(M, eqSection, sectionPageSwitch[eqSection]!); Thread.sleep(forTimeInterval: 0.45) }
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
 }
