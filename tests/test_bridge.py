@@ -43,6 +43,7 @@ class FakeSurface:
 
     renumber = Surface.renumber
     keep_tracks = Surface.keep_tracks
+    unnumber = Surface.unnumber
     subscribed: set[int] = set()
     on_tracks_removed = None
 
@@ -170,6 +171,19 @@ class Renumbering(BridgeCase):
     def announce(self, o: int, track: int) -> None:
         self.surface.renumber(o, track)
         self.bridge.text_from_eucon(o, PARAM_TRACK_NUMBER, str(track))
+
+    def test_closed_folder_members_leave_their_strips(self):
+        """Closing a folder holding the last two tracks: both get an empty number, nothing below renumbers (I2)."""
+        self.bridge.from_eucon(obj(TRACKS), PARAM_SOLO, 1)
+        self.press(M, *BANK_RIGHT)
+        for track in (TRACKS - 1, TRACKS):
+            self.surface.unnumber(obj(track))
+            self.bridge.text_from_eucon(obj(track), PARAM_TRACK_NUMBER, "")
+        self.run_async(asyncio.sleep(RENUMBER_REPAINT_S * 2))
+        self.assertNotIn(obj(TRACKS), self.surface.track_objects.values())
+        self.assertEqual(self.bridge.bank_offset, TRACKS - 2 - 24)                 # re-clamped
+        self.press(M, *SOLO_CLEAR)                                                  # a hidden solo still clears
+        self.assertEqual(self.controls_sent(PARAM_SOLO), [(obj(TRACKS), 1)])
 
     def test_map_has_one_number_per_object(self):
         self.insert_track(6)

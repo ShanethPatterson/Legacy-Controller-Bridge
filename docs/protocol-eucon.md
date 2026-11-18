@@ -17,6 +17,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
 | E11 | `captures/ipadctl__fader17_neginf_plus12_unity.pcap` | 11:51:40–11:52:23. iPad on the Pro Tools layout, track 17 fader −∞ → +12 → unity (user narration, 11:51:49 onward). |
 | P1 | `captures/ipadctl__pt_probe1__new_delete_track_2026-11-18.pcap` (+ `.markers.jsonl`) | iPad (198.51.100.8) connected to EuControl, TEST session (32 tracks). Pro Tools driven by `tools/pt_probe.py --observe` via Accessibility; markers give each step's wall-clock window: new track (after the selected track 16), delete it. |
+| I2 | `captures/ipadctl__fader_view_knobsets_folders_2026-11-18.pcap` | From 11:35:21 (Mac clock; iPad ~9 s behind). Stereo track (obj 0x1b): right pan to center, hard right, hard left (11:36:51–11:37:09); folder "STEREO TRACK" (obj 0x19, two stereo members 0x1a/0x1b) renamed on the iPad (11:37:19), closed in Pro Tools (11:37:31), opened and closed from the iPad's folder icon (11:37:58, 11:38:05). |
 | I1 | `captures/ipadctl__inserts_page_plugins_2026-11-18.pcap` | From 11:25:04 (Mac clock; the iPad clock reads ~9 s earlier). Track 16 with plug-ins in all 10 slots. Inserts page (11:29:56), open slot a EQ3 7-Band and page its parameters (11:30:11–15), back, open slot f IVORY5 and page (11:30:21–25), turn knobs; config: slot a → plugin → Harmonic → AIR Enhancer → In (11:30:33–48). An earlier 11:20–11:24 session was not recorded. |
 | S2 | `captures/ipadctl__softkey_page_view_2026-11-18.pcap` | From 11:11:51 (Mac clock). iPad soft-key grid: "menu" key (top-left) to page 6 and back to page 1 (11:12:36, 11:12:38); then channel page → Sends, config mode, send a assigned to bus PRINT (11:14:08), level 0 → −6 dB, send b to output M One L (11:14:45), sends c–h assigned in Pro Tools (11:14:54–11:15:12). |
 | S1 | `captures/ipadctl__softkey_save_confirm_lit_2026-11-18.pcap` (+ markers) | Session made unsaved by two Loop Playback menu toggles (11:04:20–29), then the user double-tapped the iPad's Save soft key (Mac clock 11:04:49.66 / 49.92; the iPad clock reads ~9 s earlier) and reported the lights. |
@@ -194,10 +195,18 @@ confirmed D-Command fader 1 → PT and PT → motor).
 | Delete | `83 00 07 00 [obj] 00000000`, `83 00 0b 00 [obj] 00000000`, renumbering of the tracks below, list without the object | CONFIRMED (P1, P2) |
 | Make Inactive | same as delete: the `83` pair and the object leaves the list | CONFIRMED (P2) |
 | Make Active | the track returns under a **new** object id (0x22 → 0x23) | CONFIRMED (P2) |
+| Folder open/closed | param **80** on the folder track: state 1 open / 0 closed; the surface taps it (`82 … [folder] 00000050 00000001`) to toggle | CONFIRMED (I2: PT close 11:37:31; iPad open 11:37:58, close 11:38:05) |
+| Closed folder's members | their param 30 becomes **empty** text, tracks below renumber up; members also change p81 2 → 3 and p31 0 → 1 (meaning HYPOTHESIS: hidden/in closed folder). They stay in the track list. Opening restores the numbers | CONFIRMED (I2) |
+| p62 | 2 on the folder and its two stereo members, 1 on most tracks, 0 on two objects; HYPOTHESIS: channel width (stereo = 2) | HYPOTHESIS |
+| Rename from the surface | the surface sends `86 00 00 04 [obj] 00000008 [len] [strlen] [name]` (track name text, param 8) | CONFIRMED shape (I2 11:37:19.8, user renamed the folder on the iPad) |
 | `83 00 [p] 00 [obj] [u32]` | per-object state; p 07 went 0 → 1 for the new track and to 0 at delete/inactive, p 0b to 0 | shape CONFIRMED, meaning HYPOTHESIS |
 
 The bridge treats the list as the truth for which tracks exist (`Surface.keep_tracks`): deleting the last track
 renumbers nothing, so only the list shows it is gone.
+
+Stereo right pan from the surface (I2): **param 47** = absolute position 0..999 (as 44 for the left/mono pan), with
+**param 49** = right-pan touch 1/0 around each gesture (as 46 for the left). CONFIRMED (11:36:51–11:37:09: center ≈ 500,
+hard right 999, hard left ≈ 101).
 
 ## Track subscription (E11, `ipadctl__batchB__transport_rec_auto_eq_in_bypass_hpf_lpf.pcap`)
 

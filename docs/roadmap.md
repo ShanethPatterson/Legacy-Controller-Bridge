@@ -48,7 +48,12 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Console skeleton editor: zoom into sections, real printed labels, click a control to program it
 - ⬜ Per-control commands for single press, double press, press and hold; light commands; configurable metering
 - ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
-- ⬜ Custom fader layouts: any order, blank faders anywhere; folder behavior (open/close, spill)
+- ⬜ Custom fader layouts: any order, blank faders anywhere
+- ✅ Closed-folder members leave their strips (empty track number), their solo still counts for Solo Clear
+- ⬜ Folder open/close from the console (param 80 decoded, I2)
+- ⬜ Folder spill: double-click a folder's Select → folder track to one edge, its members spilled next to it (like a VCA
+  spill); press again to return
+- ⬜ Stereo right pan on the lower encoder (param 47 + touch 49 decoded, I2)
 - ⬜ High-end console ideas (S6, DiGiCo, RIVAGE, dLive): `docs/console-research.md` (in progress)
 - ⬜ Nearly every behavior is an assignable action; simple defaults, deep customization
 - ⬜ Run/stop the bridge, status, preferences (bank/sends alignment), mapping editor with learn mode

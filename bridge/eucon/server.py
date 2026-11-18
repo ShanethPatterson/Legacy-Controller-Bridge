@@ -149,6 +149,12 @@ class Surface:
             log.info("tracks removed: objects %s", ", ".join(f"{o:#x}" for o in removed))
             self.on_tracks_removed(removed)
 
+    def unnumber(self, obj: int) -> None:
+        """An empty track number: the track is inside a folder that was just closed (I2), so it has no strip. Its
+        state (mute, solo) is kept: it still counts for implied mutes and Solo Clear."""
+        for track in [t for t, o in self.track_objects.items() if o == obj]:
+            del self.track_objects[track]
+
     def renumber(self, obj: int, track: int) -> None:
         """Inserting or moving a track in Pro Tools re-sends the new numbers of every shifted track (dump 66), so an
         object's old number is dropped unless another object has already taken it."""
@@ -191,6 +197,8 @@ class Surface:
                     self.subscribed.add(obj)
                     await self.send_control(obj, PARAM_TRACK_SUBSCRIBE, 0, CONTROL_FLAGS_SUBSCRIBE)
                     await self.send_control(obj, PARAM_TRACK_ACTIVATE, 1, CONTROL_FLAGS_ACTIVATE)
+            elif param == PARAM_TRACK_NUMBER and not text:
+                self.unnumber(obj)
             self.on_text(obj, param, text)
         elif msg[0] == LABEL_LEAD:
             strlen = struct.unpack_from("!I", msg, 20)[0]
