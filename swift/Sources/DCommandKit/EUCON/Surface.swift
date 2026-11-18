@@ -23,7 +23,7 @@ public final class EuconSurface: @unchecked Sendable {
     public private(set) var trackObjects: [Int: UInt32] = [:]        // track number -> object id (per connection)
     public private(set) var softkeys = SoftKeys()
     private var subscribed = Set<UInt32>()
-    private var state: [ControlKey: Int32] = [:]                      // last value per (object, param) from EuControl
+    private var state: [ControlKey: Int32] = [:]                          // last value per (object, param) from EuControl
     private var buffer = Bytes()
     private var holding = false                                       // replying to the hello: queue what follows
     private var processing = false
@@ -42,7 +42,7 @@ public final class EuconSurface: @unchecked Sendable {
 
     /// A new data connection from EuControl: greet it. `localIP` goes into the identity reply.
     public func connect(localIP: Bytes) {
-        (ready, holding, buffer) = (false, false, [])
+        (ready, holding, buffer, app) = (false, false, [], nil)
         trackObjects.removeAll()
         subscribed.removeAll()
         state.removeAll()
@@ -54,6 +54,9 @@ public final class EuconSurface: @unchecked Sendable {
     private var localIP: Bytes = [0, 0, 0, 0]
 
     public func disconnect() { ready = false }
+
+    /// EuControl's last value for (object, param).
+    func value(_ object: UInt32, _ param: UInt32) -> Int32? { state[ControlKey(object: object, param: param)] }
 
     public func feed(_ chunk: Bytes) {
         writeDump(chunk)
@@ -90,6 +93,8 @@ public final class EuconSurface: @unchecked Sendable {
     /// Bytes `handle` reads before any text, per lead (fixed-size leads are framed whole).
     private let headerLen: [UInt8: Int] = [textLead: 20, labelLead: 24, levelStreamLead: levelEntriesOffset, trackListLead: trackListHeader,
                                            counterLead: 12, gridLabelLead: 28, meterContainerLead: 8]
+    private var app: String?
+
     private func handle(_ msg: Bytes) {
         // Length-prefixed messages can frame shorter than the fixed fields read below; never index past them.
         guard msg.count >= headerLen[msg[0]] ?? 0 else { return Log.write(.warning, "eucon", "short message: \(msg.hex)") }
@@ -119,7 +124,8 @@ public final class EuconSurface: @unchecked Sendable {
         case meterContainerLead where msg[1] == meterContainerSub:
             parseContainer(msg).forEach(onMeter)
         case counterLead where msg[1] == appNameKind && msg[2] == 0:
-            onApp(msg.string(at: 8))
+            let name = msg.string(at: 8)
+            if name != app { app = name; onApp(name) }      // EuControl repeats it on every knob-page change
         case counterLead where msg[1] == counterKind:
             onCounter(msg[2], msg.string(at: 8))
         case let lead where [counterLead, gridLabelLead, softkeyLead].contains(lead)

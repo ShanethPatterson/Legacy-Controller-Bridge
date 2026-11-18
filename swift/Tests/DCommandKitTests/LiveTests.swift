@@ -1,0 +1,147 @@
+// Live test without the console (Swift port of tools/live_test.py): the real EUCON server and Bridge against the
+// running EuControl + Pro Tools, console input simulated, console state held in memory. Each scenario puts back what
+// it changes. Use a throwaway session; EuControl must have "Avid Control-4401" as its surface; stop the real bridge.
+//   DCOMMAND_LIVE=1 swift test --filter Live
+import Foundation
+import Testing
+@testable import DCommandKit
+
+private let F = "D-CMD-F", M = "D-CMD-M"
+private let trackDataTimeoutS = 30.0, echoTimeoutS = 3.0
+private let faderTestValue: Int32 = 400                  // EUCON units, well below unity
+
+final class LiveRig: @unchecked Sendable {
+    let queue = DispatchQueue(label: "live")
+    let surface = EuconSurface()
+    let server: EuconServer
+    let units = [F: UnitState(), M: UnitState()]
+    var bridge: Bridge!
+
+    init() throws {
+        server = EuconServer(surface: surface, queue: queue)
+        let (queue, units) = (queue, units)
+        bridge = Bridge(surface: surface, hardware: try Hardware(units: defaultUnits),
+                        schedule: { delay, work in
+                            let item = DispatchWorkItem(block: work)
+                            queue.asyncAfter(deadline: .now() + delay, execute: item)
+                            return { item.cancel() }
+                        },
+                        worker: { unit, fn in fn(units[unit]!) })
+        try queue.sync { try server.start() }
+        timer.schedule(deadline: .now(), repeating: blinkHalfPeriodS)
+        timer.setEventHandler { [bridge] in bridge!.refreshStatus(); bridge!.tick() }
+        timer.resume()
+    }
+
+    private lazy var timer = DispatchSource.makeTimerSource(queue: queue)
+
+    deinit { timer.cancel(); queue.sync { server.stop() } }
+
+    func on<T>(_ work: (Bridge) -> T) -> T { queue.sync { work(bridge) } }
+
+    func until(_ timeout: Double = echoTimeoutS, _ predicate: (Bridge) -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if on(predicate) { return true }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        return on(predicate)
+    }
+
+    func press(_ unit: String, _ a: UInt8, _ b: UInt8) {
+        on { $0.fromConsole(.switch(unit: unit, a: a, b: b, pressed: true)); $0.fromConsole(.switch(unit: unit, a: a, b: b, pressed: false)) }
+    }
+
+    func hold(_ unit: String, _ address: Address, _ pressed: Bool) {
+        on { $0.fromConsole(.switch(unit: unit, a: address.a, b: address.b, pressed: pressed)) }
+    }
+
+    func state(_ strip: Int, _ param: UInt32) -> Int? { on { stripState($0, strip, param) } }
+}
+
+/// For `until` predicates, which already run on the rig's queue.
+private func stripState(_ b: Bridge, _ strip: Int, _ param: UInt32) -> Int? {
+    b.objectFor(Strip(F, strip)).flatMap { b.controls[$0]?[param] }
+}
+
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["DCOMMAND_LIVE"] != nil))
+struct Live {
+    static let rig: LiveRig = {
+        let rig = try! LiveRig()
+        precondition(rig.until(trackDataTimeoutS) { $0.status == nil && !$0.names.isEmpty },
+                     "no track data from EuControl: is its surface set to Avid Control-4401?")
+        Thread.sleep(forTimeInterval: 1)                      // let the initial state burst settle
+        return rig
+    }()
+    var rig: LiveRig { Self.rig }
+
+    @Test func mute() {
+        let before = rig.state(0, paramMute) ?? 0
+        rig.press(F, 0, switchMute)
+        #expect(rig.until { stripState($0, 0, paramMute) != before })
+        rig.press(F, 0, switchMute)
+        #expect(rig.until { stripState($0, 0, paramMute) == before })
+    }
+
+    @Test func soloAndSoloClear() {
+        rig.press(F, 1, switchSolo)
+        #expect(rig.until { !$0.mutes.soloed.isEmpty })
+        #expect(rig.until { _ in rig.units[M]!.leds[soloClear] == 1 })
+        rig.press(M, soloClear.a, soloClear.b)
+        #expect(rig.until { $0.mutes.soloed.isEmpty })
+        #expect(rig.until { _ in rig.units[M]!.leds[soloClear] == 0 })
+    }
+
+    @Test func faderMoveEchoes() {
+        guard let before = rig.state(0, paramFader), let obj = rig.on({ $0.objectFor(Strip(F, 0)) }) else {
+            Issue.record("strip 1 has no fader value"); return
+        }
+        rig.on { $0.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: true)) }
+        rig.on { $0.fromConsole(.fader(unit: F, strip: 0, position: euconToDcmd(Int(faderTestValue)))) }
+        rig.on { $0.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: false)) }
+        Thread.sleep(forTimeInterval: 0.5)
+        let echoed = rig.on { $0.surface.value(obj, paramFader) }
+        #expect(echoed.map { abs(Int($0) - Int(faderTestValue)) <= 2 } == true, "EuControl echo \(String(describing: echoed))")
+        rig.on { $0.surface.sendControl(obj, paramFader, Int32(before)) }
+        #expect(rig.until { $0.surface.value(obj, paramFader) == Int32(before) })
+    }
+
+    @Test func doToAllMute() {
+        let tracks = rig.on { Array($0.surface.trackObjects.values) }
+        let before = rig.on { b in Dictionary(uniqueKeysWithValues: tracks.map { ($0, (b.controls[$0]?[paramMute] ?? 0) != 0) }) }
+        let target = !(before[rig.on { $0.objectFor(Strip(F, 0)) }!] ?? false)
+        rig.hold(M, doToAll, true)
+        rig.press(F, 0, switchMute)
+        rig.hold(M, doToAll, false)
+        let followed = rig.until { b in tracks.allSatisfy { ((b.controls[$0]?[paramMute] ?? 0) != 0) == target || b.names[$0]?.hasPrefix("Master") == true } }
+        #expect(followed)
+        rig.on { b in
+            for o in tracks where ((b.controls[o]?[paramMute] ?? 0) != 0) != before[o] {
+                b.surface.sendControl(o, paramMute, 1, flags: controlFlagsTap[paramMute]!)
+            }
+        }
+        #expect(rig.until { b in tracks.allSatisfy { ((b.controls[$0]?[paramMute] ?? 0) != 0) == before[$0] } })
+    }
+
+    @Test func stripAutomationCycles() {
+        let before = rig.state(0, paramAutomation) ?? autoOff
+        rig.press(F, 0, switchAutoMode)
+        #expect(rig.until { stripState($0, 0, paramAutomation) == Bridge.nextAuto(before) })
+        rig.on { b in b.surface.sendControl(b.objectFor(Strip(F, 0))!, paramAutomation, Int32(before), flags: controlFlagsAutomation) }
+        #expect(rig.until { stripState($0, 0, paramAutomation) == before })
+    }
+
+    /// New in the Swift port, never run live: strip 1's sends on the faders, then back.
+    @Test func sendsOnFaders() {
+        rig.on { $0.stripAction(.track(.sendsOnFaders), Strip(F, 0)) }
+        #expect(rig.until { $0.sendsObj != nil })
+        Thread.sleep(forTimeInterval: 1)
+        let cells = rig.on { b in b.sendsStrips().map { rig.units[$0.unit]!.texts[Address(UInt8($0.index), nameCell)] ?? "" } }
+        let leds = customFaderLEDs.map { rig.units[M]!.leds[$0] ?? 0 }
+        Log.write(.info, "live", "sends on faders: name cells \(cells), Custom Fader LEDs \(leds)")
+        #expect(leds.allSatisfy { $0 == 1 })
+        #expect(cells.count == knobSlots && cells.contains { !$0.isEmpty })
+        rig.on { $0.stripAction(.track(.sendsOnFaders), Strip(F, 0)) }
+        #expect(rig.until { $0.sendsObj == nil })
+    }
+}
