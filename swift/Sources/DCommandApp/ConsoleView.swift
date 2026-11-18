@@ -218,8 +218,9 @@ struct ControlView: View {
     var body: some View {
         let selected = model.selection == control
         VStack(spacing: 3) {
-            if display { lcd(control.label).frame(width: 70) }
+            if display { lcd(liveText ?? control.label).frame(width: 70) }
             shape
+                .shadow(color: control.color, radius: lit ? 6 : 0)                  // lit on the console right now
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: selected ? 2 : 0).padding(-3))
             if !display && (control.kind == .cap || control.kind == .knob) {
                 Text(control.label).font(.system(size: 9)).foregroundStyle(Theme.ink).fixedSize()
@@ -228,6 +229,17 @@ struct ControlView: View {
         .contentShape(Rectangle())
         .onTapGesture { if control.target != .none { model.selection = control } }
         .help(control.target == .none ? control.label : summary(model.binding(for: control)))
+    }
+
+    private var mainAddress: Address? { if case .main(let a) = control.target { a } else { nil } }
+    private var mainState: UnitSnapshot? { model.profile.prefs.units.first(where: mainUnitModels.contains).flatMap { model.console[$0] } }
+    private var lit: Bool { mainAddress.flatMap { mainState?.leds[$0] } == 1 }
+
+    /// A soft key's display text on the console (bottom row over the Func keys), if any.
+    private var liveText: String? {
+        guard let a = mainAddress, let i = consoleFuncKeys.firstIndex(of: a.b), a.a == softkeyPanel,
+              let text = mainState?.texts[softkeyDisplayBottom[i]], !text.isEmpty else { return nil }
+        return text
     }
 
     @ViewBuilder private var shape: some View {
