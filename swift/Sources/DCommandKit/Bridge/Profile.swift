@@ -89,6 +89,8 @@ public struct Profile: Sendable {
     public var prefs: Prefs
     /// Custom fader layouts: tracks by name, nil = a blank fader; longer than the surface = pages.
     public var layouts: [FaderLayout] = []
+    /// Plug-in name -> which parameter each EQ / DYN knob drives, for plug-ins EuControl leaves unmapped (PluginMaps.swift).
+    public var pluginMaps: [String: [KnobRole: String]] = [:]
 
     public init(main: [Address: SwitchBinding] = Profile.defaultMain, strip: [UInt8: SwitchBinding] = Profile.defaultStrip,
                 prefs: Prefs = Prefs()) {
@@ -158,6 +160,12 @@ public struct Profile: Sendable {
         profile.layouts = (json["layouts"] as? [[String: Any]] ?? []).map {
             FaderLayout(name: $0["name"] as? String ?? "", tracks: ($0["tracks"] as? [Any] ?? []).map { $0 as? String })
         }
+        for (plugin, map) in json["plugin_maps"] as? [String: [String: String]] ?? [:] {
+            profile.pluginMaps[plugin] = Dictionary(uniqueKeysWithValues: try map.map { key, parameter in
+                guard let role = KnobRole(key: key) else { throw ConfigError(description: "\(path): bad plug-in map knob \(key) for \(plugin)") }
+                return (role, parameter)
+            })
+        }
         return profile
     }
 }
@@ -188,6 +196,7 @@ extension Profile {
             "main_unit": section(main, Self.defaultMain) { String(format: "%02x/%02x", $0.a, $0.b) },
             "strip": section(strip, Self.defaultStrip) { String(format: "%02x", $0) },
             "layouts": layouts.map { ["name": $0.name, "tracks": $0.tracks.map { $0 as Any? ?? NSNull() }] as [String: Any] },
+            "plugin_maps": pluginMaps.mapValues { map in Dictionary(uniqueKeysWithValues: map.map { ($0.key.key, $0.value) }) },
             "prefs": ["bank_align": prefs.bankAlign, "sends_align": prefs.sendsAlign, "meter_mono": prefs.meterMono,
                       "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units],
         ]

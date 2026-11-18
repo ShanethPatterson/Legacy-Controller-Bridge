@@ -170,7 +170,7 @@ struct Live {
         let slots = rig.on { b in (0..<knobSlots).map { b.sections.names[$0] ?? "" } }
         for (slot, label) in slots.enumerated() where label.count > 2 {
             nonisolated(unsafe) var result: [String]?
-            rig.on { $0.sections.readParameters(slot: slot) { result = $0 } }
+            rig.on { $0.sections.readParameters(slot: slot) { pages in result = pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty } } }
             #expect(rig.until(10) { _ in result != nil })
             let params = result ?? []
             Log.write(.info, "live", "\(label): \(params.count) parameters \(params)")
@@ -194,6 +194,29 @@ struct Live {
         Log.write(.info, "live", "touch on page 2 -> param page \(rig.on { $0.sections.paramPage }), slot \(String(describing: rig.on { $0.sections.touched[lfGain] }))")
         rig.hold(M, lfGain, false)
         #expect(found && rig.on { $0.sections.paramPage } == 0)
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
+
+    /// LF Q on a plug-in whose Lo slot shows Freq (EQuilibrium): the knob's Select flips it to Lo Q. Touch only.
+    @Test func lfQFlipsSharedSlot() {
+        Thread.sleep(forTimeInterval: 1)
+        let lfQ = Address(eqSection, eqKnobs["LF"]![0])
+        rig.hold(M, lfQ, true)
+        let found = rig.until(3) { b in b.sections.touched[lfQ].map { b.sections.names[$0] } == "Lo Q" }
+        rig.hold(M, lfQ, false)
+        #expect(found)
+        rig.on { $0.sections.page = nil; $0.sections.prime() }         // the slot shows Lo Q until EuControl's next page
+    }
+
+    /// The plug-in map driver on its own: LF Q through the Inserts page -> IVORY5 "Lo_Q" (autoMap), touch only.
+    @Test func reachMappedOpensInsert() {
+        Thread.sleep(forTimeInterval: 1)
+        nonisolated(unsafe) var knob: Int?? = nil
+        rig.on { $0.sections.reachMapped(eqSection, eqKnobs["LF"]![0]) { knob = $0 } }
+        #expect(rig.until(30) { _ in knob != nil })
+        let name = rig.on { b in (knob ?? nil).flatMap { b.sections.names[$0] } }
+        Log.write(.info, "live", "reachMapped LF Q -> knob \(String(describing: knob)) \(name ?? "-")")
+        #expect(name == "Lo_Q")
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
 }

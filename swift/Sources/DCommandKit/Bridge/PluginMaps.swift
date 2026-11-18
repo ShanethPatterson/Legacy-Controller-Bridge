@@ -9,6 +9,17 @@ public enum SectionKind: String, Sendable { case eq, dynamics }
 public struct KnobRole: Hashable, Sendable {
     public let band: String?, role: String
     public init(band: String? = nil, _ role: String) { (self.band, self.role) = (band, role) }
+
+    /// "LF.gain", "threshold": the profile's spelling.
+    public var key: String { band.map { "\($0).\(role)" } ?? role }
+    public init?(key: String) {
+        let parts = key.split(separator: ".").map(String.init)
+        switch parts.count {
+        case 2 where eqBands.contains(parts[0]) && eqRoles[parts[1]] != nil: self.init(band: parts[0], parts[1])
+        case 1 where dynRoles[parts[0]] != nil: self.init(parts[0])
+        default: return nil
+        }
+    }
 }
 
 private let bandWords: [(band: String, words: [[String]])] = [   // most specific first: "low mid" before "low"
@@ -63,27 +74,82 @@ public func autoMap(_ parameters: [String], section: SectionKind) -> [KnobRole: 
 }
 
 extension Sections {
-    /// Every parameter name of the plug-in in insert slot `slot` of the focused track, page by page: open it from the
-    /// Inserts page (knob push, bracketed by touch as the iPad does, I1), step its pages until page 0 returns (L1),
+    /// Each parameter page's names (slot -> name) of the plug-in in insert slot `slot` of the focused track: open it from
+    /// the Inserts page (knob push, bracketed by touch as the iPad does, I1), step its pages until page 0 returns (L1),
     /// then back to the slot list.
-    func readParameters(slot: Int, done: @escaping ([String]) -> Void) {
+    func readParameters(slot: Int, done: @escaping ([[Int: String]]) -> Void) {
+        open(slot) { [self] in readPages(from: 1, first: names, found: [names]) { [self] pages in close(); done(pages) } }
+    }
+
+    private func readPages(from page: Int, first: [Int: String], found: [[Int: String]], _ done: @escaping ([[Int: String]]) -> Void) {
+        requestParamPage(page) { [self] in
+            guard names != first && page < maxParamPages else { return done(found) }
+            readPages(from: page + 1, first: first, found: found + [names], done)
+        }
+    }
+
+    /// Open insert slot `slot` on the Inserts page (closing another first).
+    private func open(_ slot: Int, then done: @escaping () -> Void) {
         show(pageInserts) { [self] in
+            guard openPlugin != slot else { return done() }
+            close()
             send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))
             tap(knobKindPush, knobGroup, UInt8(slot))
             send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 0))
-            after(labelWaitS) { [self] in readPages(from: 1, first: names, found: shownNames(), done) }
+            (openPlugin, paramPage) = (slot, 0)
+            after(labelWaitS, done)
         }
     }
 
-    private func readPages(from page: Int, first: [Int: String], found: [String], _ done: @escaping ([String]) -> Void) {
-        requestParamPage(page) { [self] in
-            guard names != first && page < maxParamPages else {
-                tap(knobKindBack, knobGroup, 0)
-                return done(found)
+    /// Back from an open plug-in to the slot list.
+    func close() {
+        guard openPlugin != nil else { return }
+        tap(knobKindBack, knobGroup, 0)
+        openPlugin = nil
+    }
+
+    func knobRole(_ section: UInt8, _ b: UInt8) -> KnobRole? {
+        if section == eqSection { return eqTarget(b).map { KnobRole(band: $0.band, $0.role) } }
+        return dynKnobs.first { $0.value == b }.map { KnobRole($0.key) }
+    }
+
+    /// No EuControl page has knob b: find an insert on the focused track whose map has it (the user's, else autoMap
+    /// of its parameter names), open it at that parameter's page, and hand back the parameter's knob slot.
+    func reachMapped(_ section: UInt8, _ b: UInt8, then done: @escaping (Int?) -> Void) {
+        guard let role = knobRole(section, b) else { return done(nil) }
+        show(pageInserts) { [self] in
+            close()
+            after(labelWaitS) { [self] in
+                let inserts = (0..<knobSlots).compactMap { slot in names[slot].flatMap { $0.count > 2 ? (slot, String($0.dropFirst(2))) : nil } }
+                search(inserts[...], role, section == eqSection ? .eq : .dynamics, done)
             }
-            readPages(from: page + 1, first: first, found: found + shownNames(), done)
         }
     }
 
-    private func shownNames() -> [String] { (0..<knobSlots).compactMap { names[$0] }.filter { !$0.isEmpty } }
+    private func search(_ inserts: ArraySlice<(Int, String)>, _ role: KnobRole, _ kind: SectionKind, _ done: @escaping (Int?) -> Void) {
+        guard let (slot, plugin) = inserts.first else { return done(nil) }
+        withPages(plugin, slot) { [self] pages in
+            let parameters = pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty }
+            let map = userMap(plugin) ?? autoMap(parameters, section: kind)
+            guard let parameter = map[role],
+                  let page = pages.firstIndex(where: { $0.values.contains(parameter) }),
+                  let knob = pages[page].first(where: { $0.value == parameter })?.key else {
+                return search(inserts.dropFirst(), role, kind, done)
+            }
+            Log.write(.info, "sections", "\(role.key) -> \(plugin) \"\(parameter)\" (page \(page + 1), knob \(knob))")
+            open(slot) { [self] in
+                guard paramPage != page else { return done(knob) }
+                requestParamPage(page) { done(knob) }
+            }
+        }
+    }
+
+    /// A plug-in's parameter pages, read once per plug-in name.
+    private func withPages(_ plugin: String, _ slot: Int, _ done: @escaping ([[Int: String]]) -> Void) {
+        if let pages = pluginPages[plugin] { return done(pages) }
+        readParameters(slot: slot) { [self] pages in
+            pluginPages[plugin] = pages
+            done(pages)
+        }
+    }
 }

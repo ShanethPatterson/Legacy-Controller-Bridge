@@ -19,7 +19,6 @@ public func ringBit(_ position: Int) -> Int {
 
 private let eqBandLabel = ["LF": "lo", "LMF": "lo mid", "HMF": "hi mid", "HF": "hi"]
 private let eqRole = ["q", "freq", "gain"]
-private let toggleQBands: Set = ["LMF", "HMF"]    // EuControl EQ page: these slots toggle Freq <-> Q (E7)
 private let pageSection: [UInt8: UInt8] = [pageEQ: eqSection, pageDynamics: dynSection]
 private let freq = 1, gain = 2                    // indices into eqKnobs roles (Q, freq, gain)
 
@@ -40,11 +39,14 @@ public final class Sections {
     var touched: [Address: Int] = [:]                             // (section, addr_b) -> slot while touched
     private var held = Set<Address>()                             // physically held now (a touch can end during a page wait)
     public private(set) var pluginNames: [UInt8: String] = [:]   // section -> focused plug-in name
-    private(set) var paramPage = 0                                     // the shown knob page's parameter page
+    var paramPage = 0                                     // the shown knob page's parameter page
     private var pageCounts: [UInt8: Int] = [:]                    // section -> its plug-in's parameter pages, once counted
     private var pageLabels: [UInt8: [[Int: String]]] = [:]        // section -> each parameter page's labels, from the count
     private var counting = false                                  // Page presses while counting are dropped
     private var readouts = 0                                      // only the latest "Pg n/m" hands back to the name
+    var openPlugin: Int?                                          // Inserts page: the open insert slot (nil = slot list)
+    var pluginPages: [String: [[Int: String]]] = [:]              // plug-in name -> its parameter pages' names
+    var userMap: (String) -> [KnobRole: String]? = { _ in nil }   // the profile's map for a plug-in
     static let displayCell: UInt8 = 0x00                          // S2: EQ value text at 1a/00, DYN at 1b/00
 
     // MARK: EuControl -> state
@@ -96,15 +98,18 @@ public final class Sections {
         let labels = table ?? self.labels
         if section == eqSection, let (band, role) = eqTarget(b) {
             let prefix = eqBandLabel[band]!
-            // Lo/Hi Mid show Freq or Q in one slot (toggled by Select), so their Q knobs share the Freq slot.
-            let accepted: Set = role != "gain" && toggleQBands.contains(band) ? ["q", "freq"] : [role]
-            return labels.keys.sorted().first { slot in
-                let name = labels[slot]!
-                guard name.hasPrefix(prefix + " ") else { return false }
-                let rest = name.dropFirst(prefix.count + 1)
-                if (prefix == "lo" || prefix == "hi") && rest.hasPrefix("mid") { return false }   // "lo freq" ≠ "lo mid freq"
-                return accepted.contains(String(rest.split(separator: " ").first ?? ""))
+            func slot(_ wanted: String) -> Int? {
+                labels.keys.sorted().first { slot in
+                    let name = labels[slot]!
+                    guard name.hasPrefix(prefix + " ") else { return false }
+                    let rest = name.dropFirst(prefix.count + 1)
+                    if (prefix == "lo" || prefix == "hi") && rest.hasPrefix("mid") { return false }   // "lo freq" ≠ "lo mid freq"
+                    return String(rest.split(separator: " ").first ?? "") == wanted
+                }
             }
+            // A band's Freq slot flips to Q with the knob's Select (E7; all four bands of EQuilibrium, L1), so without
+            // a slot of its own a Q or Freq knob shares the other's.
+            return slot(role) ?? (role == "gain" ? nil : slot(role == "q" ? "freq" : "q"))
         }
         if section == dynSection, let role = dynKnobs.first(where: { $0.value == b })?.key {
             return labels.filter { $0.value.contains(role) }.keys.min { (labels[$0]!.hasPrefix("c ") ? 0 : 1, $0) < (labels[$1]!.hasPrefix("c ") ? 0 : 1, $1) }
@@ -148,6 +153,7 @@ public final class Sections {
     // MARK: D-Command -> EuControl
     func show(_ newPage: UInt8, then done: @escaping () -> Void) {
         guard page != newPage else { return done() }
+        if page == pageInserts { close() }               // leave EuControl's Inserts page on its slot list
         if !channelMode {
             send(knobMsg(knobKindEnterChannel, enterChannelGroup, 0, enterChannelValue))
             channelMode = true
@@ -179,10 +185,17 @@ public final class Sections {
             guard held.contains(address) else { return }                // released while the page was switching
             guard let slot = findSlot(section, b) else {
                 return locate(section, b) { [self] moved in
-                    guard moved, held.contains(address), findSlot(section, b) != nil else {
-                        return Log.write(.info, "sections", String(format: "no EuControl knob for %02x/%02x (labels \(labels))", section, b))
+                    guard held.contains(address) else { return }
+                    if moved && findSlot(section, b) != nil { return touch(section, b, pressed: true) }
+                    reachMapped(section, b) { [self] slot in                 // a plug-in map, through the Inserts page
+                        guard let slot else {
+                            return Log.write(.info, "sections", String(format: "no EuControl knob or plug-in map for %02x/%02x", section, b))
+                        }
+                        guard held.contains(address) else { return }
+                        touched[address] = slot
+                        send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))
+                        if let value = values[slot] { text(section, Self.displayCell, fitValue(value)) }
                     }
-                    touch(section, b, pressed: true)
                 }
             }
             fixQMode(section, b, slot) { [self] in
@@ -287,9 +300,9 @@ public final class Sections {
 
     func tap(_ kind: UInt8, _ group: UInt8, _ idx: UInt8) { for pressed: Int32 in [1, 0] { send(knobMsg(kind, group, idx, pressed)) } }
 
-    /// Lo/Hi Mid share one slot for Freq and Q; flip it with the per-knob Select to match the touched knob.
+    /// A shared Freq/Q slot: flip it with the per-knob Select to match the touched knob.
     private func fixQMode(_ section: UInt8, _ b: UInt8, _ slot: Int, then done: @escaping () -> Void) {
-        guard section == eqSection, let (band, role) = eqTarget(b), toggleQBands.contains(band), role != "gain",
+        guard section == eqSection, let (_, role) = eqTarget(b), role != "gain",
               (role == "q") != (labels[slot]?.hasSuffix(" q") == true) else { return done() }
         tap(knobKindSelect, knobGroup, UInt8(slot))
         after(labelWaitS, done)

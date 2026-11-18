@@ -10,12 +10,13 @@ import Testing
         profile.strip[switchSelect] = SwitchBinding([.press: .track(.select)])            // default double dropped
         profile.prefs.sendsAlign = "left"
         profile.layouts = [FaderLayout(name: "Drums + Vox", tracks: ["Kick", nil, "Snare"])]
+        profile.pluginMaps = ["IVORY5": [KnobRole(band: "LF", "q"): "Lo_Q"], "Compassion": [KnobRole("attack"): "Attack"]]
         #expect(profile.changes == 3)
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("profile-\(UUID()).json").path
         try profile.save(to: path)
         let back = try Profile.load(path)
         #expect(back.main == profile.main && back.strip == profile.strip && back.prefs == profile.prefs)
-        #expect(back.layouts == profile.layouts)
+        #expect(back.layouts == profile.layouts && back.pluginMaps == profile.pluginMaps)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as! [String: Any]
         #expect((json["main_unit"] as! [String: Any]).count == 2)                 // only the two changed switches
     }

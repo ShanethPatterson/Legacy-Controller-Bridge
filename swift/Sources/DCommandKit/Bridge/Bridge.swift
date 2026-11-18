@@ -86,6 +86,7 @@ public final class Bridge: @unchecked Sendable {
         sections.ring = { [unowned self] a, b, bit in command(hw.main) { $0.setRing(a, b, bit) } }
         sections.text = { [unowned self] a, cell, s in command(hw.main) { $0.setText(a, cell, s) } }
         sections.led = { [unowned self] a, b, lit in mainLED(Address(a, b), lit) }
+        sections.userMap = { [unowned self] in profile.pluginMaps[$0] }
         sections.after = { [unowned self] in after($0, $1) }
         sections.onUpdate = { [unowned self] in sendsUpdated($0) }
     }
