@@ -102,7 +102,7 @@ struct Live {
         Thread.sleep(forTimeInterval: 0.5)
         let echoed = rig.on { $0.surface.value(obj, paramFader) }
         #expect(echoed.map { abs(Int($0) - Int(faderTestValue)) <= 2 } == true, "EuControl echo \(String(describing: echoed))")
-        rig.on { $0.surface.sendControl(obj, paramFader, Int32(before)) }
+        restoreFader(obj, Int32(before))
         #expect(rig.until { $0.surface.value(obj, paramFader) == Int32(before) })
     }
 
@@ -324,6 +324,37 @@ struct Live {
         Log.write(.info, "live", "section meters: \(section)")
         #expect(!peak.isEmpty)
     }
+
+    /// Read-only: every per-track param that differs between tracks (look for VCA membership, colours, types).
+    @Test func paramsProbe() {
+        let objs = rig.on { b in b.surface.trackObjects.sorted { $0.key < $1.key }.map(\.value) }
+        Log.write(.info, "live", "tracks \(rig.on { b in objs.map { b.names[$0] ?? "?" } })")
+        for p in rig.on({ b in Set(objs.flatMap { (b.controls[$0] ?? [:]).keys }).sorted() }) {
+            let values = rig.on { b in objs.map { b.controls[$0]?[p] ?? -1 } }
+            if Set(values).count > 1 { Log.write(.info, "live", "  p\(p): \(values)") }
+        }
+        let texts = rig.on { b in objs.map { b.faderTexts[$0] ?? "" } }
+        Log.write(.info, "live", "fader texts: \(texts)")
+    }
+
+    /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
+    @Test func restoreAudio1Unity() {
+        let obj = rig.on { b in b.names.first { $0.value == "Audio 1" }!.key }
+        restoreFader(obj, 750)
+        #expect(rig.until { $0.surface.value(obj, paramFader) == 750 })
+        Log.write(.info, "live", "Audio 1 fader \(String(describing: rig.on { $0.surface.value(obj, paramFader) })) \(rig.on { $0.faderTexts[obj] ?? "" })")
+    }
+}
+
+/// A fader write sticks only inside a touch, as a hand on the fader (param 12).
+private func restoreFader(_ obj: UInt32, _ value: Int32) {
+    Live.rig.on { b in
+        b.surface.sendControl(obj, paramFaderTouch, 1)
+        b.surface.sendControl(obj, paramFader, value)
+    }
+    Thread.sleep(forTimeInterval: 0.3)
+    Live.rig.on { $0.surface.sendControl(obj, paramFaderTouch, 0) }
+    Thread.sleep(forTimeInterval: 0.3)
 }
 
 /// Select (focus) the track with that name, as a click in Pro Tools would.
