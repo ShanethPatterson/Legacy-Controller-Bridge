@@ -15,6 +15,7 @@ public enum Action: Hashable, Sendable {
     case held(String), bank(Int), nudge(Int), track(TrackAction)
     case softkey(SoftKey), softkeyLabel(String)
     case layout(Int), layoutStore(Int)                // custom fader layout N (1-based): recall/toggle, store
+    case softkeyPage(Int)                             // show EuControl soft-key grid page N (1-based); HYPOTHESIS (S2)
 
     static let named: [String: Action] = {
         var out: [String: Action] = ["transport.play": .transport(transportPlay), "transport.stop": .transport(transportStop),
@@ -35,6 +36,8 @@ public enum Action: Hashable, Sendable {
     public init?(_ name: String) {
         if let action = Self.named[name] {
             self = action
+        } else if name.hasPrefix("softkey.page."), let n = Int(name.dropFirst(13)), n > 0 {
+            self = .softkeyPage(n)
         } else if name.hasPrefix("layout.store."), let n = Int(name.dropFirst(13)), n > 0 {
             self = .layoutStore(n)
         } else if name.hasPrefix("layout."), let n = Int(name.dropFirst(7)), n > 0 {
@@ -54,6 +57,7 @@ public enum Action: Hashable, Sendable {
         case .softkey(let k): String(format: "softkey.%02x.%02x", k.bank, k.key)
         case .softkeyLabel(let label): "softkey:" + label
         case .layout(let n): "layout.\(n)"
+        case .softkeyPage(let n): "softkey.page.\(n)"
         case .layoutStore(let n): "layout.store.\(n)"
         default: Self.named.first { $0.value == self }!.key
         }

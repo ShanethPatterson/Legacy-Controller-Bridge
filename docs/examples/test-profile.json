@@ -1,0 +1,10 @@
+{
+  "main_unit": {
+    "1e/05": "softkey:Save",
+    "10/36": {"press": "layout.1", "hold": "layout.store.1"},
+    "10/37": {"press": "layout.2", "hold": "layout.store.2"},
+    "1f/1d": "softkey.page.1"
+  },
+  "prefs": {"bank_align": "right", "sends_align": "right", "meter_stereo": "lr", "meter_range": "full",
+            "units": ["D-CMD-F", "D-CMD-M"]}
+}

@@ -142,6 +142,8 @@ extension Bridge {
             recallLayout(activeLayout == n ? nil : n)
         case .layoutStore(let n):
             storeLayout(n)
+        case .softkeyPage(let n):
+            surface.selectSoftkeyPage(UInt32(n - 1))
         case _ where !surface.ready:
             break
         case .transport(let button):

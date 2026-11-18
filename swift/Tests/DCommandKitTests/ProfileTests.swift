@@ -20,6 +20,13 @@ import Testing
         #expect((json["main_unit"] as! [String: Any]).count == 2)                 // only the two changed switches
     }
 
+    @Test func actionNamesRoundTrip() {
+        for name in Action.names + ["softkey:Save", "softkey.02.0e", "layout.3", "layout.store.2", "softkey.page.1"] {
+            #expect(Action(name)?.name == name, "\(name)")
+        }
+        #expect(Action("layout.0") == nil && Action("softkey.page.x") == nil)
+    }
+
     @Test func pythonStyleFileLoads() throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("py-\(UUID()).json").path
         let file = #"{"main_unit": {"18/06": {"press": "transport.play", "double": "transport.stop"}, "10/2e": "none"}, "#

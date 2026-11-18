@@ -204,6 +204,14 @@ public final class EuconSurface: @unchecked Sendable {
         sendRaw(msg)
     }
 
+    /// Select soft-key grid page `page` (0-based) as the iPad does after a navigation key (S2: `00 13 a2 00 [page]`).
+    /// HYPOTHESIS: the iPad then re-registers the page's icons (`88`); whether EuControl needs that is untested.
+    public func selectSoftkeyPage(_ page: UInt32) {
+        var msg: Bytes = [0x00, 0x13, 0xA2, 0x00]
+        msg.append(u32: page)
+        sendRaw(msg)
+    }
+
     public func sendTransport(_ button: UInt8, value: UInt32 = 1) {
         var msg: Bytes = [transportLead, transportKind, button, transportCommand]
         msg.append(u32: value)
