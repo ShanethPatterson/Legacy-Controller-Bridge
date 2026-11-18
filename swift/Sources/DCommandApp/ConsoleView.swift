@@ -7,10 +7,12 @@ struct ConsoleView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        @Bindable var model = model
         HStack(alignment: .top, spacing: 0) {
             ScrollView([.vertical, .horizontal]) { ConsoleCanvas() }
-            InspectorView().frame(width: 320)
+            if !model.simulating { InspectorView().frame(width: 320) }
         }
+        .toolbar { Toggle("Simulate", systemImage: "hand.tap", isOn: $model.simulating).help("Play the console on screen") }
     }
 }
 
@@ -227,8 +229,15 @@ struct ControlView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { if control.target != .none { model.selection = control } }
+        .onTapGesture { tap() }
         .help(control.target == .none ? control.label : summary(model.binding(for: control)))
+    }
+
+    /// Edit: select for the inspector. Simulate: press it on the console (strip templates have no single strip).
+    private func tap() {
+        guard model.simulating else { if control.target != .none { model.selection = control }; return }
+        guard let a = mainAddress, let unit = model.profile.prefs.units.first(where: mainUnitModels.contains) else { return }
+        for pressed in [true, false] { model.simulate(.switch(unit: unit, a: a.a, b: a.b, pressed: pressed)) }
     }
 
     private var mainAddress: Address? { if case .main(let a) = control.target { a } else { nil } }

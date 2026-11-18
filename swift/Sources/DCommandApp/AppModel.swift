@@ -10,6 +10,7 @@ final class AppModel {
     var snapshot = Bridge.Snapshot()
     var console: [String: UnitSnapshot] = [:]        // what each unit shows, mirrored from the engine
     var selection: ControlSpec?
+    var simulating = false                           // clicks on the console press switches instead of selecting them
     var section: Page = .console
     private(set) var engineError: String?
     private var engine: Engine?

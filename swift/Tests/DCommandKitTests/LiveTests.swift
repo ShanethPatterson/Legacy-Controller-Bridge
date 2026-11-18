@@ -356,19 +356,26 @@ struct Live {
             b.surface.onTransport = { button, value in states.append("\(button)=\(value)"); forward(button, value) }
         }
         func counter() -> String { rig.units[M]!.counter ?? "-" }
-        rig.on { $0.surface.sendTransport(transportPlay) }
-        Thread.sleep(forTimeInterval: 2)
-        rig.on { $0.surface.sendTransport(transportStop) }
-        Thread.sleep(forTimeInterval: 0.5)
-        Log.write(.info, "live", "after 2 s play: counter \(counter())")
-        for button: UInt8 in [5, 0] {
-            for pass in ["press"] {
-                states.removeAll()
-                rig.on { $0.surface.sendTransport(button) }
-                Thread.sleep(forTimeInterval: 0.8)
-                Log.write(.info, "live", "transport \(button) \(pass): \(rig.on { _ in states }) counter \(counter())")
-            }
+        func forward() {
+            rig.on { $0.surface.sendTransport(transportFF, value: 1) }
+            Thread.sleep(forTimeInterval: 1)
+            rig.on { $0.surface.sendTransport(transportFF, value: 0) }
+            Thread.sleep(forTimeInterval: 0.5)
         }
+        for button: UInt8 in [0, 5] {
+            forward()
+            let before = counter()
+            rig.on { $0.surface.sendTransport(button) }
+            Thread.sleep(forTimeInterval: 0.8)
+            Log.write(.info, "live", "transport \(button): counter \(before) -> \(counter())")
+        }
+        rig.on { $0.surface.sendTransport(0) }                                  // leave it at the start
+        Thread.sleep(forTimeInterval: 0.8)
+        let start = counter()
+        rig.on { $0.surface.sendTransport(5) }
+        Thread.sleep(forTimeInterval: 0.8)
+        Log.write(.info, "live", "from the start, transport 5: \(start) -> \(counter())")
+        rig.on { $0.surface.sendTransport(0) }
     }
 
     /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
