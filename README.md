@@ -68,6 +68,17 @@ with `--dump`, then:
 Full status: `docs/feature-checklist.md`. Not done yet: Sends/Inserts encoder modes, modifiers, transport Record/RTZ/End/Loop,
 Flip, Automation Enable/Suspend, soft keys, folders; the monitor section is XMON-driven and out of scope.
 
+## Swift port (`swift/`)
+
+The engine is being ported to Swift for the single self-contained app (`docs/gui-app-plan.md`). `dcommand` reads the
+same profile JSON and behaves like `python -m bridge`; replaying the recorded 2026-11-17 session leaves the console in
+the identical state in both (`tools/state_dump.py` + the `ParityWithPython` test).
+
+```sh
+cd swift && swift test                      # 57 tests incl. byte-level codec vectors and the Python parity replay
+swift run dcommand --mapping ../captures/my-mapping.json [--dump ../captures/run/dumpN.bin]
+```
+
 ## Analysis tools
 
 ```sh

@@ -66,6 +66,11 @@ events) → EUCON framing and handshake → BPF raw socket → console session/w
 logic (hardware, profile, gestures, strips, encoders, sections, sends, soft keys) → CLI. The Python bridge stays the
 reference until both behave identically on recorded dumps (`tools/sync_check.py` replays).
 
+Status 2026-11-18: all modules ported (`swift/Sources/DCommandKit`: codec, unit state, events, BPF socket, console
+session/worker, EUCON framing/handshake/surface, Network.framework server + Bonjour, profile, gestures, strips,
+encoders, sections, sends, folders, front app; `dcommand` CLI). Byte-exact on the captured vectors; the full recorded
+session ends in the same console state as the Python bridge. Not yet run against the console or EuControl.
+
 ## Swift port (original plan)
 
 The pieces map directly: BPF raw socket (`ioctl` + `read` via Darwin), the D-Command codec and session, EUCON

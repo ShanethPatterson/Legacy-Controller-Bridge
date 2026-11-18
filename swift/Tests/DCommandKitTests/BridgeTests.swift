@@ -1,5 +1,6 @@
 // Ported from tests/test_bridge.py: the Bridge driven the way EuControl and the console would, checking what it sends
 // to EuControl and what it lights. The behaviours were verified on the console (2026-11-16/17) or decoded from captures.
+import Foundation
 import Testing
 @testable import DCommandKit
 
@@ -302,5 +303,31 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.bridge.fromConsole(.encoder(unit: F, a: 1, b: stripKnobLower, delta: -3))
         #expect(h.controls(paramPanRightTouch) == [[obj(2), 1]] && h.controls(paramPanRight) == [[obj(2), UInt32(999 - 6 * 3 * 3)]])
         #expect(h.controls(paramPan).isEmpty)
+    }
+}
+
+/// The whole 2026-11-17 session (inserts, moves, deletes, meters) replayed through the Swift and the Python bridge
+/// must leave the console in the same state. The Python side: /tmp/state_dump.py -> captures/run/dump66.state.json.
+@Suite struct ParityWithPython {
+    static let run = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../captures/run").standardized
+    static let dump = run.appendingPathComponent("dump66.bin"), state = run.appendingPathComponent("dump66.state.json")
+
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: state.path) && FileManager.default.fileExists(atPath: dump.path)))
+    func finalConsoleStateMatches() throws {
+        let h = Harness(trackCount: 0)
+        let data = Bytes(try Data(contentsOf: Self.dump))
+        stride(from: 0, to: data.count, by: 65536).forEach { h.surface.feed(data.slice($0, $0 + 65536)) }
+        h.clock.advance(1)
+        h.bridge.paintAll()
+        let python = try JSONSerialization.jsonObject(with: Data(contentsOf: Self.state)) as! [String: [String: [String: Any]]]
+        func key(_ a: Address) -> String { String(format: "%02x/%02x", a.a, a.b) }
+        for unit in [F, M] {
+            let st = h.units[unit]!, py = python[unit]!
+            #expect(Dictionary(uniqueKeysWithValues: st.faders.map { (String($0.key), $0.value) }) == py["faders"] as! [String: Int], "\(unit) faders")
+            #expect(Dictionary(uniqueKeysWithValues: st.leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
+            #expect(Dictionary(uniqueKeysWithValues: st.texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
+            let meters = Dictionary(uniqueKeysWithValues: st.meters.map { (String($0.key), [$0.value.0, $0.value.1, $0.value.2, $0.value.3].map(Int.init)) })
+            #expect(meters == py["meters"] as! [String: [Int]], "\(unit) meters")
+        }
     }
 }
