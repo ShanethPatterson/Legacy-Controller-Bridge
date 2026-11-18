@@ -337,6 +337,17 @@ struct Live {
         Log.write(.info, "live", "fader texts: \(texts)")
     }
 
+    /// Channel mode, Inserts page: the main unit's upper displays name Audio 16's inserts. Read-only.
+    @Test func channelModeInserts() {
+        focus("Audio 16")
+        rig.on { $0.toggleChannel(pageInserts) }
+        Thread.sleep(forTimeInterval: 1)
+        let cells = rig.on { b in b.channelStrips().map { rig.units[$0.unit]!.texts[Address(UInt8($0.index), stripKnobCell[stripKnobUpper]!)] ?? "" } }
+        Log.write(.info, "live", "channel inserts: \(cells)")
+        #expect(cells.filter { !$0.isEmpty }.count >= 4)
+        rig.on { $0.toggleChannel(pageInserts) }
+    }
+
     /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
     @Test func restoreAudio1Unity() {
         let obj = rig.on { b in b.names.first { $0.value == "Audio 1" }!.key }

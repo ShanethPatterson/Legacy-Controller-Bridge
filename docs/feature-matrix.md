@@ -80,7 +80,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Sends on strip encoders, page A→J | ✅ [DC 37, 39] | ✅ S1 Aux, Normal mode [S1 42] | ⛔ | needs S1-style per-strip knob sets (capture N0) |
 | Inserts on strip encoders (names, push to open) | ✅ [DC 37] | ✅ S1 Inserts [S1 41] | ⛔ | same |
 | B/M/P: send mute / pre, plug-in bypass | ✅ [DC 36, 111] | ✅ encoder In / Sel [UES 110][S1 39] | ⛔ | same (focused track via Sends page is possible) |
-| Channel mode: 8 params of one track across strips | 🔶 CF Plug-In mode [DC 48, 129] | ✅ S1 [S1 40] | — | possible now with the 8-knob page |
+| Channel mode: 8 params of one track across strips | 🔶 CF Plug-In mode [DC 48, 129] | ✅ S1 [S1 40] | ✅ | `channel.<page>` on the main unit's upper encoders; live: Audio 16 inserts |
 | Flip knobs ↔ faders | ✅ 2 Flip switches [DC 43, 112] | ✅ S1 [S1 43]; S6 per row [S6 106] | ⛔ | per-strip: N0 |
 | Sends of one track on the faders | — | ✅ macro Sends + Channel + Flip [UES 192] | 🔶 | double-press Sends; live-tested |
 | Encoder Sel = secondary param (Freq ↔ Q) | ✅ | ✅ [S1 39] | ✅ | all four EQ bands (live, EQuilibrium) |

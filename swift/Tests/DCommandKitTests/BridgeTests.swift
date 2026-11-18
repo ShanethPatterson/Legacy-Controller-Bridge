@@ -505,3 +505,30 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(h.led(M, menu.a, menu.b) == 0 && h.led(M, func2.a, func2.b) == 0 && h.bridge.layoutMenuPage == nil)
     }
 }
+
+@Suite struct ChannelMode {
+    private func label(_ idx: UInt8, _ text: String) -> Bytes {
+        var msg: Bytes = [labelLead, labelSubName, knobGroup, idx] + Bytes(repeating: 0, count: 12)
+        msg.append(u32: UInt32(24 + text.utf8.count))
+        msg.append(u32: UInt32(text.utf8.count))
+        return msg + Array(text.utf8)
+    }
+
+    @Test func sendsPageOnTheMainUnitEncoders() {
+        var profile = Profile()
+        let sw = Address(softkeyPanel, 0x00)
+        profile.main[sw] = SwitchBinding([.press: .channel(pageSends)])
+        let h = Harness(profile: profile)
+        h.press(M, sw.a, sw.b)
+        h.surface.feed(label(0, "a PRINT"))
+        h.surface.feed(label(1, "b BAND"))
+        h.clock.advance(1)
+        #expect(h.units[M]!.texts[Address(0, stripKnobCell[stripKnobUpper]!)] == abbreviate("a PRINT"))
+        #expect(h.led(M, sw.a, sw.b) == 1)
+        h.sent.removeAll()
+        h.bridge.fromConsole(.encoder(unit: M, a: 1, b: stripKnobUpper, delta: 1))
+        #expect(h.sent.contains { $0.first == knobLead && $0[1] == knobKindValue && $0[3] == 1 })
+        h.press(M, sw.a, sw.b)                                             // again: pan back on the encoders
+        #expect(h.bridge.channelPage == nil && h.led(M, sw.a, sw.b) == 0)
+    }
+}

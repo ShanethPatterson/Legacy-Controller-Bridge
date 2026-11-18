@@ -24,6 +24,7 @@ extension Bridge {
         }
         let obj = objectFor(strip)
         for part in [paintFader, paintLEDs, paintName, paintMeter, encoders.paint] { part(strip, obj) }
+        if let slot = channelStrips().firstIndex(of: strip), sections.page == channelPage { paintChannel(strip, slot) }
     }
 
     public func paintAll() {

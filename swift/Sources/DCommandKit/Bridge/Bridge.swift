@@ -35,6 +35,8 @@ public final class Bridge: @unchecked Sendable {
     var blinkOn = true
     var ticks = 0
     var renumberPending = false
+    var channelPage: UInt8?                             // Channel mode: the knob page on the main unit's upper encoders
+    var channelTouched = Set<Int>()
     var layoutMenuPage: Int?                            // Layouts menu on the Func soft keys: its page, nil = off
     let sections = Sections()
     let encoders = StripEncoders()
@@ -96,7 +98,7 @@ public final class Bridge: @unchecked Sendable {
         sections.led = { [unowned self] a, b, lit in mainLED(Address(a, b), lit) }
         sections.userMap = { [unowned self] in profile.pluginMaps[$0] }
         sections.after = { [unowned self] in after($0, $1) }
-        sections.onUpdate = { [unowned self] in sendsUpdated($0) }
+        sections.onUpdate = { [unowned self] in sendsUpdated($0); channelUpdated($0) }
     }
 
     private func wireEncoders() {
@@ -104,6 +106,7 @@ public final class Bridge: @unchecked Sendable {
         encoders.command = { [unowned self] in command($0, $1) }
         encoders.objectFor = { [unowned self] in objectFor($0) }
         encoders.stripsFor = { [unowned self] in stripsFor($0) }
+        encoders.reserved = { [unowned self] in channelStrips().contains($0) ? [stripKnobUpper] : [] }
     }
 
     private func wireSurface() {

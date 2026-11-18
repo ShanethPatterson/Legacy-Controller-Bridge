@@ -18,6 +18,7 @@ public final class StripEncoders {
     var command: (String, @escaping (UnitState) -> Void) -> Void = { _, _ in }
     var objectFor: (Strip) -> UInt32? = { _ in nil }
     var stripsFor: (UInt32) -> [Strip] = { _ in [] }
+    var reserved: (Strip) -> Set<UInt8> = { _ in [] }   // rows another mode owns (Channel mode's upper knob)
     private var values: [ParamKey: Int] = [:]          // (object, param) -> position
     private var texts: [ParamKey: String] = [:]
     private var targets: [TargetKey: Int] = [:]        // a held knob -> its running target
@@ -52,7 +53,7 @@ public final class StripEncoders {
 
     func paint(_ strip: Strip, _ obj: UInt32?) {
         let layout = layout(obj)
-        let cells = [stripKnobUpper, stripKnobLower].map { row -> (UInt8, Int?, String) in
+        let cells = [stripKnobUpper, stripKnobLower].filter { !reserved(strip).contains($0) }.map { row -> (UInt8, Int?, String) in
             guard let param = layout[row], let obj else { return (row, nil, "") }
             let position = targets[TargetKey(strip: strip, param: param)] ?? values[ParamKey(object: obj, param: param)]
             let text = texts[ParamKey(object: obj, param: textFor[param]!)].map(panLabel) ?? ""   // follow the hand

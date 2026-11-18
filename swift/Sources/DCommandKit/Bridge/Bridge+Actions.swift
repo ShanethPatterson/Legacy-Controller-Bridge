@@ -23,6 +23,8 @@ extension Bridge {
             let inSection = unit == hw.main && [eqSection, dynSection].contains(a)
             if inSection && isSectionKnob(a, b) {
                 sections.turn(a, b, delta: delta)
+            } else if let slot = channelSlot(Strip(unit, Int(a)), b) {
+                channelTurn(slot, delta)
             } else if stripKnobRows.contains(b) && Int(a) < hw.stripsOn(unit) {
                 encoders.turn(Strip(unit, Int(a)), row: b, delta: delta)
             }
@@ -30,6 +32,8 @@ extension Bridge {
             let inSection = unit == hw.main && [eqSection, dynSection].contains(a)
             if inSection && isSectionKnob(a, b) {
                 sections.touch(a, b, pressed: pressed)
+            } else if let slot = channelSlot(Strip(unit, Int(a)), b) {
+                channelTouch(slot, pressed)
             } else if stripKnobRows.contains(b) && Int(a) < hw.stripsOn(unit) {
                 encoders.touch(Strip(unit, Int(a)), row: b, pressed: pressed)
             } else if inSection && Sections.handles(a, b) {
@@ -156,6 +160,9 @@ extension Bridge {
             storeLayout(n)
         case .softkeyPage(let n):
             surface.selectSoftkeyPage(UInt32(n - 1))
+        case .channel(let page):
+            toggleChannel(page)
+            mainLED(address, channelPage == page)
         case .layoutMenu:                                        // on, next six layouts, …, off
             let pages = (profile.layouts.count + consoleFuncKeys.count - 1) / consoleFuncKeys.count
             layoutMenuPage = layoutMenuPage.map { $0 + 1 < pages ? $0 + 1 : nil } ?? (pages > 0 ? 0 : nil)
