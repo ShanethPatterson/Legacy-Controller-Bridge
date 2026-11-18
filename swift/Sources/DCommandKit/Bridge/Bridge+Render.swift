@@ -101,6 +101,7 @@ extension Bridge {
     func mainLEDs() {
         let anySolo = !mutes.soloed.isEmpty                    // Solo Clear lights while anything is soloed
         command(hw.main) { $0.setLED(soloClear.a, soloClear.b, anySolo) }
+        guard status == nil, sendsObj == nil else { return globalAutoLEDs() }   // idle / sends own the CF LEDs
         for (address, binding) in profile.main {               // a layout switch lights while its layout is shown
             if case .layout(let n)? = binding.actions[.press] {
                 let on = activeLayout == n

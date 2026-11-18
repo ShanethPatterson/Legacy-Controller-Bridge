@@ -353,6 +353,11 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.press(M, 0x10, 0x36)
         h.clock.advance(1)
         #expect(h.bridge.objectFor(Strip(F, 0)) == obj(1) && h.led(M, 0x10, 0x36) == 0)   // back to banked tracks
+        h.bridge.status = statusNoTracks
+        h.bridge.status = nil
+        h.surface.disconnect()
+        h.bridge.refreshStatus()                                          // idle: every Custom Fader LED lit
+        #expect(customFaderLEDs.allSatisfy { h.led(M, $0.a, $0.b) == 1 })
     }
 
     @Test func holdStoresWhatTheStripsShow() {
