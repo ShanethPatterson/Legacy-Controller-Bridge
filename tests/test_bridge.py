@@ -15,8 +15,8 @@ from bridge.constants import (
     AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_TEXT,
-    PARAM_PAN_TOUCH, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
-    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
+    PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
+    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_INPUT_MONITOR, SWITCH_REC_ENABLE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
 )
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
@@ -134,6 +134,14 @@ class MuteSolo(BridgeCase):
             self.bridge.from_eucon(obj(track), PARAM_SOLO, 1)
         self.press(M, *SOLO_CLEAR)
         self.assertEqual(sorted(self.controls_sent(PARAM_SOLO)), [(obj(3), 1), (obj(28), 1)])
+
+
+class Repaint(BridgeCase):
+    def test_bank_repaints_rec_and_input_leds(self):
+        self.bridge.from_eucon(obj(1), PARAM_REC_ENABLE, 1)
+        self.bridge.from_eucon(obj(1), PARAM_INPUT_MONITOR, 1)
+        self.press(M, *BANK_RIGHT)                                       # track 1 scrolls off strip F 0
+        self.assertEqual((self.led(F, 0, SWITCH_REC_ENABLE), self.led(F, 0, SWITCH_INPUT_MONITOR)), (0, 0))
 
 
 class Renumbering(BridgeCase):

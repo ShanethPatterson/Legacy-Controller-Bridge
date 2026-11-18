@@ -277,12 +277,12 @@ class Bridge:
             obj = self.object_for(unit, strip)
             controls = self.controls.get(obj, {})
             fader = eucon_to_dcmd(controls[PARAM_FADER]) if PARAM_FADER in controls else None
-            solo, select = bool(controls.get(PARAM_SOLO)), bool(controls.get(PARAM_SELECT))
-            def paint(st, s=strip, f=fader, so=solo, se=select):
+            leds = {switch: bool(controls.get(param)) for param, switch in STATE_TO_SWITCH.items() if param != PARAM_MUTE}
+            def paint(st, s=strip, f=fader, leds=leds):
                 if f is not None:                  # unknown position: leave the motor where it is
                     st.set_fader(s, f)
-                st.set_led(s, SWITCH_SOLO, so)
-                st.set_led(s, SWITCH_SELECT, se)
+                for switch, on in leds.items():    # mute LEDs come from refresh_mute_leds()
+                    st.set_led(s, switch, on)
                 st.set_text(s, NAME_CELL, "")
                 st.set_meter(s, (0, 0, 0, 0))
             self.command(unit, paint)
