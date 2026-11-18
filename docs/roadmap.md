@@ -10,6 +10,7 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Verify on the console: no motor twitch after fader release (EuControl echo timing)
 
 ## Banking
+- ✅ Any mix of console units (prefs `units`, left to right; `bridge/hardware.py`)
 - ✅ `bank_align` preference: left or right (small sessions sit next to the main unit)
 
 ## Soft keys
@@ -40,6 +41,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
   and pages decoded, I1)
 - ⬜ Auto-generate plug-in maps by matching parameter names ("mid low gain", "mid high gain", "threshold") to the
   console's EQ/Dynamics controls; the user reviews and adjusts (names available, I1)
+- ⬜ EQ/DYN Page switch shows "Page n/m" on the section display: our maps define their own pages; for EuControl's
+  own mappings the page count must come from EuControl (look in I1)
 - ⬜ Per-plug-in "main control" on the strip encoder when the encoders show inserts: one chosen parameter per plug-in
   (e.g. Threshold on a compressor, Peak Reduction on an LA-2A style), with sensible defaults
 - ⬜ Plug-in swap from the console (config browser: slot → category → plug-in → In), decoded (I1)
@@ -50,6 +53,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Per-control commands for single press, double press, press and hold; light commands; configurable metering
 - ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
 - ⬜ Custom fader layouts: any order, blank faders anywhere
+- ⬜ Layout pages: a layout spans several pages of strips; the console's page/bank buttons step through them
+- ⬜ Auto layouts from track colors: one layout per Pro Tools track color (needs track color, param 27, decoded)
 - ✅ Closed-folder members leave their strips (empty track number), their solo still counts for Solo Clear
 - ⬜ Folder open/close from the console (param 80 decoded, I2)
 - ⬜ Folder spill: double-click a folder's Select → folder track to one edge, its members spilled next to it (like a VCA
