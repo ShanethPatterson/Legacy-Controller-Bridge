@@ -8,7 +8,7 @@ private let touchFor: [UInt32: UInt32] = [paramPan: paramPanTouch, paramPanRight
 
 /// "-100" -> "<100", "35" -> "35>", "0" -> "<C>" (6-char cell).
 func panLabel(_ text: String) -> String {
-    guard let value = Double(text) else { return String(text.prefix(6)) }
+    guard let value = Double(text) else { return String(text.prefix(textCellChars)) }
     let v = Int(value)
     return v == 0 ? "<C>" : v < 0 ? "<\(-v)" : "\(v)>"
 }
@@ -82,8 +82,7 @@ public final class StripEncoders {
     func turn(_ strip: Strip, row: UInt8, delta: Int) {
         guard let (obj, param) = panKnob(strip, row) else { return }
         let key = TargetKey(strip: strip, param: param)
-        let step = encoderStep * delta * (encoderAccel ? abs(delta) : 1)
-        let target = max(0, min(knobMax, (targets[key] ?? values[ParamKey(object: obj, param: param)] ?? panCenter) + step))
+        let target = knobTarget(targets[key] ?? values[ParamKey(object: obj, param: param)] ?? panCenter, delta)
         targets[key] = target
         sendControl(obj, param, Int32(target), controlFlagsZero)
         paint(strip, obj)

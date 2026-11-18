@@ -3,7 +3,6 @@
 
 public let surfaceNamePrefix = "Avid Control-"   // descriptor/instance names: prefix + last 2 ID bytes in hex (E1)
 public let bridgeLMAC = Bytes(hex: "0244434d4401") // locally administered surface ID for the bridge
-public let ipadLMAC = Bytes(hex: "673399cce6f3")   // iPad surface ID seen in TXT lmac and the 0x0b reply (E1, E2)
 
 public enum Handshake {
     public static let greeting = Bytes(hex: "00031c0000000000")

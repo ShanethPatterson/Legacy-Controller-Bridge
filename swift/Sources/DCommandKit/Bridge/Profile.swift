@@ -34,13 +34,16 @@ public enum Action: Hashable, Sendable {
 
     /// "transport.play", "softkey:Save" (the EuControl soft key with that label) or "softkey.02.01" (bank.key, hex).
     public init?(_ name: String) {
+        func number(after prefix: String) -> Int? {
+            name.hasPrefix(prefix) ? Int(name.dropFirst(prefix.count)).flatMap { $0 > 0 ? $0 : nil } : nil
+        }
         if let action = Self.named[name] {
             self = action
-        } else if name.hasPrefix("softkey.page."), let n = Int(name.dropFirst(13)), n > 0 {
+        } else if let n = number(after: "softkey.page.") {
             self = .softkeyPage(n)
-        } else if name.hasPrefix("layout.store."), let n = Int(name.dropFirst(13)), n > 0 {
+        } else if let n = number(after: "layout.store.") {
             self = .layoutStore(n)
-        } else if name.hasPrefix("layout."), let n = Int(name.dropFirst(7)), n > 0 {
+        } else if let n = number(after: "layout.") {
             self = .layout(n)
         } else if name.hasPrefix("softkey:"), name.count > 8 {
             self = .softkeyLabel(String(name.dropFirst(8)))

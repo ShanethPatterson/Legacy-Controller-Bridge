@@ -20,17 +20,19 @@ extension Bridge {
             controls[obj, default: [:]][paramFader] = value
             surface.sendControl(obj, paramFader, Int32(value))
         case .encoder(let unit, let a, let b, let delta):
-            if unit == hw.main && [eqSection, dynSection].contains(a) && isKnob(a, b) {
+            let inSection = unit == hw.main && [eqSection, dynSection].contains(a)
+            if inSection && isSectionKnob(a, b) {
                 sections.turn(a, b, delta: delta)
             } else if stripKnobRows.contains(b) && Int(a) < hw.stripsOn(unit) {
                 encoders.turn(Strip(unit, Int(a)), row: b, delta: delta)
             }
         case .switch(let unit, let a, let b, let pressed):
-            if unit == hw.main && [eqSection, dynSection].contains(a) && isKnob(a, b) {
+            let inSection = unit == hw.main && [eqSection, dynSection].contains(a)
+            if inSection && isSectionKnob(a, b) {
                 sections.touch(a, b, pressed: pressed)
             } else if stripKnobRows.contains(b) && Int(a) < hw.stripsOn(unit) {
                 encoders.touch(Strip(unit, Int(a)), row: b, pressed: pressed)
-            } else if unit == hw.main && [eqSection, dynSection].contains(a) {
+            } else if inSection {
                 if pressed && surface.ready { sections.press(a, b) }
             } else if !(unit == hw.main && mainSwitch(Address(a, b), pressed: pressed)) {
                 stripSwitch(event)
@@ -160,8 +162,8 @@ extension Bridge {
     }
 
     private func flash(_ address: Address) {
-        command(hw.main) { $0.setLED(address.a, address.b, true) }
-        after(flashS) { [unowned self] in command(hw.main) { $0.setLED(address.a, address.b, false) } }
+        mainLED(address, true)
+        after(flashS) { [unowned self] in mainLED(address, false) }
     }
 
     // MARK: - EuControl soft keys by label: press the key showing that label, light the switch while it is lit
@@ -178,7 +180,7 @@ extension Bridge {
         for (address, binding) in profile.main {
             if case .softkeyLabel(let label)? = binding.actions[.press] {
                 let on = surface.softkeys.lit(label)
-                command(hw.main) { $0.setLED(address.a, address.b, on) }
+                mainLED(address, on)
             }
         }
     }

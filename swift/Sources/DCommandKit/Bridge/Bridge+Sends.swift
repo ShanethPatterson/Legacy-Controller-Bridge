@@ -28,7 +28,7 @@ extension Bridge {
 
     private func sendsChanged() {
         let on = sendsObj != nil
-        command(hw.main) { st in customFaderLEDs.forEach { st.setLED($0.a, $0.b, on) } }
+        customFaderLEDsLit(on)
         paintAll()
     }
 
@@ -82,15 +82,16 @@ extension Bridge {
     /// Layout n's tracks as objects: each name finds the first track (by number) with that name; missing = blank.
     func resolveLayout(_ n: Int) -> [UInt32?]? {
         guard profile.layouts.indices.contains(n - 1) else { return nil }
-        let byName = Dictionary(surface.trackObjects.sorted { $0.key > $1.key }.compactMap { _, obj in names[obj].map { ($0, obj) } },
-                                uniquingKeysWith: { _, first in first })
+        let byName = Dictionary(surface.trackObjects.sorted { $0.key < $1.key }.compactMap { _, obj in names[obj].map { ($0, obj) } },
+                                uniquingKeysWith: { first, _ in first })
         return profile.layouts[n - 1].tracks.map { $0.flatMap { byName[$0] } }
     }
 
     /// Show layout n (nil = back to plain banking, also ending a folder spill).
     func recallLayout(_ n: Int?) {
-        (activeLayout, layoutPage) = (n.flatMap { resolveLayout($0) != nil ? $0 : nil }, 0)
-        setLayout(activeLayout.flatMap(resolveLayout))
+        let resolved = n.flatMap(resolveLayout)
+        (activeLayout, layoutPage) = (resolved == nil ? nil : n, 0)
+        setLayout(resolved)
         Log.write(.info, "bridge", activeLayout.map { "layout \($0): \(profile.layouts[$0 - 1].name)" } ?? "layout off")
     }
 

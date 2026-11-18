@@ -50,23 +50,23 @@ enum MainLayout {
     static func key(_ label: String, _ a: UInt8, _ b: UInt8, _ color: Color = Theme.green) -> ControlSpec {
         ControlSpec(label, color, .cap, target: .main(Address(a, b)))
     }
-    static let softKeys = (0..<6).map { key("Soft \($0 + 1)", 0x1F, consoleFuncKeys[$0]) }
+    static let softKeys = (0..<6).map { key("Soft \($0 + 1)", softkeyPanel, consoleFuncKeys[$0]) }
     static let softKeyGroups: [(String, [ControlSpec])] = [
-        ("MANAGEMENT", [key("Snapshot", 0x1F, 0x00), key("Group", 0x1F, 0x01), key("Track", 0x1F, 0x02), key("Playlist", 0x1F, 0x03),
-                        key("Window", 0x1F, 0x04), key("Audio Files", 0x1F, 0x14)]),
-        ("EDIT", [key("Func 1", 0x1F, 0x05), key("Func 2", 0x1F, 0x06), key("Func 3", 0x1F, 0x07), key("Modes", 0x1F, 0x08),
-                  key("Tools", 0x1F, 0x09), key("Show/Hide", 0x1F, 0x15)]),
-        ("MEM/MIDI · PREFS · TRK SIZE", [key("Mem Loc", 0x1F, 0x0A), key("MIDI", 0x1F, 0x0C), key("User", 0x1F, 0x0E),
-                                         key("Operation", 0x1F, 0x10), key("Meter", 0x1F, 0x12), key("Up", 0x1F, 0x16)]),
-        ("AUTOMATION", [key("Auto Match", 0x1F, 0x0B), key("Join", 0x1F, 0x0D), key("Actions", 0x1F, 0x0F), key("Modes", 0x1F, 0x11),
-                        key("Utility", 0x1F, 0x13), key("Down", 0x1F, 0x17)]),
+        ("MANAGEMENT", [key("Snapshot", softkeyPanel, 0x00), key("Group", softkeyPanel, 0x01), key("Track", softkeyPanel, 0x02), key("Playlist", softkeyPanel, 0x03),
+                        key("Window", softkeyPanel, 0x04), key("Audio Files", softkeyPanel, 0x14)]),
+        ("EDIT", [key("Func 1", softkeyPanel, 0x05), key("Func 2", softkeyPanel, 0x06), key("Func 3", softkeyPanel, 0x07), key("Modes", softkeyPanel, 0x08),
+                  key("Tools", softkeyPanel, 0x09), key("Show/Hide", softkeyPanel, 0x15)]),
+        ("MEM/MIDI · PREFS · TRK SIZE", [key("Mem Loc", softkeyPanel, 0x0A), key("MIDI", softkeyPanel, 0x0C), key("User", softkeyPanel, 0x0E),
+                                         key("Operation", softkeyPanel, 0x10), key("Meter", softkeyPanel, 0x12), key("Up", softkeyPanel, 0x16)]),
+        ("AUTOMATION", [key("Auto Match", softkeyPanel, 0x0B), key("Join", softkeyPanel, 0x0D), key("Actions", softkeyPanel, 0x0F), key("Modes", softkeyPanel, 0x11),
+                        key("Utility", softkeyPanel, 0x13), key("Down", softkeyPanel, 0x17)]),
     ]
-    static let session = [key("Go To", 0x1E, 0x02, Theme.yellow), key("Clear Clip", 0x1E, 0x01, Theme.red),
-                          key("All Notes Off", 0x1E, 0x03), key("Publish", 0x1E, 0x04, Theme.red), key("Save", 0x1E, 0x05, Theme.red),
-                          key("Redo", 0x1E, 0x06), key("Undo", 0x1E, 0x07)]
-    static let transport = [key("Rew", 0x18, 0x03, Theme.yellow), key("FF", 0x18, 0x04, Theme.yellow),
-                            key("Stop", 0x18, 0x05, Theme.yellow), key("Play", 0x18, 0x06), key("Record", 0x18, 0x07, Theme.red),
-                            key("Loop", 0x18, 0x1D)]
+    static let session = [key("Go To", sessionPanel, 0x02, Theme.yellow), key("Clear Clip", sessionPanel, 0x01, Theme.red),
+                          key("All Notes Off", sessionPanel, 0x03), key("Publish", sessionPanel, 0x04, Theme.red), key("Save", sessionPanel, 0x05, Theme.red),
+                          key("Redo", sessionPanel, 0x06), key("Undo", sessionPanel, 0x07)]
+    static let transport = [key("Rew", transportPanel, 0x03, Theme.yellow), key("FF", transportPanel, 0x04, Theme.yellow),
+                            key("Stop", transportPanel, 0x05, Theme.yellow), key("Play", transportPanel, 0x06), key("Record", transportPanel, 0x07, Theme.red),
+                            key("Loop", transportPanel, 0x1D)]
 }
 
 /// Human titles for actions (the profile stores the bridge's action names).

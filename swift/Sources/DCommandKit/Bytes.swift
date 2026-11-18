@@ -23,6 +23,9 @@ extension Array where Element == UInt8 {
         append(contentsOf: [UInt8(value >> 24), UInt8(value >> 16 & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value & 0xFF)])
     }
 
+    /// Latin-1 text after its u32 BE length at `i`.
+    public func string(at i: Int) -> String { latin1String(slice(i + 4, i + 4 + Int(u32(at: i)))) }
+
     /// Bytes from `start` up to `end`, clamped like a Python slice.
     public func slice(_ start: Int, _ end: Int) -> Bytes {
         let lo = Swift.min(Swift.max(start, 0), count), hi = Swift.min(Swift.max(end, lo), count)

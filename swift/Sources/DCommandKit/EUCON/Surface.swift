@@ -15,7 +15,6 @@ public final class EuconSurface: @unchecked Sendable {
     public var onSessionStart: () -> Void = {}                              // new data connection: object ids reset
     public var onTracksRemoved: ([UInt32]) -> Void = { _ in }               // deleted or made inactive
     public var onSoftkeys: () -> Void = {}                                  // a soft key's label or light changed
-    public var onReady: () -> Void = {}
 
     public let lmac: Bytes
     public var write: (Bytes) -> Void = { _ in }
@@ -102,29 +101,27 @@ public final class EuconSurface: @unchecked Sendable {
                 write(Handshake.initState.flatMap { $0 })
                 (ready, holding) = (true, false)
                 Log.write(.info, "eucon", "handshake done: reply + \(Handshake.initState.count) init messages sent")
-                onReady()
                 process()
             }
         case trackListLead where msg.slice(1, 4) == trackListKind:
             let count = min(Int(msg.u32(at: 8)), (msg.count - trackListHeader) / 4)
             keepTracks(Set((0..<count).map { msg.u32(at: trackListHeader + 4 * $0) }))
         case textLead:
-            let object = msg.u32(at: 4), param = msg.u32(at: 8), strlen = Int(msg.u32(at: 16))
-            let text = latin1String(msg.slice(20, 20 + strlen)).trimmingCharacters(in: .whitespaces)
+            let object = msg.u32(at: 4), param = msg.u32(at: 8), text = msg.string(at: 16).trimmingCharacters(in: .whitespaces)
             if param == paramTrackNumber {
                 if let track = Int(text) { renumber(object, track) } else if text.isEmpty { unnumber(object) }
             }
             onText(object, param, text)
         case labelLead:
-            onLabel(msg[1], msg[2], msg[3], latin1String(msg.slice(24, 24 + Int(msg.u32(at: 20)))))
+            onLabel(msg[1], msg[2], msg[3], msg.string(at: 20))
         case levelStreamLead:
             parseClips(msg).forEach(onMeter)
         case meterContainerLead where msg[1] == meterContainerSub:
             parseContainer(msg).forEach(onMeter)
         case counterLead where msg[1] == appNameKind && msg[2] == 0:
-            onApp(latin1String(msg.slice(12, 12 + Int(msg.u32(at: 8)))))
+            onApp(msg.string(at: 8))
         case counterLead where msg[1] == counterKind:
-            onCounter(msg[2], latin1String(msg.slice(12, 12 + Int(msg.u32(at: 8)))))
+            onCounter(msg[2], msg.string(at: 8))
         case let lead where [counterLead, gridLabelLead, softkeyLead].contains(lead)
                             && [softkeyBankCommands, softkeyBankMemLoc].contains(msg[1]):
             softkeyMessage(msg)
@@ -157,8 +154,7 @@ public final class EuconSurface: @unchecked Sendable {
         }
         guard msg[3] == softkeyLabelField else { return }
         if msg[0] == gridLabelLead && msg.u32(at: 4) != softkeys.gridPage { return }
-        let textAt = msg[0] == gridLabelLead ? 28 : 12
-        let text = latin1String(msg.slice(textAt, textAt + Int(msg.u32(at: textAt - 4))))
+        let text = msg.string(at: msg[0] == gridLabelLead ? gridLabelTextLenAt : softkeyLabelTextLenAt)
         if softkeys.labels[key] != text {
             softkeys.labels[key] = text
             onSoftkeys()
@@ -212,7 +208,7 @@ public final class EuconSurface: @unchecked Sendable {
     /// Select soft-key grid page `page` (0-based) as the iPad does after a navigation key (S2: `00 13 a2 00 [page]`).
     /// HYPOTHESIS: the iPad then re-registers the page's icons (`88`); whether EuControl needs that is untested.
     public func selectSoftkeyPage(_ page: UInt32) {
-        var msg: Bytes = [0x00, 0x13, 0xA2, 0x00]
+        var msg = softkeyPageSelect
         msg.append(u32: page)
         sendRaw(msg)
     }

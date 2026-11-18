@@ -9,13 +9,13 @@ public struct MeterSample: Equatable, Sendable {
 
 private let grRecord: UInt8 = 0x03
 
-/// ("left"|"right", object, level byte) and ("gr", object, raw) from a 9a 01 container; "right" marks stereo.
+/// Left/right level bytes and raw GR samples from a 9a 01 container; a right sample marks the track stereo.
 public func parseContainer(_ msg: Bytes) -> [MeterSample] {
-    var out: [MeterSample] = [], i = 8
+    var out: [MeterSample] = [], i = containerRecordsAt
     while i + 8 <= msg.count, msg[i] == meterRecordLead, let len = meterRecordLen[msg[i + 1]] {
         let kind = msg[i + 1], object = msg.u32(at: i + 4)
-        if kind == grRecord, i + 20 <= msg.count {
-            out.append(MeterSample(kind: .gr, object: object - grObjectBase, value: Int(msg.u32(at: i + 16))))
+        if kind == grRecord, i + grValueAt + 4 <= msg.count {
+            out.append(MeterSample(kind: .gr, object: object - grObjectBase, value: Int(msg.u32(at: i + grValueAt))))
         }
         for (channel, offset) in zip([MeterKind.left, .right], levelSampleOffsets[kind] ?? []) where i + offset < msg.count {
             out.append(MeterSample(kind: channel, object: object, value: Int(msg[i + offset])))
@@ -25,7 +25,7 @@ public func parseContainer(_ msg: Bytes) -> [MeterSample] {
     return out
 }
 
-/// ("clip", object, 0|1) from a 0x95 level stream message.
+/// Clip samples (value 0|1) from a 0x95 level stream message.
 public func parseClips(_ msg: Bytes) -> [MeterSample] {
     let count = Int(msg.u32(at: levelCountOffset))
     let end = min(msg.count, levelEntriesOffset + count * levelEntryLen)

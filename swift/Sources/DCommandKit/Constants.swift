@@ -21,9 +21,10 @@ public let firstDataSeq: UInt32 = 2          // claim uses seq 1; data starts at
 
 // MARK: - Session timing
 public let keepaliveIntervalS = 30.0         // host sends an empty data message per unit (S4)
+public let maxReceiveBytes = 65536             // per EUCON TCP read
 public let ackTimeoutS = 0.25
+public let ackPollS = ackTimeoutS / 5          // receive window while waiting for an ack
 public let maxRetries = 4
-public let discoveryTimeoutS = 12.0          // unit announces every 5–9 s
 
 // MARK: - Records (kind, len)
 public let kindSwitch: UInt8 = 0x00          // LED out / switch+touch in; [kind][5][a][b][0|1]
@@ -55,7 +56,6 @@ public let encoderRecordLen = 5
 public let switchRecordLen = 5
 public let faderRecordLen = 6
 public let faderTouchB: UInt8 = 0x00         // switch b=0x00 at a=strip is the fader touch sensor
-public let faderMax = 1023
 
 // MARK: - Touch-sensitive knobs (touch arrives as a switch at the knob's own address)
 public let stripKnobUpper: UInt8 = 0x0C, stripKnobLower: UInt8 = 0x0D   // echo test 12:10–12:15
@@ -88,6 +88,7 @@ public let sectionGRShift = 24
 
 // MARK: - Meters (EUCON 0x9a/01 containers -> D-Command meter frames)
 public let meterContainerLead: UInt8 = 0x9A, meterContainerSub: UInt8 = 0x01
+public let containerRecordsAt = 8, grValueAt = 16   // first record in a 9a 01; a GR record's u32 value
 public let meterRecordLen: [UInt8: Int] = [0x01: 20, 0x02: 24, 0x03: 28]   // 10 01 mono, 10 02 stereo, 10 03 GR
 public let meterRecordLead: UInt8 = 0x10
 public let grObjectBase: UInt32 = 0x1000_0000   // 10 03 record object = base + channel object
@@ -146,6 +147,8 @@ public let softkeyLead: UInt8 = 0x00, softkeySub: UInt8 = 0x00
 public let softkeyBankCommands: UInt8 = 0x02, softkeyBankMemLoc: UInt8 = 0x03
 public let softkeyLabelField: UInt8 = 0x00, softkeyLightSub: UInt8 = 0x07
 public let gridLabelLead: UInt8 = 0x8F, gridPageKey: UInt8 = 0x1A
+public let softkeyPageSelect = Bytes(hex: "0013a200")   // + u32 grid page (S2)
+public let gridLabelTextLenAt = 24, softkeyLabelTextLenAt = 8   // u32 text length, text follows (0x8f, 0x80)
 
 // MARK: - EUCON channel params (docs/protocol-eucon.md parameter table)
 public let paramMute: UInt32 = 13, paramSolo: UInt32 = 14, paramRecEnable: UInt32 = 15
@@ -197,7 +200,7 @@ public let modCmd = Address(0x21, 0x03)
 public let soloClear = Address(0x10, 0x2E)
 public let bankLeft = Address(0x13, 0x04), bankRight = Address(0x13, 0x05)
 public let nudgeLeft = Address(0x13, 0x00), nudgeRight = Address(0x13, 0x01)
-public let softkeyPanel: UInt8 = 0x1F
+public let softkeyPanel: UInt8 = 0x1F, sessionPanel: UInt8 = 0x1E, transportPanel: UInt8 = 0x18
 public let consoleSoftkeys = 24               // 1f/00-1f/17
 public let consoleFuncKeys: [UInt8] = Array(0x18...0x1D)   // the six Func soft keys
 public let softkeyDisplayTop = (0..<6).map { Address(0x1F, 0x1E + UInt8($0)) }

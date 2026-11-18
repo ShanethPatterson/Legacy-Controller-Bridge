@@ -77,7 +77,7 @@ public final class EuconServer: @unchecked Sendable {
     }
 
     private func receive(_ connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] content, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: maxReceiveBytes) { [weak self] content, _, isComplete, error in
             guard let self, data === connection else { return }
             if let content { surface.feed(Bytes(content)) }
             if isComplete || error != nil {
@@ -105,7 +105,7 @@ public final class EuconServer: @unchecked Sendable {
     }
 
     private func discard(_ connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] _, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: maxReceiveBytes) { [weak self] _, _, isComplete, error in
             if !isComplete && error == nil { self?.discard(connection) }
         }
     }

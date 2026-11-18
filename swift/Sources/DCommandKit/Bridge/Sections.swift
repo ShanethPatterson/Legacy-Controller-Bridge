@@ -1,11 +1,16 @@
 /// D-Command EQ and DYN sections <-> the emulated Avid Control's knob page. Both sections share EuControl's single
 /// 8-knob page, so touching a knob first switches the page (EQ or Dynamics). Knobs are matched to EuControl's slots by
-/// label, so any plug-in works. The Sends page uses the same machinery (Sends.swift).
+/// label, so any plug-in works. The Sends page uses the same machinery (Bridge+Sends.swift).
 
 public func knobMsg(_ kind: UInt8, _ group: UInt8, _ idx: UInt8, _ value: Int32) -> Bytes {
     var msg: Bytes = [knobLead, kind, group, idx, 0] + knobCtx + Bytes(repeating: 0, count: 8)
     msg.append(u32: UInt32(bitPattern: value))
     return msg
+}
+
+/// A knob's new position after `delta` detents (accelerated when encoderAccel), within 0...knobMax.
+func knobTarget(_ start: Int, _ delta: Int) -> Int {
+    max(0, min(knobMax, start + encoderStep * delta * (encoderAccel ? abs(delta) : 1)))
 }
 
 public func ringBit(_ position: Int) -> Int {
@@ -137,7 +142,7 @@ public final class Sections {
             send(knobMsg(knobKindEnterChannel, enterChannelGroup, 0, enterChannelValue))
             channelMode = true
         }
-        for pressed: Int32 in [1, 0] { send(knobMsg(knobKindPush, pageGroup, newPage, pressed)) }
+        tap(knobKindPush, pageGroup, newPage)
         page = newPage
         labels.removeAll()
         names.removeAll()
@@ -209,8 +214,7 @@ public final class Sections {
 
     func turn(_ section: UInt8, _ b: UInt8, delta: Int) {
         guard let slot = touched[Address(section, b)] else { return }
-        let step = delta * encoderStep * (encoderAccel ? abs(delta) : 1)
-        let target = max(0, min(knobMax, (positions[slot] ?? knobMax / 2) + step))
+        let target = knobTarget(positions[slot] ?? knobMax / 2, delta)
         positions[slot] = target
         send(knobMsg(knobKindValue, knobGroup, UInt8(slot), Int32(target)))
         ring(section, b, ringBit(target))

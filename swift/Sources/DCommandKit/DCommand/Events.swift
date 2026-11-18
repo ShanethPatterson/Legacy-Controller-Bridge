@@ -5,12 +5,6 @@ public enum Event: Equatable, Sendable {
     /// Button press/release, or touch on a fader (b == faderTouchB) or touch-sensitive knob.
     case `switch`(unit: String, a: UInt8, b: UInt8, pressed: Bool)
     case encoder(unit: String, a: UInt8, b: UInt8, delta: Int)
-
-    public var unit: String {
-        switch self {
-        case .fader(let unit, _, _), .switch(let unit, _, _, _), .encoder(let unit, _, _, _): unit
-        }
-    }
 }
 
 public func decodeEvents(unit: String, _ msg: Message) -> [Event] {
@@ -24,17 +18,5 @@ public func decodeEvents(unit: String, _ msg: Message) -> [Event] {
     }
 }
 
-public func isKnob(_ a: UInt8, _ b: UInt8) -> Bool {
-    (Int(a) < meterStrips && stripKnobRows.contains(b)) || sectionKnobs[a]?.contains(b) == true
-}
-
-public func isFaderTouch(_ event: Event) -> Bool {
-    if case .switch(_, let a, let b, _) = event { return b == faderTouchB && Int(a) < meterStrips }
-    return false
-}
-
-/// Touch sensor (fader or knob) rather than a button.
-public func isTouch(_ event: Event) -> Bool {
-    if case .switch(_, let a, let b, _) = event { return isFaderTouch(event) || isKnob(a, b) }
-    return false
-}
+/// An EQ or DYN section knob (strip knobs are told apart by row: stripKnobRows).
+public func isSectionKnob(_ a: UInt8, _ b: UInt8) -> Bool { sectionKnobs[a]?.contains(b) == true }

@@ -100,13 +100,10 @@ extension Bridge {
 
     func mainLEDs() {
         let anySolo = !mutes.soloed.isEmpty                    // Solo Clear lights while anything is soloed
-        command(hw.main) { $0.setLED(soloClear.a, soloClear.b, anySolo) }
-        guard status == nil, sendsObj == nil else { return globalAutoLEDs() }   // idle / sends own the CF LEDs
-        for (address, binding) in profile.main {               // a layout switch lights while its layout is shown
-            if case .layout(let n)? = binding.actions[.press] {
-                let on = activeLayout == n
-                command(hw.main) { $0.setLED(address.a, address.b, on) }
-            }
+        mainLED(soloClear, anySolo)
+        let faderLEDsTaken = status != nil || sendsObj != nil  // idle and sends-on-faders light the Custom Fader LEDs
+        for (address, binding) in profile.main where !(faderLEDsTaken && customFaderLEDs.contains(address)) {
+            if case .layout(let n)? = binding.actions[.press] { mainLED(address, activeLayout == n) }   // lit while shown
         }
         globalAutoLEDs()
     }
@@ -120,7 +117,7 @@ extension Bridge {
         status = newStatus
         Log.write(.info, "bridge", "status: \(newStatus?.joined(separator: " ") ?? "track data")")
         let idle = newStatus != nil
-        command(hw.main) { st in customFaderLEDs.forEach { st.setLED($0.a, $0.b, idle) } }
+        customFaderLEDsLit(idle)
         if newStatus == nil {
             setBankOffset(bankRange().0)                       // the first bank, right-justified if preferred
             sections.prime()

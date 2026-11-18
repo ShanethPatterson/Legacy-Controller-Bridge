@@ -2,9 +2,11 @@
 /// here, so they keep firing on the press itself with no added latency. `instant` keeps that for a switch with a
 /// double too: the single fires at once, and a quick second press runs the double instead of a second single.
 
+/// Run work after a delay; the result cancels it. Injected so tests drive time with a manual clock.
+public typealias Schedule = (Double, @escaping () -> Void) -> Cancel
+public typealias Cancel = () -> Void
+
 public final class Gestures<Key: Hashable> {
-    public typealias Schedule = (Double, @escaping () -> Void) -> Cancel
-    public typealias Cancel = () -> Void
     var doubleS = doublePressS, holdS = DCommandKit.holdS
     private let schedule: Schedule
     private let fire: (Key, PressGesture) -> Void

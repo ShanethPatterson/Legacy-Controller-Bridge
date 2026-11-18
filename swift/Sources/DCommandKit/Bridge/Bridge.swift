@@ -4,7 +4,6 @@
 ///   Strip switches                -> EUCON taps; EuControl's state -> the switch LEDs
 /// Rendering, actions, sends and folders live in the Bridge+*.swift extensions. Confined to the engine queue.
 
-public typealias Schedule = (Double, @escaping () -> Void) -> Gestures<Address>.Cancel
 
 public final class Bridge: @unchecked Sendable {
     public let hw: Hardware
@@ -76,13 +75,17 @@ public final class Bridge: @unchecked Sendable {
         if let unit, hw.units.contains(unit) { worker(unit, fn) }
     }
 
+    func mainLED(_ address: Address, _ on: Bool) { command(hw.main) { $0.setLED(address.a, address.b, on) } }
+
+    func customFaderLEDsLit(_ on: Bool) { command(hw.main) { st in customFaderLEDs.forEach { st.setLED($0.a, $0.b, on) } } }
+
     func after(_ seconds: Double, _ work: @escaping () -> Void) { _ = schedule(seconds, work) }
 
     private func wireSections() {
         sections.send = { [unowned self] in surface.sendRaw($0) }
         sections.ring = { [unowned self] a, b, bit in command(hw.main) { $0.setRing(a, b, bit) } }
         sections.text = { [unowned self] a, cell, s in command(hw.main) { $0.setText(a, cell, s) } }
-        sections.led = { [unowned self] a, b, lit in command(hw.main) { $0.setLED(a, b, lit) } }
+        sections.led = { [unowned self] a, b, lit in mainLED(Address(a, b), lit) }
         sections.after = { [unowned self] in after($0, $1) }
         sections.onUpdate = { [unowned self] in sendsUpdated($0) }
     }
@@ -104,7 +107,7 @@ public final class Bridge: @unchecked Sendable {
         surface.onTracksRemoved = { [unowned self] in tracksRemoved($0) }
         surface.onSoftkeys = { [unowned self] in softkeyLEDs() }
         surface.onTransport = { [unowned self] button, state in
-            if let a = transportLEDs[button] { command(hw.main) { $0.setLED(a.a, a.b, state != 0) } }
+            if let a = transportLEDs[button] { mainLED(a, state != 0) }
         }
         surface.onCounter = { [unowned self] which, s in
             if which == counterShown, let led = counterModeLED[which] {
@@ -119,8 +122,8 @@ public final class Bridge: @unchecked Sendable {
     /// The track on a strip; none while the strip shows a send.
     func objectFor(_ strip: Strip) -> UInt32? {
         guard sendsSlot(strip) == nil, hw.strips.contains(strip) else { return nil }
-        let i = hw.index(strip) + layoutPage * hw.strips.count
-        if let layout { return i < layout.count ? layout[i] : nil }
+        let i = hw.index(strip)
+        if let layout, case let j = i + layoutPage * hw.strips.count { return j < layout.count ? layout[j] : nil }
         return surface.trackObjects[i + 1 + bankOffset]
     }
 
@@ -150,7 +153,7 @@ public final class Bridge: @unchecked Sendable {
         if let layout, activeLayout != nil {                  // a layout pages instead of banking
             let pages = max(1, (layout.count + hw.strips.count - 1) / hw.strips.count)
             let page = max(0, min(pages - 1, layoutPage + step.signum()))
-            if page != layoutPage { (layoutPage, self.layout) = (page, layout); paintAll() }
+            if page != layoutPage { layoutPage = page; paintAll() }
             return
         }
         let (lowest, highest) = bankRange()

@@ -12,7 +12,8 @@ public enum FrontApp {
 
     /// Call onChange with the front app's name whenever it changes, polling every frontAppPollS on `queue`.
     public static func watch(on queue: DispatchQueue, _ onChange: @escaping @Sendable (String) -> Void) {
-        Watcher(queue: queue, onChange: onChange).poll()
+        let watcher = Watcher(queue: queue, onChange: onChange)
+        queue.async { watcher.poll() }
     }
 
     /// Confined to its queue.
@@ -21,10 +22,8 @@ public enum FrontApp {
         var last: String?
         init(queue: DispatchQueue, onChange: @escaping @Sendable (String) -> Void) { (self.queue, self.onChange) = (queue, onChange) }
         func poll() {
-            queue.async { [self] in
-                if let name = FrontApp.name(), name != last { last = name; onChange(name) }
-                queue.asyncAfter(deadline: .now() + frontAppPollS) { [self] in poll() }
-            }
+            if let name = FrontApp.name(), name != last { last = name; onChange(name) }
+            queue.asyncAfter(deadline: .now() + frontAppPollS) { [self] in poll() }
         }
     }
 

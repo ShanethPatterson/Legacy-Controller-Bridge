@@ -59,7 +59,7 @@ public final class Console {
             try send(to: unit.mac, payload)
             let deadline = monotonic() + ackTimeoutS
             while monotonic() < deadline {
-                try pump(ackTimeoutS / 5)
+                try pump(ackPollS)
                 if unit.acked.remove(seq) != nil {
                     unit.lastSent = monotonic()
                     return

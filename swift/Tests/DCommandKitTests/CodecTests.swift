@@ -51,13 +51,6 @@ private func unitFrame(_ bodyHex: String, seq: UInt32 = 1) -> Bytes {
         #expect(decodeEvents(unit: "M", decode(unitFrame("02051a2941"))!) == [.encoder(unit: "M", a: 0x1A, b: 0x29, delta: 1)])
         #expect(decodeEvents(unit: "F", decode(unitFrame("0005004501"))!) == [.switch(unit: "F", a: 0, b: 0x45, pressed: true)])
     }
-
-    @Test func touchClassification() {
-        #expect(isTouch(.switch(unit: "F", a: 3, b: 0x00, pressed: true)))    // fader touch
-        #expect(isTouch(.switch(unit: "F", a: 3, b: 0x0D, pressed: true)))    // strip knob touch
-        #expect(isTouch(.switch(unit: "M", a: 0x1A, b: 0x29, pressed: true))) // EQ knob touch
-        #expect(!isTouch(.switch(unit: "F", a: 0, b: 0x45, pressed: true)))   // mute button
-    }
 }
 
 @Suite struct State {

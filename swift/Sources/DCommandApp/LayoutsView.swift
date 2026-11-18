@@ -42,7 +42,7 @@ struct LayoutsView: View {
         }
     }
 
-    private var stripCount: Int { model.profile.prefs.units.reduce(0) { $0 + (unitStrips[$1] ?? 0) } }
+    private var stripCount: Int { (try? Hardware(units: model.profile.prefs.units))?.strips.count ?? 0 }
 
     @ViewBuilder private func editor(_ i: Int) -> some View {
         let tracks = model.profile.layouts[i].tracks
