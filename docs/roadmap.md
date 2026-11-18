@@ -30,20 +30,18 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⛔ Native Flip: strip encoders ↔ faders (e.g. send A on every track) — needs the iPad's per-strip knob-set capture
 - ⛔ Strip encoders in Sends / Inserts modes, paging through sends — same capture
 - ⬜ Sends I–J (the Sends page shows A–H only)
-- ⬜ Inserts page on a section's knobs (plug-in per slot, bypass) — Inserts page capture in progress:
-  `captures/ipadctl__inserts_page_plugins_2026-11-18.pcap`
+- ⬜ Inserts page on a section's knobs: slot list a–h, open a plug-in's parameters (8 per page), swap plug-ins via the
+  category browser — protocol decoded (I1, `docs/protocol-eucon.md`)
 
 ## Plug-ins
 - ⬜ Custom plug-in maps in the GUI app: for plug-ins EuControl doesn't map to the EQ/Dynamics pages (e.g. Acustica,
-  an EQ with unmapped parameters), assign the plug-in's parameters to the EQ/DYN section knobs and switches — needs the
-  Inserts capture decoded
+  an EQ with unmapped parameters), assign the plug-in's parameters to the EQ/DYN section knobs and switches (parameter names
+  and pages decoded, I1)
 - ⬜ Auto-generate plug-in maps by matching parameter names ("mid low gain", "mid high gain", "threshold") to the
-  console's EQ/Dynamics controls; the user reviews and adjusts — needs the Inserts capture decoded
+  console's EQ/Dynamics controls; the user reviews and adjusts (names available, I1)
 - ⬜ Per-plug-in "main control" on the strip encoder when the encoders show inserts: one chosen parameter per plug-in
   (e.g. Threshold on a compressor, Peak Reduction on an LA-2A style), with sensible defaults
-- ⬜ Inserts page data (slot names, per-plug-in parameter pages) being captured:
-  `captures/ipadctl__inserts_page_plugins_2026-11-18.pcap` (from 11:25:04; the earlier 11:20–11:24 iPad session was not
-  recorded)
+- ⬜ Plug-in swap from the console (config browser: slot → category → plug-in → In), decoded (I1)
 
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)
 - ⬜ Nearly every behavior is an assignable action; simple defaults, deep customization

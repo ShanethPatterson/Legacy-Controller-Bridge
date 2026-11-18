@@ -17,6 +17,7 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
 | E11 | `captures/ipadctl__fader17_neginf_plus12_unity.pcap` | 11:51:40–11:52:23. iPad on the Pro Tools layout, track 17 fader −∞ → +12 → unity (user narration, 11:51:49 onward). |
 | P1 | `captures/ipadctl__pt_probe1__new_delete_track_2026-11-18.pcap` (+ `.markers.jsonl`) | iPad (198.51.100.8) connected to EuControl, TEST session (32 tracks). Pro Tools driven by `tools/pt_probe.py --observe` via Accessibility; markers give each step's wall-clock window: new track (after the selected track 16), delete it. |
+| I1 | `captures/ipadctl__inserts_page_plugins_2026-11-18.pcap` | From 11:25:04 (Mac clock; the iPad clock reads ~9 s earlier). Track 16 with plug-ins in all 10 slots. Inserts page (11:29:56), open slot a EQ3 7-Band and page its parameters (11:30:11–15), back, open slot f IVORY5 and page (11:30:21–25), turn knobs; config: slot a → plugin → Harmonic → AIR Enhancer → In (11:30:33–48). An earlier 11:20–11:24 session was not recorded. |
 | S2 | `captures/ipadctl__softkey_page_view_2026-11-18.pcap` | From 11:11:51 (Mac clock). iPad soft-key grid: "menu" key (top-left) to page 6 and back to page 1 (11:12:36, 11:12:38); then channel page → Sends, config mode, send a assigned to bus PRINT (11:14:08), level 0 → −6 dB, send b to output M One L (11:14:45), sends c–h assigned in Pro Tools (11:14:54–11:15:12). |
 | S1 | `captures/ipadctl__softkey_save_confirm_lit_2026-11-18.pcap` (+ markers) | Session made unsaved by two Loop Playback menu toggles (11:04:20–29), then the user double-tapped the iPad's Save soft key (Mac clock 11:04:49.66 / 49.92; the iPad clock reads ~9 s earlier) and reported the lights. |
 | P2 | `captures/ipadctl__pt_probe2__tracks_save_transport_2026-11-18.pcap` (+ markers) | Same setup: new track, Make Inactive, Make Active, Delete, File > Save Session, Options > Loop Playback ×2. The record/stop/end/RTZ keystroke steps had no effect (Cmd+Space is Spotlight's shortcut); no transport data from them. |
@@ -282,14 +283,26 @@ Labels and readouts arrive as **`0x8e`** text (`8e [sub] [grp] [idx] …`, strle
 
 Sends page (E10, page idx 4): knob N = send letter a–h of the focused track; name `8e 67 00 N` = `"a BAND.L"` (letter +
 destination; unassigned sends show the letter only), value `8e 66 00 N` = `"   --   "` (−∞) or `"-24.4 dB"`; title
-`8e 67 06 04` = "Sends". CONFIRMED (E10 11:48:10–24). Page idx 0 = **Inserts** (label only; its knob contents are not
-captured).
+`8e 67 06 04` = "Sends". CONFIRMED (E10 11:48:10–24). Page idx 0 = **Inserts**, see below (I1).
 
 Sends page with real assignments (S2): knobs show exactly sends **a–h** (no i/j seen with all 10 assigned in PT);
 names follow assignment live (`a PRINT`, `b @M One L`, `c Vocal Slap` … `h BAND`), values `  0.0 dB`, ` -6.0 dB`, a
 newly assigned send shows `   --   ` then `  0.0 dB`. Config mode (knob Select `8d 08`): knob 0 = "output", knob 1 =
 "bus", turning scrolls the destination list (value text = candidate name); In (`8d 09`) commits. CONFIRMED (S2
 11:13:30–11:14:46).
+
+Inserts page (I1, page idx 0; all on the shared knob page, ctx `f88d98`):
+
+| Direction | Message | Meaning | Status |
+|-----------|---------|---------|--------|
+| EC → surface | `8e 67 00 N` = `"a EQ3 7-Band"` … `"h Time Adjuster"`; title `8e 67 06 00` = "Inserts" | Knob N = insert slot a–h and its plug-in (8 of the 10 slots) | CONFIRMED (11:30:05) |
+| surface → EC | `8d 01 00 [slot] 1/0` (knob push, bracketed by touch `8d 00`) | Open that slot's plug-in: knobs become its parameters, title `8e 67 06 [slot]` = plug-in name | CONFIRMED (slot 0 → EQ3 at 11:30:11, slot 5 → IVORY5 at 11:30:21) |
+| EC → surface | `8e 67 00 N` = parameter names, 8 per page | e.g. EQ3: "High Band Freq", "High Band Gain", … ; IVORY5: "Lo_gain", "MidLo_gain", "MidHi_gain", "Hi_gain", "Input_Trim", "Output", "Lo_Q", "MidLo_Q" / … / "Pre", "Lo", … "Master Bypass" | CONFIRMED |
+| surface → EC | `8d 06 00 00 [page]` | Parameter page of the open plug-in (EQ3 0–1, IVORY5 0–2); also sent with 0 around every page change | CONFIRMED (11:30:13–15, 11:30:22–24) |
+| surface → EC | `8d 03 00 00 1/0` | Back from the plug-in to the slot list | CONFIRMED (11:30:17.9, 29.9) |
+| surface → EC | `8d 02 00 N [value]` | Parameter knob gesture, absolute 0..999 as on the EQ page | CONFIRMED (11:30:25–28) |
+| surface → EC | `8d 07 00 00 1/0` | Config mode on/off | CONFIRMED (11:30:33, 48.1) |
+| config | push slot (`8d 01 00 0`) → knobs "no insert" / "plugin"; push "plugin" → categories (EQ, Dynamics, Pitch Shift, Reverb, Delay, Modulation, Harmonic, Noise Reduction); push a category → its plug-ins (8 per page); push one, then In (`8d 09 00 [knob]`) → loaded into the slot | Plug-in browser and swap | CONFIRMED (11:30:35–48: slot a EQ3 7-Band → AIR Enhancer) |
 
 **Bridge implication:** keep each knob's current position from `8d kind 64`, add the D-Command encoder delta (`0x40 ± n`, scaled), and send the result as `8d kind 02`. Sends page: knob label `8e 67 00 N` = `"a BAND.L"` (send letter + destination bus), value `"   --   "` = −∞. The rings come from `8d kind 64` (0..999), and the 6-character displays from the `8e` name/value text.
 
