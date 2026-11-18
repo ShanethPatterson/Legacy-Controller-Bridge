@@ -29,8 +29,8 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Mute / Solo / Select + LEDs, implied-mute blink | ✅ [DC 40] | ✅ [S1 36–37] | ✅ | blink in software |
 | Solo Clear (lit while any solo) | ✅ [DC 48] | ✅ S6 Clear Solo [S6 97] | ✅ | |
 | Rec enable, Input monitor | ✅ [DC 39] | ✅ Rec/A configurable pairs [S1 37][UES 70–71] | ✅ | |
-| Range select (Shift + Select), add (Cmd) | ✅ [DC 109] | ✅ [UES 42] | ⬜ | |
-| Solo safe / Rec safe (Cmd + Solo / Rec) | ✅ [DC 39–40] | n/f | ⬜ | |
+| Range select (Shift + Select), add (Cmd) | ✅ [DC 109] | ✅ [UES 42] | 🔶 | select values 2 / 1, live-confirmed |
+| Solo safe / Rec safe (Cmd + Solo / Rec) | ✅ [DC 39–40] | n/f | ⛔ | EUCON command unknown: needs a capture from a surface with Cmd |
 | Select by touching a fader | — | ✅ EC pref [UES 151] | — | |
 | Bank / Nudge | ✅ [DC 80] | ✅ + bank stop [S1 44–45] | ✅ | bridge-side offset |
 | Home / End bank | — | ✅ S1 [S1 45] | — | |
@@ -38,7 +38,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Bank justification (small session at main unit) | ✅ BnkJus [DC 26, 91] | ✅ S6 [S6 199] | 🔶 | `bank_align` |
 | Strips follow track insert / move / delete / inactive | ✅ | ✅ | 🔶 | fixed offline, console check pending |
 | Hide closed-folder members / hidden tracks | ✅ CF pref [DC 28] | ✅ per banking / layout / spill [UES 54–55] | 🔶 | closed-folder members only |
-| Scroll to Track / Scroll into View banks surface | n/f | ✅ [UES 47–48] | — | bridge banks locally, so PT can't bank it |
+| Scroll to Track / Scroll into View banks surface | n/f | ✅ [UES 47–48] | 🔶 | bridge banks to the focused track (pref `follow_focus`) |
 
 ## 2. Layouts and spill
 
@@ -67,7 +67,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | EQ/DYN sections follow the attentioned track | ✅ Focus [DC 40, 56] | ✅ attention [UES 40][S6 100] | ✅ | follows EuControl focus (param 17) |
 | Focus a track from the console (Select/Focus mode) | ✅ [DC 46, 109] | ✅ Sel attentions [UES 41–42] | ⬜ | |
 | Attention follows DAW clicks | n/f | ✅ EC settings per area [UES 42–43] | 🔶 | inherited from EuControl, not tested per trigger |
-| Auto-bank to selected / attentioned track | — | ✅ [UES 44, 149][S6 47] | — | |
+| Auto-bank to selected / attentioned track | — | ✅ [UES 44, 149][S6 47] | 🔶 | `follow_focus` pref, off by default |
 | Dedicated attention fader | ✅ FCStrp duplicate [DC 90, 110] | ✅ Dock fader [DK 23]; S6 Automation Module [S6 2] | ⬜ | |
 | Do to All / Do to Selected | ✅ tap / hold / latch [DC 46] | ✅ Option / Option+Shift [S6 111][UES 109] | 🔶 | held only; DTA + Mute live-tested |
 | Modifier keys on the surface | ✅ [DC 42] | ✅ S1 Track Color modifiers [S1 46] | 🔶 | |
@@ -111,7 +111,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Feature | D-Command | EUCON | Bridge | Notes |
 |---|---|---|---|---|
 | Soft key bank with displays, paged | ✅ 6 keys, 6-char displays [DC 85] | ✅ Dock 16 [DK 21]; App 4×6 pages [AC 36]; S6 2×15 [S6 59] | 🔶 | EuControl keys by label; grid paging HYPOTHESIS |
-| D-Command soft keys show assigned labels | ✅ native | — | ⬜ | |
+| D-Command soft keys show assigned labels | ✅ native | — | 🔶 | bottom row names the Func keys' EuControl keys |
 | Any switch → soft key, LED follows key | 🔶 User page [DC 89] | ✅ [UES 174, 192][S1 46] | 🔶 | `softkey:<label>`; auto-match in app |
 | Macros (multi-command, delays, keystrokes) | — | ✅ [UES 185–192] | 🔶 | built in EuControl, triggered by label |
 | Single / double / hold per switch | 🔶 a few doubles [DC 50] | 🔶 hold-mode + Select, double-press Sel [S6 63][UES 51] | 🔶 | gesture engine |

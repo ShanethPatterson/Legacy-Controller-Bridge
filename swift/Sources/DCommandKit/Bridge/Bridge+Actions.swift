@@ -90,8 +90,13 @@ extension Bridge {
         let scope = gangParams.contains(param) ? self.scope() : nil
         let wanted = (controls[obj]?[param] ?? 0) == 0
         for o in scope.map(scopeObjects) ?? [obj] where o == obj || ((controls[o]?[param] ?? 0) != 0) != wanted {
-            surface.sendControl(o, param, param == paramSelect ? selectTapValue : 1, flags: controlFlagsTap[param]!)
+            surface.sendControl(o, param, param == paramSelect ? selectValue() : 1, flags: controlFlagsTap[param]!)
         }
+    }
+
+    /// Shift + Select extends the selection, Cmd + Select adds or removes the track (D-Command Guide p.109).
+    private func selectValue() -> Int32 {
+        held.contains("modifier.shift") ? selectRangeValue : held.contains("modifier.cmd") ? selectAddValue : selectTapValue
     }
 
     /// "all", "selected" or nil, from Do to All/Selected or the Pro Tools Option / Option+Shift convention.

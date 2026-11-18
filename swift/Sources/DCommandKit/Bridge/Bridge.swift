@@ -200,6 +200,9 @@ public final class Bridge: @unchecked Sendable {
         if focused && obj != focusObj {
             focusObj = obj
             if status == nil { sections.prime() }          // EQ/DYN now follow this track
+            if profile.prefs.followFocus == "on", layout == nil, stripFor(obj) == nil, let track = trackFor(obj) {
+                bank(track - 1 - bankOffset)               // bring it onto the surface (first strip, clamped)
+            }
         } else if !focused && obj == focusObj {
             focusObj = nil
         }

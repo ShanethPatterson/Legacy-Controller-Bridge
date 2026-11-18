@@ -35,6 +35,7 @@ struct LayoutsView: View {
                 Form {
                     Picker("Small sessions justify", selection: $model.profile.prefs.bankAlign) { Text("Left").tag("left"); Text("Right").tag("right") }
                     Picker("Sends on faders and spills sit", selection: $model.profile.prefs.sendsAlign) { Text("Left").tag("left"); Text("Right").tag("right") }
+                    Picker("Bank to the focused track", selection: $model.profile.prefs.followFocus) { Text("Off").tag("off"); Text("On").tag("on") }
                 }
                 .pickerStyle(.segmented).formStyle(.grouped).frame(maxWidth: 520)
             }

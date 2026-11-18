@@ -235,6 +235,49 @@ struct Live {
         }
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
+
+    /// Protocol probe: which per-track params EuControl reports, and how select values 0–3 act (restores selection).
+    @Test func selectAndParamsProbe() {
+        let objs = rig.on { b in b.surface.trackObjects.sorted { $0.key < $1.key }.map(\.value) }
+        let params = rig.on { b in Set(objs.flatMap { (b.controls[$0] ?? [:]).keys }).sorted() }
+        Log.write(.info, "live", "tracks \(rig.on { b in objs.map { b.names[$0] ?? "?" } })")
+        Log.write(.info, "live", "params seen: \(params)")
+        for p in params {
+            let values = rig.on { b in objs.map { b.controls[$0]?[p] ?? -1 } }
+            if Set(values).count > 1 { Log.write(.info, "live", "  p\(p) varies: \(values)") }
+        }
+        let before = rig.on { b in objs.filter { (b.controls[$0]?[paramSelect] ?? 0) != 0 } }
+        func selected() -> [String] { rig.on { b in objs.filter { (b.controls[$0]?[paramSelect] ?? 0) != 0 }.map { b.names[$0] ?? "?" } } }
+        rig.on { $0.surface.sendControl(objs[0], paramSelect, 0, flags: controlFlagsTap[paramSelect]!) }
+        Thread.sleep(forTimeInterval: 0.5)
+        Log.write(.info, "live", "select T1 (0): \(selected())")
+        for value: Int32 in [0, 1, 2, 3] {
+            rig.on { $0.surface.sendControl(objs[2], paramSelect, value, flags: controlFlagsTap[paramSelect]!) }
+            Thread.sleep(forTimeInterval: 0.5)
+            Log.write(.info, "live", "then T3 value \(value): \(selected())")
+            rig.on { $0.surface.sendControl(objs[0], paramSelect, 0, flags: controlFlagsTap[paramSelect]!) }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        for o in before.prefix(1) { rig.on { $0.surface.sendControl(o, paramSelect, 0, flags: controlFlagsTap[paramSelect]!) } }
+    }
+
+    /// Protocol probe: toggle candidate params on Audio 1 and watch the echo (each restored).
+    @Test func safeParamsProbe() {
+        let obj = rig.on { b in b.surface.trackObjects.sorted { $0.key < $1.key }.first!.value }
+        let watch: [UInt32] = [13, 14, 15, 16, 19, 23]
+        func state() -> String { rig.on { b in watch.map { "p\($0)=\(b.surface.value(obj, $0).map(String.init) ?? "-")" }.joined(separator: " ") } }
+        Log.write(.info, "live", "start: \(state())")
+        for param in [paramSolo, paramRecEnable] {
+            for value: Int32 in [2, 3, 1] {
+                rig.on { $0.surface.sendControl(obj, param, value, flags: controlFlagsTap[param]!) }
+                Thread.sleep(forTimeInterval: 0.6)
+                Log.write(.info, "live", "p\(param) value \(value): \(state())")
+                rig.on { $0.surface.sendControl(obj, param, value, flags: controlFlagsTap[param]!) }   // same again = undo
+                Thread.sleep(forTimeInterval: 0.6)
+                Log.write(.info, "live", "  again: \(state())")
+            }
+        }
+    }
 }
 
 private func pageSection(_ page: UInt8) -> UInt8 { page == pageEQ ? eqSection : dynSection }

@@ -415,3 +415,30 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(h.units[M]!.texts[softkeyDisplayBottom[0]] == "")
     }
 }
+
+@Suite struct SelectionAndFocus {
+    @Test func shiftAndCmdSelect() {
+        var profile = Profile()
+        profile.main[Address(0x21, 0x00)] = SwitchBinding([.press: .held("modifier.shift")])
+        profile.main[Address(0x21, 0x03)] = SwitchBinding([.press: .held("modifier.cmd")])
+        let h = Harness(profile: profile)
+        h.press(F, 2, switchSelect)
+        h.bridge.fromConsole(.switch(unit: M, a: 0x21, b: 0x00, pressed: true))
+        h.press(F, 4, switchSelect)
+        h.bridge.fromConsole(.switch(unit: M, a: 0x21, b: 0x00, pressed: false))
+        h.bridge.fromConsole(.switch(unit: M, a: 0x21, b: 0x03, pressed: true))
+        h.press(F, 6, switchSelect)
+        h.bridge.fromConsole(.switch(unit: M, a: 0x21, b: 0x03, pressed: false))
+        #expect(h.controls(paramSelect) == [[obj(3), 0], [obj(5), 2], [obj(7), 1]])
+    }
+
+    @Test func followFocusBanksOnlyWhenOffSurface() {
+        var profile = Profile()
+        profile.prefs.followFocus = "on"
+        let h = Harness(profile: profile)
+        h.eucon(obj(5), paramFocusTrack, 1)                               // on the surface: stay
+        #expect(h.bridge.objectFor(Strip(F, 0)) == obj(1))
+        h.eucon(obj(28), paramFocusTrack, 1)                              // off it: bank (clamped to the last bank)
+        #expect(h.bridge.stripFor(obj(28)) != nil)
+    }
+}

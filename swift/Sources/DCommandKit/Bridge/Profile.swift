@@ -198,7 +198,8 @@ extension Profile {
             "layouts": layouts.map { ["name": $0.name, "tracks": $0.tracks.map { $0 as Any? ?? NSNull() }] as [String: Any] },
             "plugin_maps": pluginMaps.mapValues { map in Dictionary(uniqueKeysWithValues: map.map { ($0.key.key, $0.value) }) },
             "prefs": ["bank_align": prefs.bankAlign, "sends_align": prefs.sendsAlign, "meter_mono": prefs.meterMono,
-                      "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units],
+                      "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units,
+                      "follow_focus": prefs.followFocus],
         ]
         try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
     }
@@ -211,9 +212,11 @@ public struct Prefs: Equatable, Sendable {
     public var meterStereo = "lr"       // stereo: L/R, L/R with GR overlaid, louder side + GR
     public var meterRange = "full"      // compact: level in the green zone, GR in the yellow
     public var units = defaultUnits
+    public var followFocus = "off"      // on: bank to the focused track when it is off the surface (EUCON-style)
 
     static let choices: [String: [String]] = ["bank_align": ["left", "right"], "sends_align": ["left", "right"],
-        "meter_mono": ["level_gr", "level", "gr"], "meter_stereo": ["lr", "lr_gr", "sum_gr"], "meter_range": ["full", "compact"]]
+        "meter_mono": ["level_gr", "level", "gr"], "meter_stereo": ["lr", "lr_gr", "sum_gr"], "meter_range": ["full", "compact"],
+        "follow_focus": ["off", "on"]]
 
     public init() {}
 
@@ -232,6 +235,7 @@ public struct Prefs: Equatable, Sendable {
             case "sends_align": sendsAlign = choice
             case "meter_mono": meterMono = choice
             case "meter_stereo": meterStereo = choice
+            case "follow_focus": followFocus = choice
             default: meterRange = choice
             }
         }

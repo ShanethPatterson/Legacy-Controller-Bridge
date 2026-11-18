@@ -165,7 +165,8 @@ public let controlFlagsTap: [UInt32: Bytes] = [paramMute: Bytes(hex: "000001"), 
                                                paramInputMonitor: Bytes(hex: "000003")]   // flags the iPad used (E5, E11)
 public let controlFlagsAutomation = Bytes(hex: "110110")   // E11
 public let controlFlagsZero = Bytes(repeating: 0, count: 3)   // pan, reset, folder (E5, I2)
-public let selectTapValue: Int32 = 0          // the iPad sent select with value 0
+public let selectTapValue: Int32 = 0          // the iPad sent select with value 0: select only this track
+public let selectAddValue: Int32 = 1, selectRangeValue: Int32 = 2   // add/remove (Cmd), extend range (Shift): live L1
 public let autoOff = 0x00, autoRead = 0x01, autoTouch = 0x02, autoLatch = 0x04, autoWrite = 0x0C   // E11
 public let autoTouchLatch = 0x08, autoTrimBit = 0x20
 public let autoCycle = [autoRead, autoTouch, autoLatch, autoWrite, autoOff]   // the strip auto switch steps these
