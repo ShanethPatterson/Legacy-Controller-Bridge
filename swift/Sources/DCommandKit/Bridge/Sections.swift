@@ -42,6 +42,7 @@ public final class Sections {
     public private(set) var pluginNames: [UInt8: String] = [:]   // section -> focused plug-in name
     private(set) var paramPage = 0                                     // the shown knob page's parameter page
     private var pageCounts: [UInt8: Int] = [:]                    // section -> its plug-in's parameter pages, once counted
+    private var pageLabels: [UInt8: [[Int: String]]] = [:]        // section -> each parameter page's labels, from the count
     private var counting = false                                  // Page presses while counting are dropped
     private var readouts = 0                                      // only the latest "Pg n/m" hands back to the name
     static let displayCell: UInt8 = 0x00                          // S2: EQ value text at 1a/00, DYN at 1b/00
@@ -50,7 +51,7 @@ public final class Sections {
     func onLabel(_ sub: UInt8, _ group: UInt8, _ idx: UInt8, _ s: String) {
         let slot = Int(idx), trimmed = s.trimmingCharacters(in: .whitespaces)
         if sub == labelSubName && group == titleGroup, let section = pageSection[idx] {
-            if pluginNames[section] != trimmed { pageCounts[section] = nil }   // another plug-in: count its pages again
+            if pluginNames[section] != trimmed { (pageCounts[section], pageLabels[section]) = (nil, nil) }   // count again
             pluginNames[section] = trimmed
             showPluginName(section)
             return
@@ -90,7 +91,9 @@ public final class Sections {
         return nil
     }
 
-    func findSlot(_ section: UInt8, _ b: UInt8) -> Int? {
+    /// The slot showing knob b's parameter, in the shown labels or another parameter page's.
+    func findSlot(_ section: UInt8, _ b: UInt8, in table: [Int: String]? = nil) -> Int? {
+        let labels = table ?? self.labels
         if section == eqSection, let (band, role) = eqTarget(b) {
             let prefix = eqBandLabel[band]!
             // Lo/Hi Mid show Freq or Q in one slot (toggled by Select), so their Q knobs share the Freq slot.
@@ -128,6 +131,7 @@ public final class Sections {
         names.removeAll()
         pluginNames.removeAll()
         pageCounts.removeAll()
+        pageLabels.removeAll()
     }
 
     /// EuControl shows one knob page at a time; visit Dynamics then EQ so both sections show rings and plug-in names
@@ -174,7 +178,12 @@ public final class Sections {
         ensurePage(section) { [self] in
             guard held.contains(address) else { return }                // released while the page was switching
             guard let slot = findSlot(section, b) else {
-                return Log.write(.info, "sections", String(format: "no EuControl knob for %02x/%02x (labels \(labels))", section, b))
+                return locate(section, b) { [self] moved in
+                    guard moved, held.contains(address), findSlot(section, b) != nil else {
+                        return Log.write(.info, "sections", String(format: "no EuControl knob for %02x/%02x (labels \(labels))", section, b))
+                    }
+                    touch(section, b, pressed: true)
+                }
             }
             fixQMode(section, b, slot) { [self] in
                 guard held.contains(address) else { return }
@@ -223,18 +232,41 @@ public final class Sections {
         guard !counting else { return }
         ensurePage(section) { [self] in
             if let count = pageCounts[section] { return showParamPage(section, (paramPage + 1) % count) }
-            counting = true
-            countPages(section, from: 1, firstPage: names) { [self] count in
-                (pageCounts[section], counting) = (count, false)
-                led(section, sectionPageSwitch[section]!, count > 1)      // lit when there is more than one page (p.66)
-                showParamPage(section, 1 % count)
-            }
+            count(section) { [self] count in showParamPage(section, 1 % count) }
         }
     }
 
-    private func countPages(_ section: UInt8, from page: Int, firstPage: [Int: String], done: @escaping (Int) -> Void) {
+    /// Show the parameter page holding knob b's parameter (a plug-in mapped over several pages, e.g. EQuilibrium);
+    /// false if no page has it or it is already shown.
+    private func locate(_ section: UInt8, _ b: UInt8, then done: @escaping (Bool) -> Void) {
+        guard let pages = pageLabels[section] else {
+            return counting ? done(false) : count(section) { [self] _ in locate(section, b, then: done) }
+        }
+        guard let p = pages.indices.first(where: { findSlot(section, b, in: pages[$0]) != nil }), p != paramPage else { return done(false) }
+        requestParamPage(p) { done(true) }
+    }
+
+    /// Step through the parameter pages until page 0's labels return, keeping each page's labels.
+    private func count(_ section: UInt8, then done: @escaping (Int) -> Void) {
+        counting = true
+        countPages(section, from: 1, firstPage: names, collected: [labels]) { [self] count in
+            (pageCounts[section], counting) = (count, false)
+            led(section, sectionPageSwitch[section]!, count > 1)      // lit when there is more than one page (p.66)
+            done(count)
+        }
+    }
+
+    private func countPages(_ section: UInt8, from page: Int, firstPage: [Int: String], collected: [[Int: String]],
+                            done: @escaping (Int) -> Void) {
+        let shown = self.page
         requestParamPage(page) { [self] in
-            names == firstPage || page >= maxParamPages ? done(page) : countPages(section, from: page + 1, firstPage: firstPage, done: done)
+            guard self.page == shown else { counting = false; return }   // another knob page took over: count next time
+            if names == firstPage || page >= maxParamPages {
+                if names == firstPage { paramPage = 0 }                   // EuControl is back on page 0
+                pageLabels[section] = collected
+                return done(page)
+            }
+            countPages(section, from: page + 1, firstPage: firstPage, collected: collected + [labels], done: done)
         }
     }
 

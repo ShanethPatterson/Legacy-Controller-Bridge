@@ -145,21 +145,21 @@ struct Live {
         #expect(rig.until { $0.sendsObj == nil })
     }
 
-    /// The EQ Page switch steps the focused EQ plug-in's parameter pages and shows "Pg n/m" (needs a multi-page EQ
-    /// on the focused track, e.g. EQuilibrium: 3 pages).
-    @Test func eqPageSwitch() {
-        rig.on { $0.sections.page = nil }
+    /// The EQ / DYN Page switch steps the focused plug-in's parameter pages and shows "Pg n/m" (needs multi-page
+    /// plug-ins on the focused track, e.g. EQuilibrium and Compassion on the TEST session's Audio 16).
+    @Test(arguments: [eqSection, dynSection]) func pageSwitch(_ section: UInt8) {
+        Thread.sleep(forTimeInterval: 1)                              // a previous test's prime() settles
         var shown: [String] = []
         for i in 0..<4 {
-            rig.press(M, eqSection, sectionPageSwitch[eqSection]!)
-            Thread.sleep(forTimeInterval: i == 0 ? 0.9 : 0.4)        // the first press counts the pages; inside readoutHoldS
-            let display = rig.units[M]!.texts[Address(eqSection, 0x00)] ?? ""
-            let first = rig.on { $0.sections.names[0] ?? "-" }
-            shown.append("\(display) [\(first)]")
+            rig.press(M, section, sectionPageSwitch[section]!)
+            if i == 0 { _ = rig.until(3) { _ in rig.units[M]!.texts[Address(section, 0x00)]?.hasPrefix("Pg ") == true } }
+            else { Thread.sleep(forTimeInterval: 0.4) }                // inside readoutHoldS
+            let display = rig.units[M]!.texts[Address(section, 0x00)] ?? ""
+            shown.append("\(display) [\(rig.on { $0.sections.names[0] ?? "-" })]")
         }
-        Log.write(.info, "live", "EQ Page presses: \(shown)")
+        Log.write(.info, "live", "Page presses (section \(section)): \(shown)")
         #expect(shown.allSatisfy { $0.hasPrefix("Pg ") })
-        while rig.on({ $0.sections.paramPage }) != 0 { rig.press(M, eqSection, sectionPageSwitch[eqSection]!); Thread.sleep(forTimeInterval: 0.45) }
+        while rig.on({ $0.sections.paramPage }) != 0 { rig.press(M, section, sectionPageSwitch[section]!); Thread.sleep(forTimeInterval: 0.45) }
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
 
@@ -178,6 +178,22 @@ struct Live {
             Log.write(.info, "live", "  dyn \(autoMap(params, section: .dynamics).map { "\($0.key.role)=\($0.value)" }.sorted())")
             #expect(!params.isEmpty)
         }
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
+
+    /// A knob whose parameter sits on another of EuControl's parameter pages goes there first (EQuilibrium: Lo Gain is
+    /// on page 1, the Page switch has moved to page 2). Touch only: nothing changes in the session.
+    @Test func touchFindsParameterOnAnotherPage() {
+        Thread.sleep(forTimeInterval: 1)
+        let lfGain = Address(eqSection, eqKnobs["LF"]![2])
+        rig.press(M, eqSection, sectionPageSwitch[eqSection]!)
+        _ = rig.until(3) { _ in rig.units[M]!.texts[Address(eqSection, 0x00)]?.hasPrefix("Pg ") == true }
+        Thread.sleep(forTimeInterval: 0.2)
+        rig.hold(M, lfGain, true)
+        let found = rig.until(3) { b in b.sections.touched[lfGain].map { b.sections.names[$0] } == "Lo Gain" }
+        Log.write(.info, "live", "touch on page 2 -> param page \(rig.on { $0.sections.paramPage }), slot \(String(describing: rig.on { $0.sections.touched[lfGain] }))")
+        rig.hold(M, lfGain, false)
+        #expect(found && rig.on { $0.sections.paramPage } == 0)
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
 }

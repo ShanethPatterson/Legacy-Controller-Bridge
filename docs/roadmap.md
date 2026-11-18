@@ -45,7 +45,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
   the Inserts page still to build. Numbered-band EQs (EQuilibrium "Band1…") need a manual map
 - 🔶 EQ/DYN Page switch steps the plug-in's parameter pages and shows "Pg n/m" (6-character display): EuControl sends no
   count, so the first press counts pages until page 0 returns; Page LED lit when there is more than one. Verified live on
-  the EQ page (EQuilibrium, 3 pages, Swift LiveTests); DYN page and the console switch addresses (1a/43, 1b/1e) unverified
+  EQ (EQuilibrium, 3 pages) and DYN (Compassion, 4 pages) pages (Swift LiveTests); console switch addresses (1a/43,
+  1b/1e) unverified. A touched knob whose parameter is on another page goes to that page first (live: LF Gain from page 3)
 - ⬜ Per-plug-in "main control" on the strip encoder when the encoders show inserts: one chosen parameter per plug-in
   (e.g. Threshold on a compressor, Peak Reduction on an LA-2A style), with sensible defaults
 - ⬜ Plug-in swap from the console (config browser: slot → category → plug-in → In), decoded (I1)
