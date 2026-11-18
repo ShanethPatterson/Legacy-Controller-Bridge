@@ -31,6 +31,11 @@ class MuteSolo:
     def update_solo(self, obj: int, soloed: bool) -> None:
         (self.soloed.add if soloed else self.soloed.discard)(obj)
 
+    def forget(self, obj: int) -> None:
+        for table in (self.muted, self.soloed, self.explicit_mutes):
+            table.discard(obj)
+        self.mute_pressed_at.pop(obj, None)
+
     def mute_led(self, obj: int, blink_on: bool) -> int:
         if obj not in self.muted:
             return LED_OFF

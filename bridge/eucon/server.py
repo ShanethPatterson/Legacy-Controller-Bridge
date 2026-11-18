@@ -23,7 +23,7 @@ from collections.abc import Callable
 from bridge.constants import (
     APP_NAME_KIND, BRIDGE_LMAC, SOFTKEY_LEAD, SOFTKEY_SUB, COUNTER_KIND, COUNTER_LEAD, CONTROL_FLAGS_ACTIVATE, CONTROL_FLAGS_SUBSCRIBE, CONTROL_FLAGS_SURFACE, PARAM_TRACK_ACTIVATE, PARAM_TRACK_SUBSCRIBE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
     EUCON_VERSION_TXT, INIT_DELAY_S, LEVEL_STREAM_LEAD, METER_CONTAINER_LEAD, METER_CONTAINER_SUB, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
-    TRACK_MAP_TIMEOUT_S, TRANSPORT_COMMAND, TRANSPORT_KIND, TRANSPORT_LEAD, TRANSPORT_STATE,
+    TRACK_LIST_HEADER, TRACK_LIST_KIND, TRACK_LIST_LEAD, TRACK_MAP_TIMEOUT_S, TRANSPORT_COMMAND, TRANSPORT_KIND, TRANSPORT_LEAD, TRANSPORT_STATE,
 )
 from bridge.eucon import script as surface_script
 from bridge.eucon.framing import is_known_lead, message_length
@@ -70,6 +70,7 @@ class Surface:
         self.on_counter: CounterHandler = lambda *_: None
         self.on_app: AppHandler = lambda *_: None
         self.on_session_start: Callable[[], None] = lambda: None   # new data connection: object ids reset
+        self.on_tracks_removed: Callable[[list[int]], None] = lambda objs: None   # deleted or made inactive
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
@@ -138,6 +139,16 @@ class Surface:
             log.error("dump stopped (%s); the connection to EuControl continues", e)
             self.dump = None
 
+    def keep_tracks(self, live: set[int]) -> None:
+        """Drop the tracks that left EuControl's track list (deleted or made inactive in Pro Tools)."""
+        removed = [o for o in self.track_objects.values() if o not in live]
+        if removed:
+            for track in [t for t, o in self.track_objects.items() if o not in live]:
+                del self.track_objects[track]
+            self.subscribed.difference_update(removed)
+            log.info("tracks removed: objects %s", ", ".join(f"{o:#x}" for o in removed))
+            self.on_tracks_removed(removed)
+
     def renumber(self, obj: int, track: int) -> None:
         """Inserting or moving a track in Pro Tools re-sends the new numbers of every shifted track (dump 66), so an
         object's old number is dropped unless another object has already taken it."""
@@ -168,6 +179,9 @@ class Surface:
             # The iPad answers each focus change by re-sending its setup/subscriptions (E5 11:26:15).
             if self._resync is None or self._resync.done():
                 self._resync = asyncio.create_task(self._send_tail(script, writer, "focus change"))
+        elif msg[0] == TRACK_LIST_LEAD and msg[1:4] == TRACK_LIST_KIND:
+            count = struct.unpack_from("!I", msg, 8)[0]
+            self.keep_tracks(set(struct.unpack_from(f"!{count}I", msg, TRACK_LIST_HEADER)))
         elif msg[0] == TEXT_LEAD:
             obj, param, _, strlen = struct.unpack_from("!IIII", msg, 4)
             text = msg[20:20 + strlen].decode("latin1").strip()

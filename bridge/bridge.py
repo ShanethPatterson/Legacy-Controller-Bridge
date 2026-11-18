@@ -77,6 +77,7 @@ class Bridge:
         surface.on_knob = self.sections.on_knob
         surface.on_meter = self.meter_from_eucon
         surface.on_session_start = self.forget_objects
+        surface.on_tracks_removed = self.tracks_removed
         surface.on_transport = self.transport_from_eucon
         surface.on_counter = self.counter_from_eucon
         surface.on_app = self.app_from_eucon
@@ -281,6 +282,14 @@ class Bridge:
         self.mutes = MuteSolo()
         self.encoders.clear()
         self.sections.reset()
+
+    def tracks_removed(self, objs: list[int]) -> None:
+        for obj in objs:
+            for cache in (self.names, self.fader_texts, self.controls, self.meter_inputs):
+                cache.pop(obj, None)
+            self.mutes.forget(obj)             # a deleted soloed track must not keep Solo Clear lit
+        self.bank(0)                           # re-clamp: the session shrank
+        self.strips.paint_all()
 
     async def show_status(self) -> None:
         while True:

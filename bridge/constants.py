@@ -125,6 +125,10 @@ PARAM_FADER = 9
 PARAM_FADER_TOUCH = 12
 PARAM_TRACK_NUMBER = 30                # 0x86 text: track number of an object (object ids are per connection)
 TEXT_LEAD = 0x86
+# Track list: 84 01 00 01 | u32 length | u32 count | u32 count | u32 count*4 | count x u32 object id. CONFIRMED: sent
+# whenever the set of tracks changes; a deleted or inactive track's object leaves it, a re-activated track comes back
+# under a new id (captures/ipadctl__pt_probe1__new_delete_track_2026-11-18.pcap, ..._probe2__tracks_save_transport_...).
+TRACK_LIST_LEAD, TRACK_LIST_KIND, TRACK_LIST_HEADER = 0x84, bytes.fromhex("010001"), 20
 TRACK_MAP_TIMEOUT_S = 15.0
 
 # --- Fader taper: (dB, D-Command position, EUCON value). PT's own readouts on each protocol, isotonic fit of

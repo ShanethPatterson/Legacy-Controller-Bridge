@@ -42,6 +42,9 @@ class FakeSurface:
         self.sent: list[tuple] = []
 
     renumber = Surface.renumber
+    keep_tracks = Surface.keep_tracks
+    subscribed: set[int] = set()
+    on_tracks_removed = None
 
     async def send_control(self, o, param, value, flags=b"") -> None:
         self.sent.append(("control", o, param, value))
@@ -186,6 +189,26 @@ class Renumbering(BridgeCase):
         self.insert_track(6)
         self.assertEqual((self.led(F, 9, SWITCH_MUTE), self.led(F, 10, SWITCH_MUTE)), (0, 1))
         self.assertEqual(self.worker.units[F].texts[(10, NAME_CELL)], "Snare")
+
+
+class TrackRemoval(BridgeCase):
+    """Pro Tools deletes (or makes inactive) the last track: no renumbering, only a shorter track list (probe1)."""
+    def remove_last(self) -> None:
+        self.surface.on_tracks_removed = self.bridge.tracks_removed
+        self.surface.keep_tracks({obj(t) for t in range(1, TRACKS)})
+
+    def test_deleted_soloed_track_clears_solo_clear(self):
+        self.bridge.from_eucon(obj(TRACKS), PARAM_SOLO, 1)
+        self.remove_last()
+        self.assertEqual(self.led(M, *SOLO_CLEAR), 0)
+        self.assertNotIn(TRACKS, self.surface.track_objects)
+
+    def test_strip_of_deleted_track_goes_blank(self):
+        self.press(M, *BANK_RIGHT)                                       # last track on the last strip
+        self.bridge.text_from_eucon(obj(TRACKS), PARAM_TRACK_NAME, "Gone")
+        self.remove_last()
+        self.assertEqual(self.bridge.bank_offset, TRACKS - 1 - 24)       # re-clamped to the smaller session
+        self.assertNotIn("Gone", self.worker.units[M].texts.values())
 
 
 class Banking(BridgeCase):

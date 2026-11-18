@@ -16,6 +16,8 @@ Status tags follow docs/protocol-dcommand.md (CONFIRMED with a cited capture, or
 | E9 | `captures/ipadctl__dyn_page__ch1_bxconsole_comp_exp_all_knobs.pcap` | 11:45:55–11:47:30. Select ch1 → channel page → **Dynamics** (bx_console). Narrated: C release ↓↑, C attack off/on, C ratio 5:1 → 1:1 → ∞:1, C threshold → −20 then reset to +10, X release 0.1–4 s, X attack off/on, X ratio 0 / −30 dB, X threshold −60 → +10, then each knob's "in" and "select" buttons (no effect), then Sends. |
 | E10 | `captures/ipadctl__sends_page__ch1_sendA_assign_mute_level.pcap` | 11:48:00–11:48:55, Sends page ch1. Send A assigned to bus BAND.L (default −∞); send disabled/re-enabled ≈11:48:18–20; send level −∞ → +12 → (double-tap tried, no effect) → 0 dB. |
 | E11 | `captures/ipadctl__fader17_neginf_plus12_unity.pcap` | 11:51:40–11:52:23. iPad on the Pro Tools layout, track 17 fader −∞ → +12 → unity (user narration, 11:51:49 onward). |
+| P1 | `captures/ipadctl__pt_probe1__new_delete_track_2026-11-18.pcap` (+ `.markers.jsonl`) | iPad (198.51.100.8) connected to EuControl, TEST session (32 tracks). Pro Tools driven by `tools/pt_probe.py --observe` via Accessibility; markers give each step's wall-clock window: new track (after the selected track 16), delete it. |
+| P2 | `captures/ipadctl__pt_probe2__tracks_save_transport_2026-11-18.pcap` (+ markers) | Same setup: new track, Make Inactive, Make Active, Delete, File > Save Session, Options > Loop Playback ×2. The record/stop/end/RTZ keystroke steps had no effect (Cmd+Space is Spotlight's shortcut); no transport data from them. |
 | E4 | `captures/ipadctl__fader1_move__idle15s_pre_5s_post.pcap` | Repeat of E3 with a structured window, extracted by wall clock 11:25:00–11:25:30: 15 s idle, fader 1 −∞ / +12 / unity moves (three touches, t=17.5–24.1 s), 5 s idle. |
 
 ## Phase 1 gate
@@ -179,6 +181,21 @@ as `0x86` text **param 30**, so the bridge builds track→object from that (`Sur
 (bridge run 7: fader commands to the object labelled "1" were echoed as param 9 and moved PT track 1; the user
 confirmed D-Command fader 1 → PT and PT → motor).
 
+## Track list, inserts, deletes, inactive tracks (P1, P2, bridge dump 66)
+
+| Event | What EuControl sends | Status |
+|-------|----------------------|--------|
+| Track list | `84 01 00 01 [u32 len] [u32 n] [u32 n] [u32 4n] [n × u32 object]`, the full set of track objects, re-sent whenever it changes (15 of 15 seen share this layout) | CONFIRMED |
+| New track | fresh object id; every track's param 30 re-sent (shifted ones renumbered), list with n+1, then names etc. for all tracks | CONFIRMED (P1 new_track, 0x21 at 17) |
+| Track moved / inserted | param 30 re-sent for each shifted object; ids unchanged | CONFIRMED (dump 66) |
+| Delete | `83 00 07 00 [obj] 00000000`, `83 00 0b 00 [obj] 00000000`, renumbering of the tracks below, list without the object | CONFIRMED (P1, P2) |
+| Make Inactive | same as delete: the `83` pair and the object leaves the list | CONFIRMED (P2) |
+| Make Active | the track returns under a **new** object id (0x22 → 0x23) | CONFIRMED (P2) |
+| `83 00 [p] 00 [obj] [u32]` | per-object state; p 07 went 0 → 1 for the new track and to 0 at delete/inactive, p 0b to 0 | shape CONFIRMED, meaning HYPOTHESIS |
+
+The bridge treats the list as the truth for which tracks exist (`Surface.keep_tracks`): deleting the last track
+renumbers nothing, so only the list shows it is gone.
+
 ## Track subscription (E11, `ipadctl__batchB__transport_rec_auto_eq_in_bypass_hpf_lpf.pcap`)
 
 | Message | Meaning | Status |
@@ -195,7 +212,7 @@ Replaying a recorded subscription names the recording's object ids. They matched
 |--------|---------|--------|
 | Play | `00 06 01 00 00000001` | CONFIRMED (15:09:13.9) |
 | Stop | `00 06 02 00 00000001` | CONFIRMED (15:09:17.9) |
-| Loop button | `00 06 06 00 00000001`, one per press | CONFIRMED that the loop presses send it (15:09:22–30); whether it is loop playback or loop record is HYPOTHESIS |
+| Loop button | `00 06 06 00 00000001`, one per press | CONFIRMED that the loop presses send it (15:09:22–30). EuControl's state `00 06 06 01 [0/1]` follows Options > Loop Playback (P2, both toggles), so 06 = **Loop Playback** CONFIRMED |
 | Record enable (track) | `82 000002 [obj] 0000000f 00000001` (tap) | CONFIRMED (obj 0x37 = track 2, 15:09:42 and 15:09:47) |
 | Input monitor | `82 000003 [obj] 00000013 00000001` (tap) | CONFIRMED (15:09:49 on, 15:09:52 off) |
 | Automation mode | `82 110110 [obj] 00000014 [mode]`: Off 0x00, Read 0x01, Touch 0x02, Latch 0x04, Touch/Latch 0x08, Write 0x0c, Trim bit 0x20 (Read+Trim 0x21) | CONFIRMED order (15:10:03–15:10:22). The first send used flags `000110`; Write = 0x0c by sequence position only |
@@ -225,6 +242,7 @@ Soft keys (`captures/ipadctl__softkeys__save_loop_memloc_2026-11-16.pcap`, Wi-Fi
 | EC → surface | `00 [bank] [key] 06/07 [0/1]` | Sent with each press; HYPOTHESIS: key assigned/enabled flags | HYPOTHESIS |
 | EC → surface | `80 [bank] [key] [field] [u32 len] [u32 strlen] [text]` | Soft key label text: "Marker 1 Is This" on bank 03 key 00 right after the marker was named (21:05:51) | CONFIRMED for one label; `field` meaning (00 label, 01/03 others) HYPOTHESIS |
 | EC → surface | `00 02 1a 00 1`, `00 02 1b 00 1` | Sent at the Save press while the Save soft key's "unsaved" light went off | unknown: which record drives the light is not resolved |
+| EC → surface | `00 03 0b 07 [0/1]` | 0 → 1 at File > Save Session, 1 → 0 at the next session change (Loop Playback toggle), 0→1→0 pulse at delete/inactive (P2). HYPOTHESIS: a "saved" flag, or the LED of a Save soft key on the iPad's current page (the iPad's page layout was not recorded) | HYPOTHESIS |
 | surface → EC | `88 [id] … [type 2] … [icon name]` | Soft key page registration with icon names (`PT10_-_NAV_Arrow…`, `DOC_Save_3_gif`) | HYPOTHESIS |
 
 EuControl → surface counter text: `80 14 01 ... "1:06.313"` (min:sec) and `80 14 00 ... "38| 2| 262"` (bars|beats|ticks) while playing. CONFIRMED shape (bridge dump 34); which counter mode is which sub is HYPOTHESIS.
