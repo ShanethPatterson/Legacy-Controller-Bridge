@@ -458,3 +458,30 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(h.bridge.objectFor(last) == obj(20))
     }
 }
+
+@Suite struct MatchedLayouts {
+    @Test func colourAndTypeLayoutsFollowTheSession() {
+        var profile = Profile()
+        profile.layouts = [FaderLayout(name: "Blue", tracks: [], match: "color:-15518369"), FaderLayout(name: "VCAs", tracks: [], match: "type:vca")]
+        profile.main[Address(0x10, 0x36)] = SwitchBinding([.press: .layout(1)])
+        profile.main[Address(0x10, 0x37)] = SwitchBinding([.press: .layout(2)])
+        let h = Harness(profile: profile)
+        for t in [3, 9] { h.eucon(obj(t), paramTrackColor, -15518369) }
+        h.eucon(obj(20), paramTrackType, Int32(trackTypes["vca"]!))
+        h.press(M, 0x10, 0x36)
+        #expect([0, 1, 2].map { h.bridge.objectFor(Strip(F, $0)) } == [obj(3), obj(9), nil])
+        h.eucon(obj(5), paramTrackColor, -15518369)                        // recoloured in Pro Tools: joins
+        h.clock.advance(1)
+        #expect([0, 1, 2].map { h.bridge.objectFor(Strip(F, $0)) } == [obj(3), obj(5), obj(9)])
+        h.press(M, 0x10, 0x37)
+        #expect(h.bridge.objectFor(Strip(F, 0)) == obj(20))
+    }
+
+    @Test func matchRoundTrips() throws {
+        var profile = Profile()
+        profile.layouts = [FaderLayout(name: "Auxes", tracks: [], match: "type:aux")]
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("match-\(UUID()).json").path
+        try profile.save(to: path)
+        #expect(try Profile.load(path).layouts == profile.layouts)
+    }
+}

@@ -158,6 +158,9 @@ public let paramInputMonitor: UInt32 = 19, paramAutomation: UInt32 = 20
 public let paramPan: UInt32 = 44, paramPanText: UInt32 = 45, paramPanTouch: UInt32 = 46
 public let paramPanRight: UInt32 = 47, paramPanRightText: UInt32 = 48, paramPanRightTouch: UInt32 = 49   // I2
 public let paramFolderOpen: UInt32 = 80       // folder track: 1 open / 0 closed; a surface tap toggles it (I2)
+public let paramTrackColor: UInt32 = 27       // ARGB as a signed i32 (L1 2026-11-18, HYPOTHESIS)
+public let paramTrackType: UInt32 = 50        // L1 2026-11-18, HYPOTHESIS strong: one track of each type
+public let trackTypes: [String: Int] = ["audio": 1, "midi": 2, "instrument": 3, "master": 5, "aux": 6, "vca": 8, "folder": 13]
 public let paramFolderMember: UInt32 = 81     // only folder members carry it (I2); HYPOTHESIS: run after the folder
 public let paramReset: UInt32 = 89            // reset the touched control to its default (E5: fader -> 750)
 public let controlFlagsTap: [UInt32: Bytes] = [paramMute: Bytes(hex: "000001"), paramSolo: Bytes(hex: "000000"),

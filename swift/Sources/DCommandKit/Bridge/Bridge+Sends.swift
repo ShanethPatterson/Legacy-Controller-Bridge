@@ -82,6 +82,9 @@ extension Bridge {
     /// Layout n's tracks as objects: each name finds the first track (by number) with that name; missing = blank.
     func resolveLayout(_ n: Int) -> [UInt32?]? {
         guard profile.layouts.indices.contains(n - 1) else { return nil }
+        if let rule = profile.layouts[n - 1].rule {
+            return surface.trackObjects.sorted { $0.key < $1.key }.map(\.value).filter { controls[$0]?[rule.param] == rule.value }
+        }
         let byName = Dictionary(surface.trackObjects.sorted { $0.key < $1.key }.compactMap { _, obj in names[obj].map { ($0, obj) } },
                                 uniquingKeysWith: { first, _ in first })
         return profile.layouts[n - 1].tracks.map { $0.flatMap { byName[$0] } }

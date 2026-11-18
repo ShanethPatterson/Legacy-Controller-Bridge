@@ -68,7 +68,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
 - ✅ (offline, Swift) Custom fader layouts: tracks by name, blanks, pages; `layout.N` recall/toggle, `layout.store.N` (map to a hold); app page with drag and drop
 - ✅ (offline, Swift) Layout pages: Bank steps through a layout longer than the surface
-- ⬜ Auto layouts from track colors: one layout per Pro Tools track color (needs track color, param 27, decoded)
+- 🔶 Auto layouts from track colours and types: "One per track colour" / "All tracks of a type" in the app; they follow
+  recolouring live (params 27 / 50 from L1, HYPOTHESIS until a recolour is captured)
 - ✅ Closed-folder members leave their strips (empty track number), their solo still counts for Solo Clear
 - ✅ (offline) Folder open/close action `track.folder_open` (param 80, I2)
 - ✅ (offline) Folder spill: double-click a folder's Select → the folder and its members at one edge (membership from

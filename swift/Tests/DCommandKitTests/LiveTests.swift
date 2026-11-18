@@ -301,6 +301,29 @@ struct Live {
             }
         }
     }
+
+    /// Plays 3 s (the session needs audio) and checks levels and GR reach the strip and section meters; stops.
+    @Test func metersDuringPlayback() {
+        focus("Audio 16")
+        rig.press(M, 0x18, 0x06)                                          // Play
+        var peak: [String: String] = [:], section: [UInt8: String] = [:]
+        let end = Date().addingTimeInterval(3)
+        while Date() < end {
+            Thread.sleep(forTimeInterval: 0.1)
+            for unit in [F, M] {
+                for (strip, m) in rig.on({ _ in rig.units[unit]!.meters }) where m.0 != 0 || m.2 != 0 {
+                    peak["\(unit == F ? "F" : "M")\(strip + 1)"] = String(format: "%08x/%08x", m.0, m.2)
+                }
+            }
+            for (kind, v) in rig.on({ _ in rig.units[M]!.sectionMeters }) where v != 0 { section[kind] = String(format: "%08x", v) }
+        }
+        rig.press(M, 0x18, 0x05)                                          // Stop
+        let names = rig.on { b in Dictionary(uniqueKeysWithValues: b.hw.strips.map { s in
+            ("\(s.unit == F ? "F" : "M")\(s.index + 1)", b.objectFor(s).flatMap { b.names[$0] } ?? "-") }) }
+        Log.write(.info, "live", "meters: \(peak.sorted { $0.key < $1.key }.map { "\($0.key) \(names[$0.key] ?? "") \($0.value)" })")
+        Log.write(.info, "live", "section meters: \(section)")
+        #expect(!peak.isEmpty)
+    }
 }
 
 /// Select (focus) the track with that name, as a click in Pro Tools would.

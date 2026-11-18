@@ -57,7 +57,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Sync PT folder state with spill | — | ✅ [UES 54] | — | |
 | VCA spill | ✅ Bypass/Spill → Custom Faders [DC 129] | ✅ S1/S3 [UES 117–121]; S6 [S6 156] | ⛔ | VCA membership not seen from EuControl |
 | Spill zones / multi-master | — | ✅ S6 two zones [S6 198–200]; 2+ S1 [UES 53] | 🔶 | fixed edge only (`sends_align`) |
-| Spill / show tracks by type | ✅ CF Tracks mode [DC 129] | ✅ S6 Type [S6 90]; App filters [AC 40] | — | |
+| Spill / show tracks by type | ✅ CF Tracks mode [DC 129] | ✅ S6 Type [S6 90]; App filters [AC 40] | 🔶 | layouts by type (VCA, Aux, …; param 50) |
 | Strip lock (pin a track) | — | ✅ S6 [S6 93] | — | |
 
 ## 3. Track selection and attention
@@ -168,7 +168,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Display modes (track #, group, headroom) | ✅ [DC 40, 47] | ✅ track numbers [S1 38][UES 152] | ⬜ | |
 | Group ID / GRP LED | ✅ [DC 41] | ✅ App Group ID [AC 27] | ⬜ | EUCON data not decoded |
 | Track colour on surface | — | ✅ S6 strips [S6 1]; S1 Track Color keys [S1 45] | — | no colour hardware |
-| Layout breaks / layouts by track colour | — | ✅ S6 Display Breaks On Track Color [S6 47] | ⬜ | colour = param 27, HYPOTHESIS |
+| Layout breaks / layouts by track colour | — | ✅ S6 Display Breaks On Track Color [S6 47] | 🔶 | layouts by colour follow recolouring; param 27 HYPOTHESIS |
 | Display sleep / brightness | ✅ [DC 138–139] | ✅ [UES 157, 160] | ⬜ | maybe console firmware |
 
 ## 11. Monitoring, workstations, app, configuration

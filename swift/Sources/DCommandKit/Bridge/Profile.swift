@@ -70,7 +70,17 @@ public enum Action: Hashable, Sendable {
 public struct FaderLayout: Equatable, Sendable {
     public var name: String
     public var tracks: [String?]
-    public init(name: String, tracks: [String?]) { (self.name, self.tracks) = (name, tracks) }
+    /// "color:<argb>" or "type:<audio|aux|vca|…>": every such track in session order instead of `tracks`.
+    public var match: String?
+    public init(name: String, tracks: [String?], match: String? = nil) { (self.name, self.tracks, self.match) = (name, tracks, match) }
+
+    /// (param, value) a matching layout selects tracks by.
+    public var rule: (param: UInt32, value: Int)? {
+        guard let match, case let parts = match.split(separator: ":", maxSplits: 1), parts.count == 2 else { return nil }
+        if parts[0] == "color", let argb = Int(parts[1]) { return (paramTrackColor, argb) }
+        if parts[0] == "type", let type = trackTypes[String(parts[1])] { return (paramTrackType, type) }
+        return nil
+    }
 }
 
 public enum PressGesture: String, CaseIterable, Sendable { case press, double, hold }
@@ -158,7 +168,8 @@ public struct Profile: Sendable {
         try merge("strip", into: &profile.strip) { UInt8($0, radix: 16) }
         profile.prefs = try Prefs(json["prefs"] as? [String: Any] ?? [:], path: path)
         profile.layouts = (json["layouts"] as? [[String: Any]] ?? []).map {
-            FaderLayout(name: $0["name"] as? String ?? "", tracks: ($0["tracks"] as? [Any] ?? []).map { $0 as? String })
+            FaderLayout(name: $0["name"] as? String ?? "", tracks: ($0["tracks"] as? [Any] ?? []).map { $0 as? String },
+                        match: $0["match"] as? String)
         }
         for (plugin, map) in json["plugin_maps"] as? [String: [String: String]] ?? [:] {
             profile.pluginMaps[plugin] = Dictionary(uniqueKeysWithValues: try map.map { key, parameter in
@@ -195,7 +206,9 @@ extension Profile {
         let json: [String: Any] = [
             "main_unit": section(main, Self.defaultMain) { String(format: "%02x/%02x", $0.a, $0.b) },
             "strip": section(strip, Self.defaultStrip) { String(format: "%02x", $0) },
-            "layouts": layouts.map { ["name": $0.name, "tracks": $0.tracks.map { $0 as Any? ?? NSNull() }] as [String: Any] },
+            "layouts": layouts.map { layout in
+                ["name": layout.name, "tracks": layout.tracks.map { $0 as Any? ?? NSNull() }].merging(layout.match.map { ["match": $0] } ?? [:]) { a, _ in a }
+            },
             "plugin_maps": pluginMaps.mapValues { map in Dictionary(uniqueKeysWithValues: map.map { ($0.key.key, $0.value) }) },
             "prefs": ["bank_align": prefs.bankAlign, "sends_align": prefs.sendsAlign, "meter_mono": prefs.meterMono,
                       "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units,

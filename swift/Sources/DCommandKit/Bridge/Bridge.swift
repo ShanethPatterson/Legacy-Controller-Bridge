@@ -51,15 +51,22 @@ public final class Bridge: @unchecked Sendable {
     /// What the app shows about the session; read on the engine queue.
     public struct Snapshot: Equatable, Sendable {
         public var connected = false, tracks = 0, softkeyLabels: [String] = [], trackNames: [String] = []
-        public init(connected: Bool = false, tracks: Int = 0, softkeyLabels: [String] = [], trackNames: [String] = []) {
-            (self.connected, self.tracks, self.softkeyLabels, self.trackNames) = (connected, tracks, softkeyLabels, trackNames)
-        }
+        public var trackColors: [String: Int] = [:], trackTypes: [String: Int] = [:]   // track name -> param 27 / 50
+        public init() {}
     }
 
     public var snapshot: Snapshot {
-        Snapshot(connected: surface.ready, tracks: surface.trackObjects.count,
-                 softkeyLabels: Array(Set(surface.softkeys.labels.values.filter { !$0.isEmpty })).sorted(),
-                 trackNames: surface.trackObjects.sorted { $0.key < $1.key }.compactMap { names[$0.value] })
+        var s = Snapshot()
+        let objects = surface.trackObjects.sorted { $0.key < $1.key }.map(\.value)
+        (s.connected, s.tracks) = (surface.ready, objects.count)
+        s.softkeyLabels = Array(Set(surface.softkeys.labels.values.filter { !$0.isEmpty })).sorted()
+        s.trackNames = objects.compactMap { names[$0] }
+        for obj in objects {
+            guard let name = names[obj] else { continue }
+            s.trackColors[name] = controls[obj]?[paramTrackColor]
+            s.trackTypes[name] = controls[obj]?[paramTrackType]
+        }
+        return s
     }
 
     public init(surface: EuconSurface, profile: Profile = Profile(), hardware: Hardware, schedule: @escaping Schedule,
@@ -198,6 +205,8 @@ public final class Bridge: @unchecked Sendable {
             update(obj, paintLEDs)
         case paramFader:
             update(obj, paintFader)
+        case paramTrackColor, paramTrackType where activeLayout.map({ profile.layouts[$0 - 1].rule != nil }) == true:
+            scheduleResync()                               // a colour / type layout gains or loses the track
         default:
             break
         }
@@ -225,13 +234,7 @@ public final class Bridge: @unchecked Sendable {
         if param == paramFaderText { faderTexts[obj] = text }
         if status == nil && (param == paramTrackNumber || (param == paramTrackName && activeLayout != nil)) {
             // Strip -> object changed for every shifted (or, in a layout, renamed) track; repaint after the burst.
-            if !renumberPending {
-                renumberPending = true
-                after(renumberRepaintS) { [unowned self] in
-                    renumberPending = false
-                    resync()
-                }
-            }
+            scheduleResync()
         } else if [paramTrackName, paramTrackNumber, paramFaderText].contains(param) {
             update(obj, paintName)
         }
@@ -261,6 +264,16 @@ public final class Bridge: @unchecked Sendable {
         sections.reset()
         (sendsObj, focusObj) = (nil, nil)                  // old ids; a layout re-resolves once names arrive
         layout = activeLayout.flatMap(resolveLayout)
+    }
+
+    /// One resync after a burst of changes.
+    func scheduleResync() {
+        guard !renumberPending else { return }
+        renumberPending = true
+        after(renumberRepaintS) { [unowned self] in
+            renumberPending = false
+            resync()
+        }
     }
 
     /// The session's tracks changed (renumbered, renamed, removed): re-resolve the layout, re-clamp the bank, repaint.
