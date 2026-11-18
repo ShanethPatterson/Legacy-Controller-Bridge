@@ -23,6 +23,7 @@ final class AppModel {
     private func startEngine() {
         do {
             let engine = try Engine(profile: profile)
+            engine.onProfileChange = { [weak self] profile in MainActor.assumeIsolated { self?.profile = profile } }
             try engine.start()
             self.engine = engine
             Task { [weak self] in

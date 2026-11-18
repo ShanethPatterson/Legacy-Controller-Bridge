@@ -29,8 +29,6 @@ struct PreferencesView: View {
     var body: some View {
         @Bindable var model = model
         Form {
-            Picker("Small sessions justify", selection: $model.profile.prefs.bankAlign) { Text("Left").tag("left"); Text("Right").tag("right") }
-            Picker("Sends on faders sit", selection: $model.profile.prefs.sendsAlign) { Text("Left").tag("left"); Text("Right").tag("right") }
             Section("Units, left to right") {
                 ForEach(model.profile.prefs.units.indices, id: \.self) { i in
                     Text(unitTitle(model.profile.prefs.units[i]))

@@ -17,8 +17,20 @@ struct DCommandApp: App {
     @MainActor private static func snapshot(to path: String) -> Never {
         let model = AppModel(runEngine: false)
         model.selection = StripLayout.bottom[1][0]
-        let page = HStack(alignment: .top, spacing: 0) { ConsoleCanvas(); InspectorView().frame(width: 320) }
-            .environment(model).background(Theme.background).environment(\.colorScheme, .dark)
+        let layouts = CommandLine.arguments.contains("layouts")
+        let tracks: [String?] = ["Kick", "Snare", "HiHat", nil, "OH L", "OH R", nil, "Bass", "Ld Vox", "BGV"]
+        let page = Group {
+            if layouts {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 4) { ForEach(tracks.indices, id: \.self) { Slot(number: $0 + 1, track: tracks[$0]) } }
+                    FlowChips(names: ["Gtr 1a", "Gtr 1b", "Synth", "Pad", "Vox FX", "Drum Bus"], blank: "")
+                }
+                .padding(20)
+            } else {
+                HStack(alignment: .top, spacing: 0) { ConsoleCanvas(); InspectorView().frame(width: 320) }
+            }
+        }
+        .environment(model).background(Theme.background).environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: page)
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
@@ -51,6 +63,8 @@ struct RootView: View {
                 switch model.section {
                 case .console: ConsoleView()
                 case .metering: MeteringView()
+                case .layouts: LayoutsView()
+                case .softkeys: SoftKeysView()
                 case .preferences: PreferencesView()
                 default: ContentUnavailableView(model.section.rawValue, systemImage: "hammer")
                 }

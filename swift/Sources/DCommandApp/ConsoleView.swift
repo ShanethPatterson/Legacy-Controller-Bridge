@@ -73,17 +73,26 @@ private struct TemplateView: View {
     }
 }
 
-private struct MainSectionsView: View {
+struct MainSectionsView: View {
+    enum Section { case softKeys, session, transport }
+    var sections: [Section] = [.softKeys, .session, .transport]
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PanelSection(title: "SOFT KEYS") {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(76)), count: 6), spacing: 8) {
-                    ForEach(MainLayout.softKeys) { ControlView(control: $0, display: true) }
-                    ForEach(MainLayout.softKeyGroups, id: \.0) { _, keys in ForEach(keys) { ControlView(control: $0) } }
+            if sections.contains(.softKeys) {
+                PanelSection(title: "SOFT KEYS") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(76)), count: 6), spacing: 8) {
+                        ForEach(MainLayout.softKeys) { ControlView(control: $0, display: true) }
+                        ForEach(MainLayout.softKeyGroups, id: \.0) { _, keys in ForEach(keys) { ControlView(control: $0) } }
+                    }
                 }
             }
-            PanelSection(title: "SESSION") { HStack(spacing: 16) { ForEach(MainLayout.session) { ControlView(control: $0) } } }
-            PanelSection(title: "TRANSPORT") { HStack(spacing: 16) { ForEach(MainLayout.transport) { ControlView(control: $0, big: true) } } }
+            if sections.contains(.session) {
+                PanelSection(title: "SESSION") { HStack(spacing: 16) { ForEach(MainLayout.session) { ControlView(control: $0) } } }
+            }
+            if sections.contains(.transport) {
+                PanelSection(title: "TRANSPORT") { HStack(spacing: 16) { ForEach(MainLayout.transport) { ControlView(control: $0, big: true) } } }
+            }
         }
     }
 }
