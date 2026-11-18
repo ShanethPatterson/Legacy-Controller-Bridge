@@ -48,13 +48,26 @@ private struct UnitView: View {
                 .padding(.vertical, 6)
             }
             if mainUnitModels.contains(unit) {
-                RoundedRectangle(cornerRadius: 4).fill(Theme.inset).frame(width: 160, height: 150)
-                    .overlay(Text("EQ · DYN · Soft keys · Transport").font(.caption2).foregroundStyle(Theme.ink).padding(6), alignment: .topLeading)
+                VStack(spacing: 4) {                                  // Dynamics | Monitor, EQ | Soft keys, Transport (p.7)
+                    HStack(spacing: 4) { section(knobs: 3); section(knobs: 2) }
+                    HStack(spacing: 4) { section(knobs: 4); section(knobs: 0, keys: 8) }
+                    section(knobs: 0, keys: 6, width: 164)
+                }
+                .padding(.leading, 6)
             }
         }
         .padding(8)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-        .help(unit)
+        .help(mainUnitModels.contains(unit) ? "Main unit" : "Fader module")
+    }
+
+    private func section(knobs: Int, keys: Int = 0, width: CGFloat = 80) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<knobs, id: \.self) { _ in Circle().fill(Theme.blue).frame(width: 10, height: 10) }
+            ForEach(0..<keys, id: \.self) { _ in Capsule().fill(Theme.green).frame(width: 7, height: 5) }
+        }
+        .frame(width: width, height: 38)
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 3))
     }
 }
 
