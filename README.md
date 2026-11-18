@@ -45,6 +45,16 @@ its app is closed. Each scenario puts back what it changes.
 .venv/bin/python -m tools.live_test [--synthesized] [--as-ipad] [--scenarios mute,transport] [--drop GROUPS]
 ```
 
+**Console/Pro Tools sync.** Every strip is drawn by one function (`bridge/strips.py`) from what EuControl reported.
+Events repaint the part they change, and the whole surface is repainted every second (`SYNC_REFRESH_S`; the console
+link only carries real changes). `tools/sync_check.py` replays a `--dump` recording through the bridge and checks
+that the console state built from events equals a full repaint. Record sessions where you add, move or delete tracks
+with `--dump`, then:
+
+```sh
+.venv/bin/python -m tools.sync_check captures/run/dumpN.bin
+```
+
 ### What works (user-verified on hardware, 2026-11-16)
 
 - **Strips:** faders both ways (touch, dB readout while touched), 6-char track names, Mute/Solo/Select (multi-select,

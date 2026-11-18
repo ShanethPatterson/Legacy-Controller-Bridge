@@ -32,7 +32,7 @@ async def main_async(args) -> None:
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     bridge.worker.start()
-    blinker = asyncio.create_task(bridge.blink())
+    blinker = asyncio.create_task(bridge.tick())
     status = asyncio.create_task(bridge.show_status())
     front_app = asyncio.create_task(frontapp.watch(bridge.show_front_app))
     loop.add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)

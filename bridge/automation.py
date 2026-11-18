@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from bridge.constants import (
     AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
     CONTROL_FLAGS_AUTOMATION, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, MAIN_UNIT, PARAM_AUTOMATION,
-    STRIP_AUTO_LEDS, STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, SWITCH_AUTO_MODE,
+    STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, SWITCH_AUTO_MODE,
 )
 
 if TYPE_CHECKING:
@@ -67,12 +67,9 @@ class Automation:
             lit.add(STRIP_AUTO_LED_TRIM)
         return lit
 
-    def refresh_leds(self, strips: list[tuple[str, int]]) -> None:
+    def global_leds(self) -> None:
+        """The main unit's mode LEDs show the focused track (strip LEDs: bridge/strips.py)."""
         bridge = self.bridge
-        for unit, strip in strips:
-            obj = bridge.object_for(unit, strip)
-            lit = self.strip_leds_lit(self.mode(obj)) if obj is not None else set()
-            bridge.worker.command(unit, lambda st, s=strip, l=lit: [st.set_led(s, b, b in l) for b in STRIP_AUTO_LEDS])
         mode = self.mode(bridge.focus_obj) if bridge.focus_obj is not None else AUTO_OFF
         base = mode & ~AUTO_TRIM_BIT
         on = {address for address, m in GLOBAL_AUTO_MODES.items()

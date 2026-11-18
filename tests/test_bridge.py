@@ -7,7 +7,9 @@ pinned here were verified on the console on 2026-11-16.
 from __future__ import annotations
 
 import asyncio
+import logging
 import unittest
+from pathlib import Path
 
 from bridge.automation import next_auto
 from bridge.bridge import ALL_STRIPS, Bridge
@@ -21,6 +23,7 @@ from bridge.constants import (
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
 from bridge.eucon.server import Surface
+from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
 
 F, M = "D-CMD-F", "D-CMD-M"
 TRACKS = 29
@@ -119,7 +122,7 @@ class MuteSolo(BridgeCase):
         self.bridge.from_eucon(obj(2), PARAM_SOLO, 1)
         self.bridge.from_eucon(obj(3), PARAM_MUTE, 1)                     # implied by the solo
         self.bridge.blink_on = False
-        self.bridge.refresh_mute_leds()
+        self.bridge.strips.leds_all()
         self.assertEqual(self.led(F, 2, SWITCH_MUTE), 0)                  # implied: off in this blink phase
         self.assertEqual(self.led(F, 1, SWITCH_SOLO), 1)
 
@@ -137,6 +140,13 @@ class MuteSolo(BridgeCase):
 
 
 class Repaint(BridgeCase):
+    def test_periodic_repaint_keeps_the_console_fader_move(self):
+        self.console(Switch(F, 2, FADER_TOUCH_B, True))
+        self.console(FaderMove(F, 2, 500))
+        self.console(Switch(F, 2, FADER_TOUCH_B, False))
+        self.bridge.strips.paint_all()                                   # no EuControl echo arrived
+        self.assertEqual(self.worker.units[F].faders[2], eucon_to_dcmd(dcmd_to_eucon(500)))
+
     def test_bank_repaints_rec_and_input_leds(self):
         self.bridge.from_eucon(obj(1), PARAM_REC_ENABLE, 1)
         self.bridge.from_eucon(obj(1), PARAM_INPUT_MONITOR, 1)
@@ -221,7 +231,7 @@ class Automation(BridgeCase):
     def test_write_flashes(self):
         self.bridge.from_eucon(obj(1), PARAM_AUTOMATION, AUTO_WRITE)
         self.bridge.blink_on = False
-        self.bridge.automation.refresh_leds(ALL_STRIPS)
+        self.bridge.strips.leds_all()
         self.assertEqual(self.led(F, 0, 0x47), 0)
 
     def test_global_panel_shows_focused_track_mirrored(self):
@@ -368,6 +378,21 @@ class Names(BridgeCase):
         self.bridge.names[obj(1)] = "Kick"
         self.bridge.forget_objects()
         self.assertEqual(self.bridge.names, {})
+
+
+SYNC_DUMP = Path(__file__).resolve().parent.parent / "captures/run/dump66.bin"
+SYNC_DUMP_BYTES = 27_000_000          # through the track move at byte 26.9 M (2026-11-17 session)
+
+
+class ReplaySync(unittest.TestCase):
+    @unittest.skipUnless(SYNC_DUMP.exists(), "private session dump not present")
+    def test_recorded_session_never_leaves_the_console_stale(self):
+        from tools.sync_check import replay
+        logging.disable(logging.INFO)
+        try:
+            self.assertEqual(asyncio.run(replay(SYNC_DUMP.read_bytes()[:SYNC_DUMP_BYTES], 2000)), 0)
+        finally:
+            logging.disable(logging.NOTSET)
 
 
 if __name__ == "__main__":

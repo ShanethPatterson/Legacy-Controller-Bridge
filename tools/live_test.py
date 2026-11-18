@@ -237,7 +237,7 @@ async def run(args) -> dict:
     bridge.worker = worker
     server = await asyncio.start_server(surface.handle, "0.0.0.0", EUCON_PORT)
     bonjour = await advertise(EUCON_PORT, surface_id)
-    tasks = [asyncio.create_task(bridge.show_status()), asyncio.create_task(bridge.blink())]
+    tasks = [asyncio.create_task(bridge.show_status()), asyncio.create_task(bridge.tick())]
     live = Live(bridge, worker)
     report: dict = {"drop": sorted(drop)}
     try:

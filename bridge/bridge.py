@@ -15,12 +15,11 @@ import time
 from bridge.automation import Automation
 from bridge.constants import (
     APP_NAME_PLACEHOLDERS, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED,
-    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, GR_UNITY, IDLE_LEDS, LED_OFF, MAIN_UNIT, NAME_CELL,
-    PARAM_AUTOMATION, PARAM_FADER, PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR,
-    PARAM_MUTE, PARAM_REC_ENABLE, PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER,
-    READOUT_HOLD_S, RENUMBER_REPAINT_S, SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS,
-    STATUS_REFRESH_S, STATUS_WAITING_EUCON, STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR,
-    SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO, TEXT_CELL_CHARS, UNIT_STRIPS,
+    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, IDLE_LEDS, MAIN_UNIT, PARAM_AUTOMATION, PARAM_FADER,
+    PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE,
+    PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, RENUMBER_REPAINT_S,
+    SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON,
+    STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SYNC_REFRESH_S, TEXT_CELL_CHARS, UNIT_STRIPS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
@@ -29,23 +28,20 @@ from bridge.eucon.server import Surface
 from bridge.mapping import (
     AUTOMATION_ACTIONS, DEFAULT_MAPPING, DEFAULT_PREFS, HELD_ACTIONS, parse_softkey, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
 )
-from bridge.meters import gr_bits, level_bits, section_gr_bits, section_output_bits
+from bridge.meters import section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
 from bridge.sections import Sections
-from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
-from bridge.text import abbreviate, fit_value
+from bridge.strips import ALL_STRIPS, STATE_TO_SWITCH, SWITCH_TO_PARAM, Strips
+from bridge.taper import dcmd_to_eucon
 
 log = logging.getLogger("bridge")
 SECTION_UNIT = MAIN_UNIT               # EQ and DYN sections live on the main unit
 LAG_REPORT_EVERY = 30
 
 GANG_PARAMS = (PARAM_MUTE, PARAM_SOLO, PARAM_REC_ENABLE, PARAM_INPUT_MONITOR)   # Do to All/Selected applies
-SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
-                   SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
-STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
 BANK_STRIPS = sum(UNIT_STRIPS.values())
 BANK_STEPS = {"bank.left": -BANK_STRIPS, "bank.right": BANK_STRIPS, "nudge.left": -1, "nudge.right": 1}
-ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in range(count)]
+SYNC_EVERY_TICKS = max(1, round(SYNC_REFRESH_S / BLINK_HALF_PERIOD_S))
 
 
 class Bridge:
@@ -74,6 +70,7 @@ class Bridge:
         self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
         self.sections = Sections(self.surface_send, self.section_ring, self.section_text, self.section_led)
         self.encoders = StripEncoders(self.surface_control, self.command, self.object_for, self.strip_for)
+        self.strips = Strips(self)
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
         surface.on_label = self.sections.on_label
@@ -144,7 +141,11 @@ class Bridge:
             self.command(unit, lambda st: st.set_fader(strip, position))
             obj = self.object_for(event.unit, event.strip)
             if obj is not None and self.surface.ready.is_set():
-                await self.surface.send_control(obj, PARAM_FADER, dcmd_to_eucon(event.position))
+                value = dcmd_to_eucon(event.position)
+                # What we sent is the fader's state until EuControl reports otherwise; without this the periodic
+                # repaint could pull the motor back to the pre-move value if EuControl does not echo our own moves.
+                self.controls.setdefault(obj, {})[PARAM_FADER] = value
+                await self.surface.send_control(obj, PARAM_FADER, value)
 
     async def section_knob(self, event, received: float) -> None:
         if isinstance(event, EncoderTurn):
@@ -168,9 +169,9 @@ class Bridge:
             (self.touched.add if event.pressed else self.touched.discard)(key)
             if obj is not None:
                 if event.pressed:
-                    self.show_label(obj)
+                    self.strips.update(obj, self.strips.name)
                 else:
-                    self.loop.call_later(READOUT_HOLD_S, self.show_label, obj)
+                    self.loop.call_later(READOUT_HOLD_S, self.strips.update, obj, self.strips.name)
             if obj is not None and self.surface.ready.is_set():
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
                 if event.pressed and "modifier.option" in self.held:   # Option + touch: fader to 0 dB (E5 reset)
@@ -270,28 +271,7 @@ class Bridge:
         if offset != self.bank_offset and not self.touched:
             self.bank_offset = offset
             log.info("bank: strip 1 now shows track %d", offset + 1)
-            self.repaint_strips()
-
-    def repaint_strips(self) -> None:
-        for unit, strip in ALL_STRIPS:
-            obj = self.object_for(unit, strip)
-            controls = self.controls.get(obj, {})
-            fader = eucon_to_dcmd(controls[PARAM_FADER]) if PARAM_FADER in controls else None
-            leds = {switch: bool(controls.get(param)) for param, switch in STATE_TO_SWITCH.items() if param != PARAM_MUTE}
-            def paint(st, s=strip, f=fader, leds=leds):
-                if f is not None:                  # unknown position: leave the motor where it is
-                    st.set_fader(s, f)
-                for switch, on in leds.items():    # mute LEDs come from refresh_mute_leds()
-                    st.set_led(s, switch, on)
-                st.set_text(s, NAME_CELL, "")
-                st.set_meter(s, (0, 0, 0, 0))
-            self.command(unit, paint)
-            if obj is not None:
-                self.show_label(obj)
-                self.push_meter(obj)
-        self.refresh_mute_leds()
-        self.automation.refresh_leds(ALL_STRIPS)
-        self.encoders.repaint(ALL_STRIPS)
+            self.strips.paint_all()
 
     # --- status on the name cells until EuControl delivers track data ---
     def forget_objects(self) -> None:
@@ -312,33 +292,22 @@ class Bridge:
                 self.command(MAIN_UNIT, lambda st, on=idle: [st.set_led(a, b, on) for a, b in IDLE_LEDS])
                 if status is None:
                     self.justify()
-                    self.repaint_strips()
                     self.loop.create_task(self.sections.prime())
-                else:
-                    for i, (unit, strip) in enumerate(ALL_STRIPS):
-                        text = status[i] if i < len(status) else ""
-                        self.command(unit, lambda st, s=strip, t=text: st.set_text(s, NAME_CELL, t))
+                self.strips.paint_all()                # the name cells show the status while there is one
             await asyncio.sleep(STATUS_REFRESH_S)
 
-    # --- software flash: solo-implied mutes and Write mode (no hardware flash is known) ---
-    async def blink(self) -> None:
+    # --- software flash (solo-implied mutes, Write mode; no hardware flash is known) and the periodic full repaint ---
+    async def tick(self) -> None:
+        ticks = 0
         while True:
             await asyncio.sleep(BLINK_HALF_PERIOD_S)
-            if self.mutes.soloed or self.automation.writing():
-                self.blink_on = not self.blink_on
-            elif self.blink_on:
-                continue
-            else:
-                self.blink_on = True
-            self.refresh_mute_leds()
-            self.automation.refresh_leds(ALL_STRIPS)
-
-    def refresh_mute_leds(self) -> None:
-        for unit, strip in ALL_STRIPS:                     # every strip: un-muted ones must turn off too
-            obj = self.object_for(unit, strip)
-            value = LED_OFF if obj is None else self.mutes.mute_led(obj, self.blink_on)
-            # Bind now: these run later on the worker thread, after the loop variables have moved on.
-            self.command(unit, lambda st, s=strip, v=value: st.set_led(s, SWITCH_MUTE, v))
+            ticks += 1
+            blinking = bool(self.mutes.soloed) or self.automation.writing()
+            self.blink_on = not self.blink_on if blinking else True
+            if ticks % SYNC_EVERY_TICKS == 0 and self.status is None:
+                self.strips.paint_all()
+            elif blinking:
+                self.strips.leds_all()
 
     # --- EUCON -> D-Command ---
     def from_eucon(self, obj: int, param: int, value: int) -> None:
@@ -346,25 +315,17 @@ class Bridge:
             self.focus_changed(obj, bool(value))
         self.controls.setdefault(obj, {})[param] = value
         self.encoders.on_control(obj, param, value)
-        if param == PARAM_AUTOMATION:
-            self.automation.refresh_leds(ALL_STRIPS)
         if param in (PARAM_MUTE, PARAM_SOLO):
             # Every track, on screen or not: implied mutes and Solo Clear depend on the whole session.
-            if param == PARAM_MUTE:
-                self.mutes.update_mute(obj, bool(value))
-            else:
-                self.mutes.update_solo(obj, bool(value))
-                any_solo = bool(self.mutes.soloed)    # Solo Clear lights while anything is soloed
-                self.command(MAIN_UNIT, lambda st: st.set_led(*SOLO_CLEAR, any_solo))
-            self.refresh_mute_leds()
-        where = self.strip_for(obj)
-        if where is None:
-            return
-        unit, strip = where
-        if param == PARAM_FADER and where not in self.touched:
-            self.command(unit, lambda st: st.set_fader(strip, eucon_to_dcmd(value)))
-        elif param in STATE_TO_SWITCH and param != PARAM_MUTE:   # mute LEDs come from refresh_mute_leds()
-            self.command(unit, lambda st: st.set_led(strip, STATE_TO_SWITCH[param], bool(value)))
+            (self.mutes.update_mute if param == PARAM_MUTE else self.mutes.update_solo)(obj, bool(value))
+            self.strips.leds_all()
+        elif param == PARAM_AUTOMATION:
+            self.strips.update(obj, self.strips.leds)
+            self.automation.global_leds()
+        elif param in STATE_TO_SWITCH:
+            self.strips.update(obj, self.strips.leds)
+        elif param == PARAM_FADER:
+            self.strips.update(obj, self.strips.fader)
 
     def focus_changed(self, obj: int, focused: bool) -> None:
         """EuControl sets param 17 on the newly focused track; it need not clear the old one, so compare with ours."""
@@ -375,7 +336,7 @@ class Bridge:
         elif not focused and obj == self.focus_obj:
             self.focus_obj = None
         self.push_section_meters()
-        self.automation.refresh_leds(ALL_STRIPS)
+        self.automation.global_leds()
 
     def counter_from_eucon(self, which: int, text: str) -> None:
         if which == COUNTER_SHOWN:
@@ -409,17 +370,9 @@ class Bridge:
         self.command(SECTION_UNIT, lambda st: st.set_section_meters(output, word))
 
     def push_meter(self, obj: int) -> None:
-        """Stereo tracks: L/R on the two columns. Mono: level left, dynamics gain reduction right (manual p.89/130)."""
         if obj == self.focus_obj:
             self.push_section_meters()
-        inputs = self.meter_inputs.get(obj, {})
-        where = self.strip_for(obj)
-        if where is None:
-            return
-        clip = bool(inputs.get("clip"))
-        right = level_bits(inputs["right"], clip) if "right" in inputs else gr_bits(inputs.get("gr", GR_UNITY))
-        unit, strip, words = *where, (level_bits(inputs.get("left", 0), clip), 0, right, 0)
-        self.command(unit, lambda st: st.set_meter(strip, words))
+        self.strips.update(obj, self.strips.meter)
 
     # --- names ---
     def text_from_eucon(self, obj: int, param: int, text: str) -> None:
@@ -433,23 +386,9 @@ class Bridge:
             if self.renumbered is None:
                 self.renumbered = self.loop.call_later(RENUMBER_REPAINT_S, self.repaint_after_renumber)
         elif param in (PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, PARAM_FADER_TEXT):
-            self.show_label(obj)
+            self.strips.update(obj, self.strips.name)
 
     def repaint_after_renumber(self) -> None:
         self.renumbered = None
         self.bank(0)                                   # re-clamp: the session may have grown past the old range
-        self.repaint_strips()
-
-    def show_label(self, obj: int) -> None:
-        """Name cell: the fader's dB while it is touched (manual p.47), otherwise the track name."""
-        where = self.strip_for(obj)
-        if where is None:
-            return
-        if where in self.touched and obj in self.fader_texts:
-            text = fit_value(self.fader_texts[obj])
-        elif obj in self.names:
-            text = abbreviate(self.names[obj])
-        else:
-            return
-        unit, strip = where
-        self.command(unit, lambda st: st.set_text(strip, NAME_CELL, text))
+        self.strips.paint_all()

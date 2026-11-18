@@ -241,6 +241,7 @@ IDLE_LEDS = tuple((0x10, b) for b in range(0x34, 0x3B))
 STATUS_REFRESH_S = 1.0
 READOUT_HOLD_S = 0.5                   # keep a value readout this long after release, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
+SYNC_REFRESH_S = 1.0                  # full repaint of every strip from EuControl's state (bridge/strips.py)
 RENUMBER_REPAINT_S = 0.2              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
 
