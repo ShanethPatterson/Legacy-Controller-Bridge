@@ -116,3 +116,33 @@ public let meterSendIntervalS = 0.033        // at most ~30 meter frames/s per u
 public let repaintAfterClaimS = 1.0          // repaint everything this long after a claim (displays may clear post-claim)
 public let interfaceRetryS = 2.0             // reopen BPF this often while the console's Ethernet adapter is gone
 public let reclaimBackoffS = 3.0             // min seconds between claim attempts on an unresponsive unit
+
+// MARK: - EUCON surface emulation (docs/protocol-eucon.md)
+public let euconService = "_EuConProxy._tcp"  // advertised by the surface (E1)
+public let euconVersionTXT = "2026.4.0"       // TXT "version" the iPad advertised
+public let euconPort: UInt16 = 50777          // our listening port (the iPad used an ephemeral one)
+public let initDelayS = 0.15                  // the iPad sent its init ~150 ms after its reply (E2)
+public let euconHeartbeat = Bytes(hex: "03000000")   // surface -> EuControl on the 2nd connection (E1)
+public let euconHeartbeatS = 5.0
+public let clientHelloLead: UInt8 = 0x0A
+public let controlLead: UInt8 = 0x82          // [lead][flags 3B][u32 object][u32 param][i32 value]
+public let textLead: UInt8 = 0x86             // [lead][3B][u32 object][u32 param][u32 len][u32 strlen][text]
+public let labelLead: UInt8 = 0x8E, knobLead: UInt8 = 0x8D
+public let counterLead: UInt8 = 0x80, counterKind: UInt8 = 0x14, appNameKind: UInt8 = 0x04
+public let transportLead: UInt8 = 0x00, transportKind: UInt8 = 0x06
+public let transportCommand: UInt8 = 0x00, transportState: UInt8 = 0x01
+// Track list: 84 01 00 01 | u32 length | u32 count | u32 count | u32 count*4 | count x u32 object. CONFIRMED (P1, P2).
+public let trackListLead: UInt8 = 0x84, trackListKind = Bytes(hex: "010001"), trackListHeader = 20
+public let controlFlagsSurface = Bytes(hex: "000003")   // flags the iPad used on fader 0x82 (E3)
+public let controlFlagsSubscribe = Bytes(hex: "7c0154") // most common iPad flags; first byte varies (meaning unknown)
+public let controlFlagsActivate = Bytes(repeating: 0, count: 3)
+public let paramTrackSubscribe: UInt32 = 2    // EuControl answers with that track's full state (iPad 15:04:21)
+public let paramTrackActivate: UInt32 = 3     // enables that track's meters (bridge runs 39 vs 40)
+public let paramTrackName: UInt32 = 8, paramFader: UInt32 = 9, paramFaderText: UInt32 = 11, paramFaderTouch: UInt32 = 12
+public let paramTrackNumber: UInt32 = 30      // 0x86 text: track number (object ids are per connection)
+// Soft keys (S1/S2): press 00 [bank] [key] 00 1/0; labels 80 [bank] [key] 00 … text@12; grid labels 8f 02 [key] 00
+// [u32 page @4] text@28; light 00 [bank] [key] 07 [u32] inverted (0 = lit); grid page 00 02 1a 00 [page].
+public let softkeyLead: UInt8 = 0x00, softkeySub: UInt8 = 0x00
+public let softkeyBankCommands: UInt8 = 0x02, softkeyBankMemLoc: UInt8 = 0x03
+public let softkeyLabelField: UInt8 = 0x00, softkeyLightSub: UInt8 = 0x07
+public let gridLabelLead: UInt8 = 0x8F, gridPageKey: UInt8 = 0x1A
