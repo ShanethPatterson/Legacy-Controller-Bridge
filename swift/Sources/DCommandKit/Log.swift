@@ -13,6 +13,11 @@ public enum Log {
         return f
     }()
     private static let lock = NSLock()
+    nonisolated(unsafe) private static var recentLines: [String] = []
+    private static let keptLines = 5000                   // for a problem report
+
+    /// The latest lines, oldest first.
+    public static var recent: [String] { lock.lock(); defer { lock.unlock() }; return recentLines }
 
     public static func write(_ level: Level, _ category: String, _ message: @autoclosure () -> String) {
         guard level >= minimumLevel else { return }
@@ -20,6 +25,8 @@ public enum Log {
         defer { lock.unlock() }
         let line = "\(formatter.string(from: Date())) \(String(describing: level).uppercased()) \(category) \(message())\n"
         FileHandle.standardError.write(Data(line.utf8))
+        recentLines.append(line)
+        if recentLines.count > keptLines { recentLines.removeFirst(recentLines.count - keptLines) }
     }
 }
 

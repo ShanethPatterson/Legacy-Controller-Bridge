@@ -1,4 +1,5 @@
 import DCommandKit
+import AppKit
 import SwiftUI
 
 struct MeteringView: View {
@@ -39,6 +40,12 @@ struct PreferencesView: View {
                     ForEach(unitStrips.keys.sorted().filter { !model.profile.prefs.units.contains($0) }, id: \.self) { unit in
                         Button(unitTitle(unit)) { model.profile.prefs.units.append(unit) }
                     }
+                }
+            }
+            Section {
+                Button("Make a problem report", systemImage: "ladybug") {
+                    do { NSWorkspace.shared.activateFileViewerSelecting([try model.writeReport()]) }
+                    catch { Log.write(.error, "app", "problem report not written: \(error)") }
                 }
             }
         }

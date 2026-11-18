@@ -56,6 +56,27 @@ final class AppModel {
 
     func stop() { engine?.stop() }
 
+    /// A folder on the Desktop with what a bug report needs: recent log, profile, what the console showed, the session
+    /// summary. Nothing leaves the Mac; the user attaches it.
+    func writeReport() throws -> URL {
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let folder = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0].appendingPathComponent("DCommand report \(stamp)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Log.recent.joined().write(to: folder.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
+        try profile.save(to: folder.appendingPathComponent("profile.json").path)
+        let console = self.console.mapValues { unit in
+            ["texts": Dictionary(uniqueKeysWithValues: unit.texts.map { (String(format: "%02x/%02x", $0.key.a, $0.key.b), $0.value) }),
+             "leds": Dictionary(uniqueKeysWithValues: unit.leds.map { (String(format: "%02x/%02x", $0.key.a, $0.key.b), $0.value) }),
+             "faders": Dictionary(uniqueKeysWithValues: unit.faders.map { (String($0.key), $0.value) })] as [String: Any]
+        }
+        let summary: [String: Any] = ["connected": snapshot.connected, "tracks": snapshot.tracks, "track_names": snapshot.trackNames,
+                                      "soft_keys": snapshot.softkeyLabels, "plug_ins": Array(snapshot.pluginParameters.keys)]
+        for (name, value) in [("console.json", console as Any), ("session.json", summary)] {
+            try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]).write(to: folder.appendingPathComponent(name))
+        }
+        return folder
+    }
+
     /// On-screen console input, handled exactly as the hardware's.
     func simulate(_ event: Event) { engine?.simulate(event) }
     static let mirrorPollMS = 100
