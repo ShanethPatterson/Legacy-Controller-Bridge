@@ -47,6 +47,12 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
   (e.g. Threshold on a compressor, Peak Reduction on an LA-2A style), with sensible defaults
 - ⬜ Plug-in swap from the console (config browser: slot → category → plug-in → In), decoded (I1)
 
+## Metering
+- ✅ Stereo tracks L/R on the two columns, mono level + gain reduction, clip mirrors Pro Tools
+- ⬜ Stereo option: L/R with GR overlaid on the same columns
+- ⬜ Compact option: level uses only the green segments (clip still lights), GR only the yellow segment
+- ⬜ Per-strip meter modes, peak/clip hold times (Metering page)
+
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)
 - ⬜ One self-contained Swift app: UI and console engine in one (Python bridge = reference until ported)
 - ⬜ Console skeleton editor: zoom into sections, real printed labels, click a control to program it
