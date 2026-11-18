@@ -109,3 +109,10 @@ public let levelCountOffset = 8
 public let levelEntriesOffset = 12
 public let levelEntryLen = 4
 public let levelClipFlag: UInt8 = 0x80       // CONFIRMED: drives the Clip LED correctly (hardware 2026-11-16)
+
+// MARK: - Console session
+public let maxMessageLen = 300               // largest data message PT ever sent (all captures); stay within it
+public let meterSendIntervalS = 0.033        // at most ~30 meter frames/s per unit, only when changed
+public let repaintAfterClaimS = 1.0          // repaint everything this long after a claim (displays may clear post-claim)
+public let interfaceRetryS = 2.0             // reopen BPF this often while the console's Ethernet adapter is gone
+public let reclaimBackoffS = 3.0             // min seconds between claim attempts on an unresponsive unit
