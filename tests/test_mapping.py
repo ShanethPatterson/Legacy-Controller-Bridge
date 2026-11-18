@@ -31,7 +31,7 @@ class Mapping(unittest.TestCase):
     def test_unknown_action_and_bad_address_are_named(self):
         with self.assertRaisesRegex(ValueError, "unknown action 'fly'"):
             mapping.load(write({"18/06": "fly"}))
-        with self.assertRaisesRegex(ValueError, "bad switch address 'x'"):
+        with self.assertRaisesRegex(ValueError, "bad main_unit switch 'x'"):
             mapping.load(write({"x": "transport.play"}))
 
     def test_gestures(self):
@@ -62,8 +62,18 @@ class Mapping(unittest.TestCase):
             mapping.load_prefs(g.name)
 
     def test_dump_round_trips(self):
-        path = write(json.loads(mapping.dump(mapping.DEFAULT_MAPPING))["main_unit"])
-        self.assertEqual(mapping.load(path), mapping.DEFAULT_MAPPING)
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        f.write(mapping.dump())
+        f.close()
+        self.assertEqual(mapping.load_profile(f.name), mapping.Profile())
+
+    def test_strip_template(self):
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump({"strip": {"43": {"press": "track.select", "double": "track.mute"}, "45": "none"}}, f)
+        f.close()
+        profile = mapping.load_profile(f.name)
+        self.assertNotIn(0x45, profile.strip)
+        self.assertEqual((profile.strip[0x43], profile.strip_gestures), ("track.select", {0x43: {"double": "track.mute"}}))
 
 
 if __name__ == "__main__":

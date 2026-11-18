@@ -28,12 +28,12 @@ from bridge.gestures import Gestures
 from bridge.hardware import Hardware
 from bridge.eucon.server import Surface
 from bridge.mapping import (
-    AUTOMATION_ACTIONS, DEFAULT_MAPPING, DEFAULT_PREFS, HELD_ACTIONS, parse_softkey, softkey_label, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
+    AUTOMATION_ACTIONS, HELD_ACTIONS, Profile, parse_softkey, softkey_label, TRACK_ACTIONS, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
 )
 from bridge.meters import section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
 from bridge.sections import Sections
-from bridge.strips import STATE_TO_SWITCH, SWITCH_TO_PARAM, Strips
+from bridge.strips import TRACK_PARAMS, Strips
 from bridge.taper import dcmd_to_eucon
 
 log = logging.getLogger("bridge")
@@ -46,16 +46,17 @@ SYNC_EVERY_TICKS = max(1, round(SYNC_REFRESH_S / BLINK_HALF_PERIOD_S))
 
 
 class Bridge:
-    def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface, mapping: dict[Address, str] | None = None,
-                 prefs: dict[str, str] | None = None, hardware: Hardware | None = None,
-                 gestures: dict[Address, dict[str, str]] | None = None):
+    def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface, profile: Profile | None = None,
+                 hardware: Hardware | None = None):
         self.loop = loop
         self.hw = hardware or Hardware()
         self.surface = surface
-        self.mapping = DEFAULT_MAPPING if mapping is None else mapping   # main-unit switch -> action (bridge/mapping.py)
-        self.gesture_map = gestures or {}                                # switch -> {"double" | "hold": action}
+        profile = profile or Profile()                                  # bridge/mapping.py
+        self.mapping, self.gesture_map = profile.main, profile.main_gestures     # main-unit switch -> action
+        self.strip_map, self.strip_gesture_map = profile.strip, profile.strip_gestures   # strip template
+        self.prefs = profile.prefs
         self.gestures = Gestures(loop, self.fire_gesture)
-        self.prefs = DEFAULT_PREFS if prefs is None else prefs
+        self.strip_gestures = Gestures(loop, self.fire_strip_gesture)
         self.transport_leds = {TRANSPORT_ACTIONS.get(act, TRANSPORT_HOLD_ACTIONS.get(act)): address
                                for address, act in self.mapping.items() if act.startswith("transport.")}
         self.touched: set[tuple[str, int]] = set()
@@ -168,11 +169,7 @@ class Bridge:
             await self.sections.touch(event.a, event.b, event.pressed)
 
     async def strip_switch(self, event: Switch) -> None:
-        on_strip = event.a < self.hw.strips_on(event.unit)
-        if event.pressed and on_strip and event.b in (SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM):
-            if (obj := self.object_for(event.unit, event.a)) is not None and self.surface.ready.is_set():
-                await self.automation.strip_switch(obj, event.b, backward="modifier.shift" in self.held)
-        elif is_fader_touch(event):
+        if is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)
             if obj is not None:
@@ -184,12 +181,33 @@ class Bridge:
                 await self.surface.send_control(obj, PARAM_FADER_TOUCH, int(event.pressed))
                 if event.pressed and "modifier.option" in self.held:   # Option + touch: fader to 0 dB (E5 reset)
                     await self.surface.send_control(obj, PARAM_RESET, 0, CONTROL_FLAGS_RESET)
-        elif event.pressed and on_strip and event.b in SWITCH_TO_PARAM:
-            obj, param = self.object_for(event.unit, event.a), SWITCH_TO_PARAM[event.b]
-            if obj is not None and self.surface.ready.is_set():
-                if param == PARAM_MUTE:
-                    self.mutes.mute_pressed(obj)
-                await self.tap_strip_switch(obj, param)
+        elif event.a < self.hw.strips_on(event.unit):
+            if extra := self.strip_gesture_map.get(event.b):
+                self.strip_gestures.feed((event.unit, event.a, event.b), event.pressed, set(extra))
+            elif event.pressed and (action := self.strip_map.get(event.b)):
+                await self.strip_action(action, event.unit, event.a)
+
+    def fire_strip_gesture(self, key: tuple[str, int, int], gesture: str) -> None:
+        unit, strip, switch = key
+        action = self.strip_map.get(switch) if gesture == "press" else self.strip_gesture_map[switch].get(gesture)
+        if action:
+            self.loop.create_task(self.strip_action(action, unit, strip))
+
+    async def strip_action(self, action: str, unit: str, strip: int) -> None:
+        """A strip-template action on that strip's track; any other action works as on the main unit."""
+        if action not in TRACK_ACTIONS:
+            await self.tap(action, (unit, strip))
+            return
+        obj = self.object_for(unit, strip)
+        if obj is None or not self.surface.ready.is_set():
+            return
+        if action in TRACK_PARAMS:
+            if TRACK_PARAMS[action] == PARAM_MUTE:
+                self.mutes.mute_pressed(obj)
+            await self.tap_strip_switch(obj, TRACK_PARAMS[action])
+        else:
+            switch = SWITCH_AUTO_MODE if action == "track.automation" else SWITCH_AUTO_TRIM
+            await self.automation.strip_switch(obj, switch, backward="modifier.shift" in self.held)
 
     async def tap_strip_switch(self, obj: int, param: int) -> None:
         """Tap one track's switch, or with Do to All/Selected (Option, Option+Shift) set every target track to the
@@ -362,7 +380,7 @@ class Bridge:
         elif param == PARAM_AUTOMATION:
             self.strips.update(obj, self.strips.leds)
             self.automation.global_leds()
-        elif param in STATE_TO_SWITCH:
+        elif param in TRACK_PARAMS.values():
             self.strips.update(obj, self.strips.leds)
         elif param == PARAM_FADER:
             self.strips.update(obj, self.strips.fader)

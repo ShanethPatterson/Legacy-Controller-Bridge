@@ -29,9 +29,8 @@ async def main_async(args) -> None:
         script = handshake.synthesized()
     surface = Surface(script, replay_tail=True,
                       dump_path=args.dump)
-    prefs = mapping.load_prefs(args.mapping)
-    bridge = Bridge(loop, surface, mapping.load(args.mapping), prefs, Hardware(tuple(prefs["units"])),
-                    mapping.load_gestures(args.mapping))
+    profile = mapping.load_profile(args.mapping)
+    bridge = Bridge(loop, surface, profile, Hardware(tuple(profile.prefs["units"])))
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     bridge.worker.start()

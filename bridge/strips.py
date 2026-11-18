@@ -12,8 +12,7 @@ from typing import TYPE_CHECKING
 
 from bridge.constants import (
     GR_UNITY, LED_OFF, NAME_CELL, PARAM_FADER, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE,
-    PARAM_SELECT, PARAM_SOLO, SOLO_CLEAR, STRIP_AUTO_LEDS, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE,
-    SWITCH_SELECT, SWITCH_SOLO,
+    PARAM_SELECT, PARAM_SOLO, SOLO_CLEAR, STRIP_AUTO_LEDS,
 )
 from bridge.meters import gr_bits, level_bits
 from bridge.taper import eucon_to_dcmd
@@ -22,9 +21,8 @@ from bridge.text import abbreviate, fit_value
 if TYPE_CHECKING:
     from bridge.bridge import Bridge
 
-SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
-                   SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
-STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
+TRACK_PARAMS = {"track.mute": PARAM_MUTE, "track.solo": PARAM_SOLO, "track.select": PARAM_SELECT,
+                "track.rec": PARAM_REC_ENABLE, "track.input": PARAM_INPUT_MONITOR}   # strip action -> EUCON param
 
 
 class Strips:
@@ -62,8 +60,12 @@ class Strips:
     def leds(self, unit: str, strip: int, obj: int | None) -> None:
         bridge = self.bridge
         controls = bridge.controls.get(obj, {})
-        lit = {switch: int(bool(controls.get(param))) for param, switch in STATE_TO_SWITCH.items()}
-        lit[SWITCH_MUTE] = LED_OFF if obj is None else bridge.mutes.mute_led(obj, bridge.blink_on)
+        lit = {}
+        for switch, action in bridge.strip_map.items():          # a switch lights for the state its action toggles
+            if (param := TRACK_PARAMS.get(action)) == PARAM_MUTE:
+                lit[switch] = LED_OFF if obj is None else bridge.mutes.mute_led(obj, bridge.blink_on)
+            elif param is not None:
+                lit[switch] = int(bool(controls.get(param)))
         auto = bridge.automation.strip_leds_lit(bridge.automation.mode(obj)) if obj is not None else set()
         lit.update({b: int(b in auto) for b in STRIP_AUTO_LEDS})
         bridge.command(unit, lambda st: [st.set_led(strip, b, v) for b, v in lit.items()])

@@ -18,7 +18,7 @@ from bridge.constants import (
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT,
     PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
-    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_INPUT_MONITOR, SWITCH_REC_ENABLE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
+    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_INPUT_MONITOR, SWITCH_REC_ENABLE, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
 )
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
@@ -240,6 +240,23 @@ class GestureSwitches(BridgeCase):
         self.console(Switch(M, *self.PLAY, False))
         self.wait(0.04)
         self.assertEqual(self.transports(), [TRANSPORT_LOOP])
+
+
+class StripTemplate(BridgeCase):
+    def test_remapped_strip_switch_and_its_light(self):
+        self.bridge.strip_map = {SWITCH_SELECT: "track.mute"}
+        self.press(F, 0, SWITCH_SELECT)
+        self.assertEqual(self.controls_sent(PARAM_MUTE), [(obj(1), 1)])
+        self.bridge.from_eucon(obj(1), PARAM_MUTE, 1)
+        self.assertEqual(self.led(F, 0, SWITCH_SELECT), 1)
+
+    def test_double_press_on_every_strip(self):
+        self.bridge.strip_gesture_map = {SWITCH_SELECT: {"double": "track.solo"}}
+        self.bridge.strip_gestures.double_s = 0.02
+        self.press(F, 4, SWITCH_SELECT)
+        self.press(F, 4, SWITCH_SELECT)
+        self.run_async(asyncio.sleep(0.04))
+        self.assertEqual((self.controls_sent(PARAM_SOLO), self.controls_sent(PARAM_SELECT)), ([(obj(5), 1)], []))
 
 
 class SoftKeysByLabel(BridgeCase):

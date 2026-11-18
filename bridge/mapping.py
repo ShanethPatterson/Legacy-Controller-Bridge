@@ -1,7 +1,9 @@
-"""Main-unit switch -> action mapping: the user-assignable layer (groundwork for a GUI editor).
+"""The profile: switch -> action mapping and preferences, the user-assignable layer (edited by the GUI app).
 
-A mapping is JSON: {"main_unit": {"18/06": "transport.play", ...}} with switch addresses as "a/b" hex (the console's
-switch test mode shows them as rgn/id in decimal). Entries in a user file override the defaults; "none" unassigns.
+JSON: {"main_unit": {"18/06": "transport.play", ...}, "strip": {"45": "track.mute", ...}, "prefs": {...}}. Main-unit
+switches are "a/b" hex (the console's switch test mode shows them as rgn/id in decimal); strip switches are the switch
+byte in hex, the same on every strip (the strip template). Entries override the defaults; "none" unassigns. A value
+may be {"press": ..., "double": ..., "hold": ...} instead of an action.
 
     python -m bridge.mapping            # print the default mapping (a starting point for a custom file)
 """
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import json
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from bridge.constants import (
@@ -17,6 +20,7 @@ from bridge.constants import (
     CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, DEFAULT_UNITS, DO_TO_ALL, DO_TO_SELECTED, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, MOD_CMD,
     MOD_CTRL, MOD_OPTION, MOD_SHIFT, NUDGE_LEFT, NUDGE_RIGHT, SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC, SOFTKEY_PANEL,
     SOLO_CLEAR, TRANSPORT_FF, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
+    SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO,
 )
 from bridge.hardware import Hardware
 
@@ -32,8 +36,10 @@ SOFTKEY_LABEL_PREFIX = "softkey:"         # "softkey:<label>", the EuControl sof
 HELD_ACTIONS = ("do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd")
 BANK_ACTIONS = ("bank.left", "bank.right", "nudge.left", "nudge.right")
 GESTURES = ("press", "double", "hold")
+TRACK_ACTIONS = ("track.mute", "track.solo", "track.select", "track.rec", "track.input", "track.automation",
+                 "track.trim")                # strip switches: act on that strip's track
 ACTIONS = (*TRANSPORT_ACTIONS, *TRANSPORT_HOLD_ACTIONS, *AUTOMATION_ACTIONS, "automation.trim", "solo_clear",
-           *HELD_ACTIONS, *BANK_ACTIONS)
+           *HELD_ACTIONS, *BANK_ACTIONS, *TRACK_ACTIONS)
 
 
 def _defaults() -> dict[Address, str]:
@@ -74,6 +80,11 @@ def is_action(action: str) -> bool:
 
 
 DEFAULT_MAPPING: dict[Address, str] = _defaults()
+DEFAULT_STRIP: dict[int, str] = {SWITCH_MUTE: "track.mute", SWITCH_SOLO: "track.solo", SWITCH_SELECT: "track.select",
+                                 SWITCH_REC_ENABLE: "track.rec", SWITCH_INPUT_MONITOR: "track.input",
+                                 SWITCH_AUTO_MODE: "track.automation", SWITCH_AUTO_TRIM: "track.trim"}
+MAIN, STRIP = "main_unit", "strip"
+DEFAULTS = {MAIN: DEFAULT_MAPPING, STRIP: DEFAULT_STRIP}
 
 
 def parse_address(text: str) -> Address:
@@ -85,14 +96,15 @@ def format_address(address: Address) -> str:
     return f"{address[0]:02x}/{address[1]:02x}"
 
 
-def _entries(path: str | Path) -> dict[Address, dict[str, str]]:
-    """The file's switches as {gesture: action}; a plain string is the press action."""
+def _entries(path: str | Path, section: str) -> dict:
+    """One section's switches as {gesture: action}; a plain string is the press action."""
     out = {}
-    for key, value in json.loads(Path(path).read_text()).get("main_unit", {}).items():
+    for key, value in json.loads(Path(path).read_text()).get(section, {}).items():
         try:
-            address = parse_address(key)
+            address = parse_address(key) if section == MAIN else int(key, 16)
         except ValueError:
-            raise ValueError(f"{path}: bad switch address {key!r} (expected 'a/b' hex, e.g. '18/06')") from None
+            raise ValueError(f"{path}: bad {section} switch {key!r} (expected hex, e.g. "
+                             f"{'18/06' if section == MAIN else '45'})") from None
         binding = value if isinstance(value, dict) else {"press": value}
         for gesture, action in binding.items():
             if gesture not in GESTURES:
@@ -104,21 +116,21 @@ def _entries(path: str | Path) -> dict[Address, dict[str, str]]:
     return out
 
 
-def load(path: str | Path | None) -> dict[Address, str]:
+def load(path: str | Path | None, section: str = MAIN) -> dict:
     """Press actions: the defaults, overridden by the user's file. Raises ValueError naming any bad entry."""
-    mapping = dict(DEFAULT_MAPPING)
-    for address, binding in (_entries(path) if path else {}).items():
+    mapping = dict(DEFAULTS[section])
+    for switch, binding in (_entries(path, section) if path else {}).items():
         if binding.get("press", NONE) == NONE:
-            mapping.pop(address, None)
+            mapping.pop(switch, None)
         else:
-            mapping[address] = binding["press"]
+            mapping[switch] = binding["press"]
     return mapping
 
 
-def load_gestures(path: str | Path | None) -> dict[Address, dict[str, str]]:
+def load_gestures(path: str | Path | None, section: str = MAIN) -> dict:
     """Double-press and hold actions from the user's file (none by default)."""
-    return {address: {g: a for g, a in binding.items() if g != "press" and a != NONE}
-            for address, binding in (_entries(path) if path else {}).items()
+    return {switch: {g: a for g, a in binding.items() if g != "press" and a != NONE}
+            for switch, binding in (_entries(path, section) if path else {}).items()
             if any(g != "press" and a != NONE for g, a in binding.items())}
 
 
@@ -141,10 +153,24 @@ def load_prefs(path: str | Path | None) -> dict:
     return prefs
 
 
-def dump(mapping: dict[Address, str]) -> str:
+@dataclass
+class Profile:
+    main: dict[Address, str] = field(default_factory=lambda: dict(DEFAULT_MAPPING))
+    main_gestures: dict[Address, dict[str, str]] = field(default_factory=dict)
+    strip: dict[int, str] = field(default_factory=lambda: dict(DEFAULT_STRIP))
+    strip_gestures: dict[int, dict[str, str]] = field(default_factory=dict)
+    prefs: dict = field(default_factory=lambda: dict(DEFAULT_PREFS))
+
+
+def load_profile(path: str | Path | None) -> Profile:
+    return Profile(load(path), load_gestures(path), load(path, STRIP), load_gestures(path, STRIP), load_prefs(path))
+
+
+def dump() -> str:
     return json.dumps({"prefs": DEFAULT_PREFS,
-                       "main_unit": {format_address(a): act for a, act in sorted(mapping.items())}}, indent=2)
+                       MAIN: {format_address(a): act for a, act in sorted(DEFAULT_MAPPING.items())},
+                       STRIP: {f"{b:02x}": act for b, act in sorted(DEFAULT_STRIP.items())}}, indent=2)
 
 
 if __name__ == "__main__":
-    sys.stdout.write(dump(DEFAULT_MAPPING) + "\n")
+    sys.stdout.write(dump() + "\n")

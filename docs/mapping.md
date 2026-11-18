@@ -39,6 +39,20 @@ labels do not match your EuControl assignments). The six Func keys `1f/18`–`1f
 (bank `03` keys `00`–`05`). Soft key LEDs and labels are not mirrored yet; EuControl sends labels as
 `80 [bank] [key] [field] …` strings and state as `00 [bank] [key] [sub] …` records, decoded in `docs/protocol-eucon.md`.
 
+## Strip template
+
+`"strip"` maps the strip switches, identical on every strip of every unit, by switch byte in hex
+(`docs/dcommand-switch-map.md`, channel strip). Defaults:
+
+```json
+{"strip": {"45": "track.mute", "44": "track.solo", "43": "track.select", "42": "track.rec", "4e": "track.input",
+           "46": "track.automation", "4c": "track.trim"}}
+```
+
+Track actions act on that strip's track (Do to All / Option ganging included); a switch's LED shows the state its
+action toggles, so remapping moves the light with it. Any main-unit action also works on a strip switch, and strip
+switches take the same `{"press", "double", "hold"}` gestures.
+
 ## Preferences
 
 The same file takes a `"prefs"` section (`python -m bridge.mapping` writes the defaults). Unknown names or values stop
