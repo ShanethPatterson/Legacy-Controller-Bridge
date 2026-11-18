@@ -54,6 +54,8 @@ class Sections:
         self.labels: dict[int, str] = {}       # slot -> knob name (lowercased)
         self.values: dict[int, str] = {}       # slot -> value text
         self.positions: dict[int, int] = {}    # slot -> 0..999
+        self.names: dict[int, str] = {}        # slot -> knob name as EuControl shows it
+        self.on_update: Callable[[int], None] = lambda slot: None   # a slot's name, value or position changed
         self.page: int | None = None
         self.channel_mode = False
         self.touched: dict[tuple[int, int], int] = {}     # (section, addr_b) -> slot while touched
@@ -70,6 +72,7 @@ class Sections:
         if group != KNOB_GROUP or idx >= KNOB_SLOTS:
             return
         if sub == LABEL_SUB_NAME:
+            self.names[idx] = text.strip()
             self.labels[idx] = text.strip().lower()
         elif sub == LABEL_SUB_VALUE:
             self.values[idx] = text.strip()
@@ -83,6 +86,7 @@ class Sections:
             for (section, _b), slot in self.touched.items():
                 if slot == idx:
                     self.text(section, SECTION_DISPLAY_CELL, fit_value(self.values[idx]))
+        self.on_update(idx)
 
     def on_knob(self, kind: int, group: int, idx: int, value: int) -> None:
         if kind == KNOB_KIND_IN:
@@ -93,6 +97,7 @@ class Sections:
             self.positions[idx] = value
             for section, addr_b in self.controls_for_slot(idx):
                 self.ring(section, addr_b, ring_bit(value))
+            self.on_update(idx)
 
     def on_in_state(self, group: int, idx: int, is_in: bool) -> None:
         """EuControl's In state: per knob slot (8d 09 00 slot) and per page (8d 09 06 page), E11 15:10:53 / 15:11:13."""
@@ -161,7 +166,9 @@ class Sections:
 
     # ---------- D-Command -> EuControl ----------
     async def ensure_page(self, section: int) -> None:
-        page = PAGE_EQ if section == EQ_SECTION else PAGE_DYNAMICS
+        await self.show(PAGE_EQ if section == EQ_SECTION else PAGE_DYNAMICS)
+
+    async def show(self, page: int) -> None:
         if self.page == page:
             return
         if not self.channel_mode:
@@ -171,8 +178,9 @@ class Sections:
             await self.send(knob_msg(KNOB_KIND_PUSH, PAGE_GROUP, page, pressed))
         self.page = page
         self.labels.clear()
+        self.names.clear()
         await asyncio.sleep(LABEL_WAIT_S)
-        log.info("page %s -> labels %s", "EQ" if page == PAGE_EQ else "Dynamics", [self.labels.get(i) for i in range(KNOB_SLOTS)])
+        log.info("page %d -> labels %s", page, [self.labels.get(i) for i in range(KNOB_SLOTS)])
 
     async def touch(self, section: int, addr_b: int, pressed: bool) -> None:
         if pressed:

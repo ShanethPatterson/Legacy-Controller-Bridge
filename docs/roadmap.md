@@ -26,7 +26,7 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
   learn the format)
 
 ## Sends and inserts
-- 🔨 Double-click a strip's **Sends** switch: that track's sends A–H on the faders, names on the displays, Custom Fader
+- ✅ (offline; verify on console) Double-click a strip's **Sends** switch: that track's sends A–H on the faders, names on the displays, Custom Fader
   LEDs lit while active; `sends_align` preference (default right); press again to return
 - ⛔ Native Flip: strip encoders ↔ faders (e.g. send A on every track) — needs per-strip knob sets: the iPad app
   does not offer them, an Avid S1 does (user, 2026-11-18); paths in `docs/capture-requests.md` N0

@@ -49,7 +49,8 @@ labels do not match your EuControl assignments). The six Func keys `1f/18`–`1f
            "46": "track.automation", "4c": "track.trim"}}
 ```
 
-Track actions act on that strip's track (Do to All / Option ganging included); a switch's LED shows the state its
+`track.sends_on_faders` (default: double press of Sends, `22`, address unconfirmed) puts that track's sends a–h on the
+8 faders at the `sends_align` end; the same action from any strip returns to tracks. Track actions act on that strip's track (Do to All / Option ganging included); a switch's LED shows the state its
 action toggles, so remapping moves the light with it. Any main-unit action also works on a strip switch, and strip
 switches take the same `{"press", "double", "hold"}` gestures.
 
@@ -64,6 +65,7 @@ the bridge with an error.
 
 | Preference | Values | Behaviour |
 |------------|--------|-----------|
+| `sends_align` | `right` (default), `left` | Which end of the surface shows sends on faders |
 | `bank_align` | `left` (default), `right` | `right`: a session with fewer tracks than the 24 strips ends on strip 24, so the tracks sit next to the main unit and the left-hand strips stay empty. A bigger session banks as usual; set once track data arrives on each connection |
 | `units` | list, default `["D-CMD-F", "D-CMD-M"]` | The console units, left to right: any mix of `D-CMD-F` (16-strip fader module) and `D-CMD-M` (main unit, 8 strips); strips are numbered across them in this order. Without a main unit its controls are simply absent |
 

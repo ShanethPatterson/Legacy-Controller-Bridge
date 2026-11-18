@@ -73,7 +73,8 @@ class Mapping(unittest.TestCase):
         f.close()
         profile = mapping.load_profile(f.name)
         self.assertNotIn(0x45, profile.strip)
-        self.assertEqual((profile.strip[0x43], profile.strip_gestures), ("track.select", {0x43: {"double": "track.mute"}}))
+        self.assertEqual(profile.strip[0x43], "track.select")
+        self.assertEqual(profile.strip_gestures, {0x43: {"double": "track.mute"}, 0x22: {"double": "track.sends_on_faders"}})
 
 
 if __name__ == "__main__":

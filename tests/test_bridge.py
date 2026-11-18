@@ -14,7 +14,8 @@ from pathlib import Path
 from bridge.automation import next_auto
 from bridge.bridge import Bridge
 from bridge.constants import (
-    AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
+    AUTO_LATCH, AUTO_READ, CUSTOM_FADER_LEDS, KNOB_GROUP, KNOB_KIND_POSITION, KNOB_KIND_VALUE, LABEL_SUB_NAME,
+    SWITCH_SENDS, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT,
     PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
@@ -24,6 +25,7 @@ from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
 from bridge.eucon.server import Surface
 from bridge.hardware import Hardware
+from bridge.sections import knob_msg
 from bridge.softkeys import SoftKeys as SoftKeyStore
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
 
@@ -257,6 +259,36 @@ class StripTemplate(BridgeCase):
         self.press(F, 4, SWITCH_SELECT)
         self.run_async(asyncio.sleep(0.04))
         self.assertEqual((self.controls_sent(PARAM_SOLO), self.controls_sent(PARAM_SELECT)), ([(obj(5), 1)], []))
+
+
+class SendsOnFaders(BridgeCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.bridge.strip_gestures.double_s = 0.02
+
+    def double_press_sends(self, unit: str, strip: int) -> None:
+        self.press(unit, strip, SWITCH_SENDS)
+        self.press(unit, strip, SWITCH_SENDS)
+        self.run_async(asyncio.sleep(0.25))                                   # gesture window + page label wait
+
+    def test_track_sends_on_the_last_eight_faders_and_back(self):
+        self.double_press_sends(F, 3)                                         # track 4
+        self.assertEqual(self.bridge.sends.obj, obj(4))
+        self.assertIn((obj(4), 0), self.controls_sent(PARAM_SELECT))          # focus it: the Sends page follows focus
+        self.assertTrue(all(self.led(M, *a) for a in CUSTOM_FADER_LEDS))
+        self.bridge.sections.on_label(LABEL_SUB_NAME, KNOB_GROUP, 0, "a PRINT")
+        self.bridge.sections.on_knob(KNOB_KIND_POSITION, KNOB_GROUP, 0, 751)
+        self.assertEqual((self.worker.units[M].texts[(0, NAME_CELL)], self.worker.units[M].faders[0]), ("aPRINT", 772))          # 6-char display
+        self.console(Switch(M, 0, FADER_TOUCH_B, True))
+        self.console(FaderMove(M, 0, 0))
+        sent = [s[1] for s in self.surface.sent if s[0] == "raw"]
+        self.assertIn(knob_msg(KNOB_KIND_VALUE, KNOB_GROUP, 0, 0), sent)
+        self.assertEqual(self.controls_sent(PARAM_FADER), [])                 # the track's fader is untouched
+        self.console(Switch(M, 0, FADER_TOUCH_B, False))
+        self.double_press_sends(M, 0)                                         # from any strip: back to tracks
+        self.assertIsNone(self.bridge.sends.obj)
+        self.assertFalse(any(self.led(M, *a) for a in CUSTOM_FADER_LEDS))
+        self.assertEqual(self.bridge.object_for(M, 0), obj(17))
 
 
 class SoftKeysByLabel(BridgeCase):

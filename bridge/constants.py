@@ -213,6 +213,7 @@ SWITCH_REC_ENABLE = 0x42               # survey 2026-11-16 15:35:23 (strip 1)
 SWITCH_INPUT_MONITOR = 0x4E            # survey 15:35:20
 SWITCH_AUTO_MODE = 0x46                # survey 15:35:02 (cycles the strip's mode)
 SWITCH_AUTO_TRIM = 0x4C                # survey 15:35:15
+SWITCH_SENDS = 0x22                    # HYPOTHESIS: strip mode block, order 10/10 (docs/dcommand-switch-map.md)
 # Strip automation LEDs (PT-driven capture 16:16-16:17): WR 47, TC 48, LT 49, TM 4a, RD 4b; Touch/Latch = TC + LT.
 STRIP_AUTO_LED_WRITE, STRIP_AUTO_LED_TRIM = 0x47, 0x4A
 AUTO_MODE_LEDS = {AUTO_READ: (0x4B,), AUTO_TOUCH: (0x48,), AUTO_LATCH: (0x49,), AUTO_TOUCH_LATCH: (0x48, 0x49),
@@ -246,7 +247,8 @@ STATUS_WAITING_EUCON = ("Bridge", "Ready", "", "Waitng", "for", "EuCon")
 STATUS_NO_TRACKS = ("EuCon", "Connct")          # EuControl connected, no EUCON app in front (its own "Connected")
 # While there is no track data, light every Custom Faders switch (Groups, Map, Tracks, Lock, Plug-In, Win, Bank/Cycle),
 # as Pro Tools does when it is not in front (user, 2026-11-17). Addresses: switch map; LED = switch address CONFIRMED.
-IDLE_LEDS = tuple((0x10, b) for b in range(0x34, 0x3B))
+CUSTOM_FADER_LEDS = tuple((0x10, b) for b in range(0x34, 0x3B))
+IDLE_LEDS = CUSTOM_FADER_LEDS
 STATUS_REFRESH_S = 1.0
 READOUT_HOLD_S = 0.5                   # keep a value readout this long after release, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
@@ -280,7 +282,10 @@ KNOB_KIND_POSITION = 0x64              # EuControl -> surface: knob position 0..
 KNOB_KIND_ENTER_CHANNEL = 0x0B         # iPad sent 8d 0b 04 00 01 <ctx> .. 82 before its first page change (E9)
 ENTER_CHANNEL_GROUP, ENTER_CHANNEL_VALUE = 0x04, 0x82
 KNOB_GROUP, PAGE_GROUP = 0x00, 0x01
-PAGE_EQ, PAGE_DYNAMICS = 3, 2          # page-button indices (labels from 8e 67 01 N, E9)
+PAGE_EQ, PAGE_DYNAMICS, PAGE_SENDS = 3, 2, 4   # page-button indices (labels from 8e 67 01 N, E9)
+# Send level knob 0..999 against the EUCON fader scale: -inf = 0, 0 dB = 751 (E10: a send at 0 dB reads 751), top =
+# 999. Between those, HYPOTHESIS: the send follows the fader's dB law (verify by ear/readout on the console).
+SEND_KNOB_ANCHORS = ((0, 0), (750, 751), (1023, 999))
 TITLE_GROUP = 0x06                     # 8e 67 06 N = title for page N, e.g. the plug-in name on EQ/Dynamics (E7, E9)
 KNOB_MAX = 999
 KNOB_SLOTS = 8

@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from bisect import bisect_right
 
-from bridge.constants import TAPER_ANCHORS
+from bridge.constants import SEND_KNOB_ANCHORS, TAPER_ANCHORS
 
 _DCMD = [a[1] for a in TAPER_ANCHORS]
 _EUCON = [a[2] for a in TAPER_ANCHORS]
+_FADER_SCALE = [a[0] for a in SEND_KNOB_ANCHORS]
+_SEND_SCALE = [a[1] for a in SEND_KNOB_ANCHORS]
 
 
 def _interp(x: int, xs: list[int], ys: list[int]) -> int:
@@ -25,3 +27,11 @@ def dcmd_to_eucon(position: int) -> int:
 
 def eucon_to_dcmd(value: int) -> int:
     return _interp(value, _EUCON, _DCMD)
+
+
+def dcmd_to_send(position: int) -> int:
+    return _interp(dcmd_to_eucon(position), _FADER_SCALE, _SEND_SCALE)
+
+
+def send_to_dcmd(value: int) -> int:
+    return eucon_to_dcmd(_interp(value, _SEND_SCALE, _FADER_SCALE))

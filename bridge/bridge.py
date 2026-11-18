@@ -33,6 +33,7 @@ from bridge.mapping import (
 from bridge.meters import section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
 from bridge.sections import Sections
+from bridge.sends import Sends
 from bridge.strips import TRACK_PARAMS, Strips
 from bridge.taper import dcmd_to_eucon
 
@@ -77,6 +78,8 @@ class Bridge:
         self.sections = Sections(self.surface_send, self.section_ring, self.section_text, self.section_led)
         self.encoders = StripEncoders(self.surface_control, self.command, self.object_for, self.strip_for)
         self.strips = Strips(self)
+        self.sends = Sends(self)
+        self.sections.on_update = self.sends.on_update
         surface.on_control = self.from_eucon
         surface.on_text = self.text_from_eucon
         surface.on_label = self.sections.on_label
@@ -148,6 +151,9 @@ class Bridge:
             # The motor returns to its last target on release, so follow the hand like PT does (S7 echo).
             unit, strip, position = event.unit, event.strip, event.position
             self.command(unit, lambda st: st.set_fader(strip, position))
+            if (slot := self.sends.slot(unit, strip)) is not None:
+                await self.sends.move(slot, position)
+                return
             obj = self.object_for(event.unit, event.strip)
             if obj is not None and self.surface.ready.is_set():
                 value = dcmd_to_eucon(event.position)
@@ -172,6 +178,9 @@ class Bridge:
         if is_fader_touch(event):
             key, obj = (event.unit, event.a), self.object_for(event.unit, event.a)
             (self.touched.add if event.pressed else self.touched.discard)(key)
+            if (slot := self.sends.slot(*key)) is not None:
+                await self.sends.touch(slot, event.pressed)
+                return
             if obj is not None:
                 if event.pressed:
                     self.strips.update(obj, self.strips.name)
@@ -198,10 +207,15 @@ class Bridge:
         if action not in TRACK_ACTIONS:
             await self.tap(action, (unit, strip))
             return
+        if action == "track.sends_on_faders" and self.sends.obj is not None:   # from any strip: back to tracks
+            await self.sends.toggle(self.sends.obj)
+            return
         obj = self.object_for(unit, strip)
         if obj is None or not self.surface.ready.is_set():
             return
-        if action in TRACK_PARAMS:
+        if action == "track.sends_on_faders":
+            await self.sends.toggle(obj)
+        elif action in TRACK_PARAMS:
             if TRACK_PARAMS[action] == PARAM_MUTE:
                 self.mutes.mute_pressed(obj)
             await self.tap_strip_switch(obj, TRACK_PARAMS[action])
@@ -289,11 +303,15 @@ class Bridge:
 
     # --- strip <-> track mapping, Bank / Nudge (the bridge scrolls its map; EuControl streams every track) ---
     def object_for(self, unit: str, strip: int) -> int | None:
+        """The track on a strip; none while the strip shows a send."""
+        if self.sends.slot(unit, strip) is not None:
+            return None
         return self.surface.track_objects.get(self.hw.index(unit, strip) + 1 + self.bank_offset)
 
     def strip_of(self, track: int) -> tuple[str, int] | None:
         i = track - 1 - self.bank_offset
-        return self.hw.strips[i] if 0 <= i < len(self.hw.strips) else None
+        where = self.hw.strips[i] if 0 <= i < len(self.hw.strips) else None
+        return where if where and self.sends.slot(*where) is None else None
 
     def track_for(self, obj: int) -> int | None:
         return next((t for t, o in self.surface.track_objects.items() if o == obj), None)

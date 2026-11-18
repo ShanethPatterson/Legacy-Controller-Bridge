@@ -20,7 +20,8 @@ from bridge.constants import (
     CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, DEFAULT_UNITS, DO_TO_ALL, DO_TO_SELECTED, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, MOD_CMD,
     MOD_CTRL, MOD_OPTION, MOD_SHIFT, NUDGE_LEFT, NUDGE_RIGHT, SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC, SOFTKEY_PANEL,
     SOLO_CLEAR, TRANSPORT_FF, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
-    SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SOLO,
+    SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE, SWITCH_SELECT, SWITCH_SENDS,
+    SWITCH_SOLO,
 )
 from bridge.hardware import Hardware
 
@@ -37,7 +38,7 @@ HELD_ACTIONS = ("do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl"
 BANK_ACTIONS = ("bank.left", "bank.right", "nudge.left", "nudge.right")
 GESTURES = ("press", "double", "hold")
 TRACK_ACTIONS = ("track.mute", "track.solo", "track.select", "track.rec", "track.input", "track.automation",
-                 "track.trim")                # strip switches: act on that strip's track
+                 "track.trim", "track.sends_on_faders")   # strip switches: act on that strip's track
 ACTIONS = (*TRANSPORT_ACTIONS, *TRANSPORT_HOLD_ACTIONS, *AUTOMATION_ACTIONS, "automation.trim", "solo_clear",
            *HELD_ACTIONS, *BANK_ACTIONS, *TRACK_ACTIONS)
 
@@ -83,8 +84,10 @@ DEFAULT_MAPPING: dict[Address, str] = _defaults()
 DEFAULT_STRIP: dict[int, str] = {SWITCH_MUTE: "track.mute", SWITCH_SOLO: "track.solo", SWITCH_SELECT: "track.select",
                                  SWITCH_REC_ENABLE: "track.rec", SWITCH_INPUT_MONITOR: "track.input",
                                  SWITCH_AUTO_MODE: "track.automation", SWITCH_AUTO_TRIM: "track.trim"}
+DEFAULT_STRIP_GESTURES: dict[int, dict[str, str]] = {SWITCH_SENDS: {"double": "track.sends_on_faders"}}
 MAIN, STRIP = "main_unit", "strip"
 DEFAULTS = {MAIN: DEFAULT_MAPPING, STRIP: DEFAULT_STRIP}
+DEFAULT_GESTURES = {MAIN: {}, STRIP: DEFAULT_STRIP_GESTURES}
 
 
 def parse_address(text: str) -> Address:
@@ -128,14 +131,17 @@ def load(path: str | Path | None, section: str = MAIN) -> dict:
 
 
 def load_gestures(path: str | Path | None, section: str = MAIN) -> dict:
-    """Double-press and hold actions from the user's file (none by default)."""
-    return {switch: {g: a for g, a in binding.items() if g != "press" and a != NONE}
-            for switch, binding in (_entries(path, section) if path else {}).items()
-            if any(g != "press" and a != NONE for g, a in binding.items())}
+    """Double-press and hold actions: the defaults, overridden per switch by the user's file."""
+    gestures = {s: dict(g) for s, g in DEFAULT_GESTURES[section].items()}
+    for switch, binding in (_entries(path, section) if path else {}).items():
+        merged = {**gestures.get(switch, {}), **{g: a for g, a in binding.items() if g != "press"}}
+        gestures[switch] = {g: a for g, a in merged.items() if a != NONE}
+    return {s: g for s, g in gestures.items() if g}
 
 
-DEFAULT_PREFS = {"bank_align": "left", "units": list(DEFAULT_UNITS)}
-PREF_CHOICES = {"bank_align": ("left", "right")}   # right: a session smaller than the surface ends on the last strip
+DEFAULT_PREFS = {"bank_align": "left", "sends_align": "right", "units": list(DEFAULT_UNITS)}
+PREF_CHOICES = {"bank_align": ("left", "right"),   # right: a session smaller than the surface ends on the last strip
+                "sends_align": ("left", "right")}  # which end of the surface shows sends on faders
 
 
 def load_prefs(path: str | Path | None) -> dict:
@@ -158,7 +164,7 @@ class Profile:
     main: dict[Address, str] = field(default_factory=lambda: dict(DEFAULT_MAPPING))
     main_gestures: dict[Address, dict[str, str]] = field(default_factory=dict)
     strip: dict[int, str] = field(default_factory=lambda: dict(DEFAULT_STRIP))
-    strip_gestures: dict[int, dict[str, str]] = field(default_factory=dict)
+    strip_gestures: dict[int, dict[str, str]] = field(default_factory=lambda: dict(DEFAULT_STRIP_GESTURES))
     prefs: dict = field(default_factory=lambda: dict(DEFAULT_PREFS))
 
 

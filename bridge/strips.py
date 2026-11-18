@@ -36,6 +36,11 @@ class Strips:
                 part(*where, obj)
 
     def paint(self, unit: str, strip: int) -> None:
+        if (slot := self.bridge.sends.slot(unit, strip)) is not None:
+            self.leds(unit, strip, None)
+            self.bridge.encoders.paint_strip(unit, strip, None)
+            self.bridge.sends.paint(unit, strip, slot)
+            return
         obj = self.bridge.object_for(unit, strip)
         for part in (self.fader, self.leds, self.name, self.meter, self.bridge.encoders.paint_strip):
             part(unit, strip, obj)
