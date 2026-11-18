@@ -16,7 +16,7 @@ from collections.abc import Awaitable, Callable
 
 from bridge.bridge import Bridge
 from bridge.constants import (
-    BRIDGE_LMAC, CONTROL_FLAGS_TAP, DO_TO_ALL, IPAD_LMAC, EUCON_PORT, FADER_TOUCH_B, MAIN_UNIT, MOD_OPTION, MOD_SHIFT, PARAM_AUTOMATION, PARAM_FADER,
+    BRIDGE_LMAC, CONTROL_FLAGS_TAP, DO_TO_ALL, IPAD_LMAC, EUCON_PORT, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_AUTOMATION, PARAM_FADER,
     PARAM_MUTE, PARAM_SELECT, PARAM_SOLO, SOLO_CLEAR, SWITCH_AUTO_MODE, SWITCH_MUTE, SWITCH_SELECT, SWITCH_SOLO,
     TRANSPORT_LOOP,
 )
@@ -25,7 +25,9 @@ from bridge.dcmd.surface import FaderMove, Switch
 from bridge.eucon import handshake
 from bridge.eucon import script as surface_script
 from bridge.eucon.server import Surface, advertise
+from bridge.hardware import Hardware
 
+MAIN_UNIT = Hardware().main
 log = logging.getLogger("live_test")
 CAPTURE = "captures/ipadctl__app_connect__pt_front_29trk_fader_view__fader1_move.pcap"
 F = "D-CMD-F"

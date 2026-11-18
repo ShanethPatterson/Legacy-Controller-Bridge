@@ -15,15 +15,16 @@ import time
 from bridge.automation import Automation
 from bridge.constants import (
     APP_NAME_PLACEHOLDERS, BLINK_HALF_PERIOD_S, CONTROL_FLAGS_RESET, CONTROL_FLAGS_TAP, COUNTER_MODE_LED,
-    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, IDLE_LEDS, MAIN_UNIT, PARAM_AUTOMATION, PARAM_FADER,
+    COUNTER_SHOWN, DYN_SECTION, EQ_SECTION, FLASH_S, IDLE_LEDS, PARAM_AUTOMATION, PARAM_FADER,
     PARAM_FADER_TEXT, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE,
     PARAM_RESET, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, READOUT_HOLD_S, RENUMBER_REPAINT_S,
     SELECT_TAP_VALUE, SOFTKEY_DISPLAY_TOP, SOLO_CLEAR, STATUS_NO_TRACKS, STATUS_REFRESH_S, STATUS_WAITING_EUCON,
-    STRIP_KNOB_ROWS, STRIP_TRACKS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SYNC_REFRESH_S, TEXT_CELL_CHARS, UNIT_STRIPS,
+    STRIP_KNOB_ROWS, SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM, SYNC_REFRESH_S, TEXT_CELL_CHARS,
 )
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
 from bridge.encoders import StripEncoders
+from bridge.hardware import Hardware
 from bridge.eucon.server import Surface
 from bridge.mapping import (
     AUTOMATION_ACTIONS, DEFAULT_MAPPING, DEFAULT_PREFS, HELD_ACTIONS, parse_softkey, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
@@ -31,23 +32,23 @@ from bridge.mapping import (
 from bridge.meters import section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
 from bridge.sections import Sections
-from bridge.strips import ALL_STRIPS, STATE_TO_SWITCH, SWITCH_TO_PARAM, Strips
+from bridge.strips import STATE_TO_SWITCH, SWITCH_TO_PARAM, Strips
 from bridge.taper import dcmd_to_eucon
 
 log = logging.getLogger("bridge")
-SECTION_UNIT = MAIN_UNIT               # EQ and DYN sections live on the main unit
 LAG_REPORT_EVERY = 30
 
 GANG_PARAMS = (PARAM_MUTE, PARAM_SOLO, PARAM_REC_ENABLE, PARAM_INPUT_MONITOR)   # Do to All/Selected applies
-BANK_STRIPS = sum(UNIT_STRIPS.values())
-BANK_STEPS = {"bank.left": -BANK_STRIPS, "bank.right": BANK_STRIPS, "nudge.left": -1, "nudge.right": 1}
+BANK_STEPS = {"bank.left": -1, "bank.right": 1}       # in banks of every strip; nudge moves by one strip
+NUDGE_STEPS = {"nudge.left": -1, "nudge.right": 1}
 SYNC_EVERY_TICKS = max(1, round(SYNC_REFRESH_S / BLINK_HALF_PERIOD_S))
 
 
 class Bridge:
     def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface, mapping: dict[Address, str] | None = None,
-                 prefs: dict[str, str] | None = None):
+                 prefs: dict[str, str] | None = None, hardware: Hardware | None = None):
         self.loop = loop
+        self.hw = hardware or Hardware()
         self.surface = surface
         self.mapping = DEFAULT_MAPPING if mapping is None else mapping   # main-unit switch -> action (bridge/mapping.py)
         self.prefs = DEFAULT_PREFS if prefs is None else prefs
@@ -67,7 +68,7 @@ class Bridge:
         self.console_lag: list[float] = []
         self.mutes = MuteSolo()
         self.automation = Automation(self)
-        self.worker = ConsoleWorker(tuple(STRIP_TRACKS), self.from_console_thread)
+        self.worker = ConsoleWorker(self.hw.units, self.from_console_thread)
         self.sections = Sections(self.surface_send, self.section_ring, self.section_text, self.section_led)
         self.encoders = StripEncoders(self.surface_control, self.command, self.object_for, self.strip_for)
         self.strips = Strips(self)
@@ -83,9 +84,10 @@ class Bridge:
         surface.on_app = self.app_from_eucon
 
     # --- plumbing ---
-    def command(self, unit: str, fn) -> None:
-        """Queue a change to a unit's desired state (applied on the console thread)."""
-        self.worker.command(unit, fn)
+    def command(self, unit: str | None, fn) -> None:
+        """Queue a change to a unit's desired state (applied on the console thread); no-op for a unit not fitted."""
+        if unit in self.hw.units:
+            self.worker.command(unit, fn)
 
     def from_console_thread(self, event) -> None:
         received = time.monotonic()
@@ -107,13 +109,13 @@ class Bridge:
             await self.surface.send_raw(msg)
 
     def section_ring(self, section: int, addr_b: int, bit: int | None) -> None:
-        self.command(SECTION_UNIT, lambda st: st.set_ring(section, addr_b, bit))
+        self.command(self.hw.main, lambda st: st.set_ring(section, addr_b, bit))
 
     def section_led(self, section: int, addr_b: int, lit: bool) -> None:
-        self.command(SECTION_UNIT, lambda st: st.set_led(section, addr_b, lit))
+        self.command(self.hw.main, lambda st: st.set_led(section, addr_b, lit))
 
     def section_text(self, section: int, cell: int, text: str) -> None:
-        self.command(SECTION_UNIT, lambda st: st.set_text(section, cell, text))
+        self.command(self.hw.main, lambda st: st.set_text(section, cell, text))
 
     def flash(self, unit: str, address: tuple[int, int]) -> None:
         self.command(unit, lambda st: st.set_led(*address, True))
@@ -121,18 +123,18 @@ class Bridge:
 
     # --- D-Command -> EUCON ---
     async def from_console(self, event, received: float = 0.0) -> None:
-        if event.unit == SECTION_UNIT and not isinstance(event, FaderMove) and event.a in (EQ_SECTION, DYN_SECTION) \
+        if event.unit == self.hw.main and not isinstance(event, FaderMove) and event.a in (EQ_SECTION, DYN_SECTION) \
                 and is_knob(event.a, event.b):
             await self.section_knob(event, received)
-        elif not isinstance(event, FaderMove) and event.b in STRIP_KNOB_ROWS and event.a < UNIT_STRIPS[event.unit]:
+        elif not isinstance(event, FaderMove) and event.b in STRIP_KNOB_ROWS and event.a < self.hw.strips_on(event.unit):
             if isinstance(event, EncoderTurn):
                 await self.encoders.turn(event.unit, event.a, event.b, event.delta)
             else:
                 await self.encoders.touch(event.unit, event.a, event.b, event.pressed)
-        elif isinstance(event, Switch) and event.unit == SECTION_UNIT and event.a in (EQ_SECTION, DYN_SECTION):
+        elif isinstance(event, Switch) and event.unit == self.hw.main and event.a in (EQ_SECTION, DYN_SECTION):
             if event.pressed and self.surface.ready.is_set():
                 await self.sections.press(event.a, event.b)
-        elif isinstance(event, Switch) and event.unit == MAIN_UNIT and await self.main_switch(event):
+        elif isinstance(event, Switch) and event.unit == self.hw.main and await self.main_switch(event):
             pass
         elif isinstance(event, Switch):
             await self.strip_switch(event)
@@ -161,7 +163,7 @@ class Bridge:
             await self.sections.touch(event.a, event.b, event.pressed)
 
     async def strip_switch(self, event: Switch) -> None:
-        on_strip = event.a < UNIT_STRIPS[event.unit]
+        on_strip = event.a < self.hw.strips_on(event.unit)
         if event.pressed and on_strip and event.b in (SWITCH_AUTO_MODE, SWITCH_AUTO_TRIM):
             if (obj := self.object_for(event.unit, event.a)) is not None and self.surface.ready.is_set():
                 await self.automation.strip_switch(obj, event.b, backward="modifier.shift" in self.held)
@@ -222,9 +224,9 @@ class Bridge:
                 await self.surface.send_transport(TRANSPORT_HOLD_ACTIONS[action], int(event.pressed))
         elif not event.pressed:
             pass
-        elif action in BANK_STEPS:
+        elif action in BANK_STEPS or action in NUDGE_STEPS:
             self.flash(event.unit, (event.a, event.b))
-            self.bank(BANK_STEPS[action])
+            self.bank(BANK_STEPS[action] * len(self.hw.strips) if action in BANK_STEPS else NUDGE_STEPS[action])
         elif not self.surface.ready.is_set():
             pass
         elif action in TRANSPORT_ACTIONS:
@@ -238,13 +240,11 @@ class Bridge:
 
     # --- strip <-> track mapping, Bank / Nudge (the bridge scrolls its map; EuControl streams every track) ---
     def object_for(self, unit: str, strip: int) -> int | None:
-        return self.surface.track_objects.get(STRIP_TRACKS[unit] + strip + self.bank_offset)
+        return self.surface.track_objects.get(self.hw.index(unit, strip) + 1 + self.bank_offset)
 
     def strip_of(self, track: int) -> tuple[str, int] | None:
-        for unit, first in STRIP_TRACKS.items():
-            if 0 <= track - self.bank_offset - first < UNIT_STRIPS[unit]:
-                return unit, track - self.bank_offset - first
-        return None
+        i = track - 1 - self.bank_offset
+        return self.hw.strips[i] if 0 <= i < len(self.hw.strips) else None
 
     def track_for(self, obj: int) -> int | None:
         return next((t for t, o in self.surface.track_objects.items() if o == obj), None)
@@ -256,7 +256,7 @@ class Bridge:
     def bank_range(self) -> tuple[int, int]:
         """Lowest and highest strip offset. Right-justified, a session smaller than the surface ends on the last strip
         (offset < 0 leaves the first strips empty); a bigger one banks as usual."""
-        spare = max(self.surface.track_objects, default=0) - BANK_STRIPS
+        spare = max(self.surface.track_objects, default=0) - len(self.hw.strips)
         lowest = min(0, spare) if self.prefs["bank_align"] == "right" else 0
         return lowest, max(lowest, spare)
 
@@ -298,7 +298,7 @@ class Bridge:
                 self.status = status
                 log.info("status: %s", " ".join(status) if status else "track data")
                 idle = status is not None
-                self.command(MAIN_UNIT, lambda st, on=idle: [st.set_led(a, b, on) for a, b in IDLE_LEDS])
+                self.command(self.hw.main, lambda st, on=idle: [st.set_led(a, b, on) for a, b in IDLE_LEDS])
                 if status is None:
                     self.justify()
                     self.loop.create_task(self.sections.prime())
@@ -349,7 +349,7 @@ class Bridge:
 
     def counter_from_eucon(self, which: int, text: str) -> None:
         if which == COUNTER_SHOWN:
-            self.command(MAIN_UNIT, lambda st: (st.set_counter(text), st.set_led(*COUNTER_MODE_LED[which], True)))
+            self.command(self.hw.main, lambda st: (st.set_counter(text), st.set_led(*COUNTER_MODE_LED[which], True)))
 
     def app_from_eucon(self, name: str) -> None:
         log.info("EuControl focused application: %r", name)
@@ -360,12 +360,12 @@ class Bridge:
         cells = [w[:TEXT_CELL_CHARS] for w in words][:len(SOFTKEY_DISPLAY_TOP)]
         cells += [""] * (len(SOFTKEY_DISPLAY_TOP) - len(cells))
         log.info("front application: %r", name)
-        self.command(MAIN_UNIT, lambda st: [st.set_text(a, b, t) for (a, b), t in zip(SOFTKEY_DISPLAY_TOP, cells)])
+        self.command(self.hw.main, lambda st: [st.set_text(a, b, t) for (a, b), t in zip(SOFTKEY_DISPLAY_TOP, cells)])
 
     def transport_from_eucon(self, button: int, state: int) -> None:
         if button in self.transport_leds:
             a, b = self.transport_leds[button]
-            self.command(MAIN_UNIT, lambda st: st.set_led(a, b, bool(state)))
+            self.command(self.hw.main, lambda st: st.set_led(a, b, bool(state)))
 
     # --- meters: strips (stereo L/R, mono level + GR) and the EQ/DYN sections (focused track) ---
     def meter_from_eucon(self, kind: str, obj: int, value: int) -> None:
@@ -376,7 +376,7 @@ class Bridge:
         inputs = self.meter_inputs.get(self.focus_obj, {})
         output = section_output_bits(max(inputs.get("left", 0), inputs.get("right", 0)))
         word = section_gr_bits(inputs.get("gr")) | output
-        self.command(SECTION_UNIT, lambda st: st.set_section_meters(output, word))
+        self.command(self.hw.main, lambda st: st.set_section_meters(output, word))
 
     def push_meter(self, obj: int) -> None:
         if obj == self.focus_obj:

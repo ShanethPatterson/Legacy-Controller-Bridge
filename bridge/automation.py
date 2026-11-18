@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from bridge.constants import (
     AUTO_CYCLE, AUTO_LATCH, AUTO_MODE_LEDS, AUTO_OFF, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE,
-    CONTROL_FLAGS_AUTOMATION, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, MAIN_UNIT, PARAM_AUTOMATION,
+    CONTROL_FLAGS_AUTOMATION, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, GLOBAL_LED_MIRROR, PARAM_AUTOMATION,
     STRIP_AUTO_LED_TRIM, STRIP_AUTO_LED_WRITE, SWITCH_AUTO_MODE,
 )
 
@@ -79,5 +79,5 @@ class Automation:
         if mode & AUTO_TRIM_BIT:
             on.add(GLOBAL_AUTO_TRIM)
         leds = [(address, address in on) for address in (*GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM)]
-        bridge.worker.command(MAIN_UNIT, lambda st: [st.set_led(a, b, lit) or st.set_led(GLOBAL_LED_MIRROR, b, lit)
+        bridge.command(bridge.hw.main, lambda st: [st.set_led(a, b, lit) or st.set_led(GLOBAL_LED_MIRROR, b, lit)
                                                      for (a, b), lit in leds])

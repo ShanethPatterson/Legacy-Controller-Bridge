@@ -141,11 +141,11 @@ TAPER_ANCHORS = (
     (6, 901, 886), (9, 962, 955), (12, 1023, 1023),
 )
 
-# --- Strip -> track mapping (S6: F strips 0-15 = faders 1-16, M strips 0-7 = faders 17-24) ---
-STRIP_TRACKS = {"D-CMD-F": 1, "D-CMD-M": 17}   # unit -> track number of its strip 0
+# --- Console units (bridge/hardware.py): strips per model, the main unit's model, the default left-to-right order ---
 UNIT_STRIPS = {"D-CMD-F": 16, "D-CMD-M": 8}
+MAIN_UNIT_MODELS = {"D-CMD-M"}
+DEFAULT_UNITS = ("D-CMD-F", "D-CMD-M")
 # Bank/Nudge switches on M (survey 2026-11-16 13:49:45, three presses each): bank by all strips, nudge by one.
-BANK_UNIT = "D-CMD-M"
 BANK_LEFT, BANK_RIGHT, NUDGE_LEFT, NUDGE_RIGHT = (0x13, 0x04), (0x13, 0x05), (0x13, 0x00), (0x13, 0x01)
 
 # --- EUCON channel params (docs/protocol-eucon.md parameter table) ---
@@ -214,7 +214,6 @@ AUTO_MODE_LEDS = {AUTO_READ: (0x4B,), AUTO_TOUCH: (0x48,), AUTO_LATCH: (0x49,), 
 STRIP_AUTO_LEDS = (0x47, 0x48, 0x49, 0x4A, 0x4B)
 
 # --- D-Command main-unit switches (survey 2026-11-16 15:33-15:34; LED at the same address) ---
-MAIN_UNIT = "D-CMD-M"
 CONSOLE_TRANSPORT = {(0x18, 0x06): TRANSPORT_PLAY, (0x18, 0x05): TRANSPORT_STOP, (0x18, 0x1D): TRANSPORT_LOOP}   # 1d = Loop Playback (test mode)
 CONSOLE_TRANSPORT_HOLD = {(0x18, 0x03): TRANSPORT_REWIND, (0x18, 0x04): TRANSPORT_FF}
 GLOBAL_AUTO_MODES = {(0x10, 0x3B): AUTO_WRITE, (0x10, 0x3D): AUTO_TOUCH, (0x10, 0x3E): AUTO_READ,

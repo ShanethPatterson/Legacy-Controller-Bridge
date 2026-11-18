@@ -13,6 +13,7 @@ import signal
 
 from bridge import frontapp, mapping
 from bridge.bridge import Bridge
+from bridge.hardware import Hardware
 from bridge.constants import EUCON_PORT
 from bridge.eucon import handshake
 from bridge.eucon import script as surface_script
@@ -28,7 +29,8 @@ async def main_async(args) -> None:
         script = handshake.synthesized()
     surface = Surface(script, replay_tail=True,
                       dump_path=args.dump)
-    bridge = Bridge(loop, surface, mapping.load(args.mapping), mapping.load_prefs(args.mapping))
+    prefs = mapping.load_prefs(args.mapping)
+    bridge = Bridge(loop, surface, mapping.load(args.mapping), prefs, Hardware(tuple(prefs["units"])))
     server = await asyncio.start_server(surface.handle, "0.0.0.0", args.port)
     bonjour = await advertise(args.port)
     bridge.worker.start()

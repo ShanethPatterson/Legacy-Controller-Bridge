@@ -17,7 +17,7 @@ from bridge.dcmd.state import UnitState
 from bridge.eucon import handshake
 from bridge.eucon.framing import message_length
 from bridge.eucon.server import Surface
-from bridge.constants import STRIP_TRACKS
+from bridge.hardware import Hardware
 
 CHECK_EVERY = 2000                   # messages between checks
 MAX_REPORTED = 10
@@ -26,7 +26,7 @@ TABLES = ("faders", "leds", "rings", "texts", "meters")
 
 class MemoryWorker:
     def __init__(self) -> None:
-        self.units = {unit: UnitState() for unit in STRIP_TRACKS}
+        self.units = {unit: UnitState() for unit in Hardware().units}
 
     def command(self, unit, fn) -> None:
         fn(self.units[unit])

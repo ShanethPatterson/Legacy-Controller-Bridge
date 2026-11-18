@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from bridge.automation import next_auto
-from bridge.bridge import ALL_STRIPS, Bridge
+from bridge.bridge import Bridge
 from bridge.constants import (
     AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
@@ -23,6 +23,7 @@ from bridge.constants import (
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
 from bridge.eucon.server import Surface
+from bridge.hardware import Hardware
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
 
 F, M = "D-CMD-F", "D-CMD-M"
@@ -203,6 +204,28 @@ class Renumbering(BridgeCase):
         self.insert_track(6)
         self.assertEqual((self.led(F, 9, SWITCH_MUTE), self.led(F, 10, SWITCH_MUTE)), (0, 1))
         self.assertEqual(self.worker.units[F].texts[(10, NAME_CELL)], "Snare")
+
+
+class Units(BridgeCase):
+    def use(self, *units: str) -> None:
+        self.bridge = Bridge(self.loop, self.surface, hardware=Hardware(units))
+        self.bridge.worker = self.worker
+
+    def test_main_unit_alone_shows_tracks_1_to_8(self):
+        self.use(M)
+        self.assertEqual((self.bridge.object_for(M, 0), self.bridge.strip_of(9)), (obj(1), None))
+        self.press(M, *BANK_RIGHT)
+        self.assertEqual(self.bridge.object_for(M, 0), obj(9))
+
+    def test_fader_module_alone_ignores_main_unit_controls(self):
+        self.use(F)
+        self.bridge.from_eucon(obj(3), PARAM_SOLO, 1)
+        self.assertIsNone(self.led(M, *SOLO_CLEAR))
+        self.assertEqual(self.bridge.strip_of(16), (F, 15))
+
+    def test_unknown_unit_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unknown console units"):
+            Hardware(("D-CTRL-X",))
 
 
 class TrackRemoval(BridgeCase):

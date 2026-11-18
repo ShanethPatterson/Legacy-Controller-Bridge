@@ -11,9 +11,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from bridge.constants import (
-    GR_UNITY, LED_OFF, MAIN_UNIT, NAME_CELL, PARAM_FADER, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE,
+    GR_UNITY, LED_OFF, NAME_CELL, PARAM_FADER, PARAM_INPUT_MONITOR, PARAM_MUTE, PARAM_REC_ENABLE,
     PARAM_SELECT, PARAM_SOLO, SOLO_CLEAR, STRIP_AUTO_LEDS, SWITCH_INPUT_MONITOR, SWITCH_MUTE, SWITCH_REC_ENABLE,
-    SWITCH_SELECT, SWITCH_SOLO, UNIT_STRIPS,
+    SWITCH_SELECT, SWITCH_SOLO,
 )
 from bridge.meters import gr_bits, level_bits
 from bridge.taper import eucon_to_dcmd
@@ -25,8 +25,6 @@ if TYPE_CHECKING:
 SWITCH_TO_PARAM = {SWITCH_MUTE: PARAM_MUTE, SWITCH_SOLO: PARAM_SOLO, SWITCH_SELECT: PARAM_SELECT,
                    SWITCH_REC_ENABLE: PARAM_REC_ENABLE, SWITCH_INPUT_MONITOR: PARAM_INPUT_MONITOR}
 STATE_TO_SWITCH = {param: switch for switch, param in SWITCH_TO_PARAM.items()}
-ALL_STRIPS = [(unit, strip) for unit, count in UNIT_STRIPS.items() for strip in range(count)]
-STRIP_INDEX = {where: i for i, where in enumerate(ALL_STRIPS)}     # position in a status message
 
 
 class Strips:
@@ -45,13 +43,13 @@ class Strips:
             part(unit, strip, obj)
 
     def paint_all(self) -> None:
-        for where in ALL_STRIPS:
+        for where in self.bridge.hw.strips:
             self.paint(*where)
         self.main_leds()
 
     def leds_all(self) -> None:
         """Every strip's LEDs: implied mutes and the blink phase depend on the whole session."""
-        for unit, strip in ALL_STRIPS:
+        for unit, strip in self.bridge.hw.strips:
             self.leds(unit, strip, self.bridge.object_for(unit, strip))
         self.main_leds()
 
@@ -75,7 +73,7 @@ class Strips:
         track name."""
         bridge = self.bridge
         if bridge.status is not None:
-            i = STRIP_INDEX[(unit, strip)]
+            i = bridge.hw.index(unit, strip)
             text = bridge.status[i] if i < len(bridge.status) else ""
         elif (unit, strip) in bridge.touched and obj in bridge.fader_texts:
             text = fit_value(bridge.fader_texts[obj])
@@ -96,5 +94,5 @@ class Strips:
 
     def main_leds(self) -> None:
         any_solo = bool(self.bridge.mutes.soloed)            # Solo Clear lights while anything is soloed
-        self.bridge.command(MAIN_UNIT, lambda st: st.set_led(*SOLO_CLEAR, any_solo))
+        self.bridge.command(self.bridge.hw.main, lambda st: st.set_led(*SOLO_CLEAR, any_solo))
         self.bridge.automation.global_leds()

@@ -41,12 +41,13 @@ The same file takes a `"prefs"` section (`python -m bridge.mapping` writes the d
 the bridge with an error.
 
 ```json
-{"prefs": {"bank_align": "right"}, "main_unit": {}}
+{"prefs": {"bank_align": "right", "units": ["D-CMD-F", "D-CMD-M"]}, "main_unit": {}}
 ```
 
 | Preference | Values | Behaviour |
 |------------|--------|-----------|
 | `bank_align` | `left` (default), `right` | `right`: a session with fewer tracks than the 24 strips ends on strip 24, so the tracks sit next to the main unit and the left-hand strips stay empty. A bigger session banks as usual; set once track data arrives on each connection |
+| `units` | list, default `["D-CMD-F", "D-CMD-M"]` | The console units, left to right: any mix of `D-CMD-F` (16-strip fader module) and `D-CMD-M` (main unit, 8 strips); strips are numbered across them in this order. Without a main unit its controls are simply absent |
 
 Limits today: only main-unit switches are mappable (strip switches, EQ/DYN sections and encoders are fixed). LED
 feedback for automation modes, Solo Clear and transport follows their default addresses, except transport LEDs, which

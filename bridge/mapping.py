@@ -14,10 +14,11 @@ from pathlib import Path
 
 from bridge.constants import (
     AUTO_LATCH, AUTO_OFF, AUTO_READ, AUTO_TOUCH, AUTO_WRITE, BANK_LEFT, BANK_RIGHT, CONSOLE_FUNC_KEYS, CONSOLE_SOFTKEYS,
-    CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, DO_TO_ALL, DO_TO_SELECTED, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, MOD_CMD,
+    CONSOLE_TRANSPORT, CONSOLE_TRANSPORT_HOLD, DEFAULT_UNITS, DO_TO_ALL, DO_TO_SELECTED, GLOBAL_AUTO_MODES, GLOBAL_AUTO_TRIM, MOD_CMD,
     MOD_CTRL, MOD_OPTION, MOD_SHIFT, NUDGE_LEFT, NUDGE_RIGHT, SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC, SOFTKEY_PANEL,
     SOLO_CLEAR, TRANSPORT_FF, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
 )
+from bridge.hardware import Hardware
 
 Address = tuple[int, int]
 NONE = "none"
@@ -99,17 +100,20 @@ def load(path: str | Path | None) -> dict[Address, str]:
     return mapping
 
 
-DEFAULT_PREFS = {"bank_align": "left"}
+DEFAULT_PREFS = {"bank_align": "left", "units": list(DEFAULT_UNITS)}
 PREF_CHOICES = {"bank_align": ("left", "right")}   # right: a session smaller than the surface ends on the last strip
 
 
-def load_prefs(path: str | Path | None) -> dict[str, str]:
-    """Preferences from the same file ({"prefs": {...}}), over the defaults; bad names or values are rejected."""
+def load_prefs(path: str | Path | None) -> dict:
+    """Preferences from the same file ({"prefs": {...}}), over the defaults; bad names or values are rejected.
+    "units" lists the console units left to right (bridge/hardware.py)."""
     prefs = dict(DEFAULT_PREFS)
     if path is None:
         return prefs
     for name, value in json.loads(Path(path).read_text()).get("prefs", {}).items():
-        if name not in PREF_CHOICES or value not in PREF_CHOICES[name]:
+        if name == "units":
+            Hardware(tuple(value))
+        elif name not in PREF_CHOICES or value not in PREF_CHOICES[name]:
             raise ValueError(f"{path}: bad preference {name!r}={value!r}; allowed: {PREF_CHOICES}")
         prefs[name] = value
     return prefs
