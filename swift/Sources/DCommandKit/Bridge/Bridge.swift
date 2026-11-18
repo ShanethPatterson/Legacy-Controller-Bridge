@@ -9,7 +9,8 @@ public typealias Schedule = (Double, @escaping () -> Void) -> Gestures<Address>.
 public final class Bridge: @unchecked Sendable {
     public let hw: Hardware
     public let surface: EuconSurface
-    public var profile: Profile
+    /// Changing it takes effect at once (the console repaints); units need a restart (Hardware is fixed).
+    public var profile: Profile { didSet { paintAll() } }
     let schedule: Schedule
     var worker: (String, @escaping (UnitState) -> Void) -> Void   // ConsoleWorker.command, or a test's in-memory units
 
@@ -35,14 +36,24 @@ public final class Bridge: @unchecked Sendable {
     let encoders = StripEncoders()
     lazy var gestures = Gestures<Address>(schedule: schedule) { [unowned self] in fireGesture($0, $1) }
     lazy var stripGestures = Gestures<StripSwitch>(schedule: schedule) { [unowned self] in fireStripGesture($0, $1) }
-    lazy var transportLEDs: [UInt8: Address] = Dictionary(profile.main.compactMap { address, binding in
+    var transportLEDs: [UInt8: Address] { Dictionary(profile.main.compactMap { address, binding in
         switch binding.actions[.press] {
         case .transport(let b)?, .transportHold(let b)?: (b, address)
         default: nil
         }
-    }, uniquingKeysWith: { a, _ in a })
+    }, uniquingKeysWith: { a, _ in a }) }
 
     struct StripSwitch: Hashable { let strip: Strip, switchB: UInt8 }
+
+    /// What the app shows about the session; read on the engine queue.
+    public struct Snapshot: Equatable, Sendable {
+        public var connected = false, tracks = 0, softkeyLabels: [String] = []
+    }
+
+    public var snapshot: Snapshot {
+        Snapshot(connected: surface.ready, tracks: surface.trackObjects.count,
+                 softkeyLabels: Array(Set(surface.softkeys.labels.values.filter { !$0.isEmpty })).sorted())
+    }
 
     public init(surface: EuconSurface, profile: Profile = Profile(), hardware: Hardware, schedule: @escaping Schedule,
                 worker: @escaping (String, @escaping (UnitState) -> Void) -> Void) {
