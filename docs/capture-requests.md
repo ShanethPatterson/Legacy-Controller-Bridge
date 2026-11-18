@@ -10,6 +10,19 @@ so I can line events up with the timeline.
 Narrate by saying (or writing in the sidecar `.txt`) the **wall-clock time to the second** before each action, then
 leave about 3 s of quiet before the next one. One action per time stamp; say which strip/slot/track it was.
 
+### N0. Per-strip knob sets (blocks native Flip and strip-encoder Sends/Inserts)
+
+The iPad app has no per-strip Sends/Inserts knob mode (user, 2026-11-18); an Avid S1 does. In order of preference:
+1. Record an S1 (borrowed/demo) for ~10 min: strip knobs Pan → Sends A → Sends B → Inserts, turn one send, mute it.
+2. Experiment with EuControl pointed at the bridge: the iPad registers 12 knob slots (`88` type 3) besides its 24 fader
+   slots (`docs/handshake-synthesis.md`); register knob slots from the bridge and record what EuControl sends.
+   Results stay HYPOTHESIS until verified on the console.
+3. Fallback without new data: visit each track's Sends channel page (decoded, E10/S2) to read and set its sends; slow
+   and visible in EuControl.
+
+Done 2026-11-18 (no longer needed from the iPad): stereo right pan (I2), folders (I2), soft-key pages (S2), Save light
+(S1), Inserts page (I1), Sends page (S2), track add/delete/inactive (P1/P2).
+
 ### N1. iPad Avid Control capture (one file)
 
 Setup: stop the bridge (`pkill -TERM -f "\-m bridge"`), open the iPad Avid Control app, point EuControl at the
