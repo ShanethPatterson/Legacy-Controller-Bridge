@@ -248,6 +248,8 @@ public let pageInserts: UInt8 = 0, pageEQ: UInt8 = 3, pageDynamics: UInt8 = 2, p
 public let knobKindParamPage: UInt8 = 0x06, knobKindBack: UInt8 = 0x03   // inside an open plug-in (I1)
 public let knobKindSlotUsed: UInt8 = 0x6E                                 // per knob: 1 = has a parameter (I1)
 public let sectionPageSwitch: [UInt8: UInt8] = [0x1A: 0x43, 0x1B: 0x1E]    // EQ / DYN Page (switch map, HYPOTHESIS strong)
+public let sectionCycleSwitch: UInt8 = 0x02     // EQ / DYN Cycle (1b/02 test mode CONFIRMED; 1a/02 HYPOTHESIS strong)
+public let minMappedRoles = 2                  // a plug-in map with fewer knobs is not offered by Cycle
 public let maxParamPages = 64                 // stop paging here if page 0 never comes back (EQuilibrium has more than 16)
 public let labelSubName: UInt8 = 0x67, labelSubValue: UInt8 = 0x66
 public let knobMax = 999, knobSlots = 8, panCenter = 500

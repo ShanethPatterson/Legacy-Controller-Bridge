@@ -199,6 +199,7 @@ public final class Bridge: @unchecked Sendable {
     func focusChanged(_ obj: UInt32, _ focused: Bool) {
         if focused && obj != focusObj {
             focusObj = obj
+            sections.cycled.removeAll()                    // Cycle picks among this track's inserts
             if status == nil { sections.prime() }          // EQ/DYN now follow this track
             if profile.prefs.followFocus == "on", layout == nil, stripFor(obj) == nil, let track = trackFor(obj) {
                 bank(track - 1 - bankOffset)               // bring it onto the surface (first strip, clamped)

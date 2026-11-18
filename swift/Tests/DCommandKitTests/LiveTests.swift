@@ -220,8 +220,31 @@ struct Live {
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
 
+    /// Cycle steps the EQ section to a mapped insert (Audio 16: AIR Enhancer, IVORY5) and its knobs follow; touch only.
+    @Test func cycleToMappedInsert() {
+        focus("Audio 16")
+        var seen: [String] = []
+        let lfGain = Address(eqSection, eqKnobs["LF"]![2])
+        for _ in 0..<4 {
+            rig.press(M, eqSection, sectionCycleSwitch)
+            Thread.sleep(forTimeInterval: 1)
+            _ = rig.until(15) { $0.sections.page != pageInserts }        // inserts read, EuControl's pages back
+            let plugin = rig.on { $0.sections.cycled[eqSection] }
+            rig.hold(M, lfGain, true)
+            _ = rig.until(8) { $0.sections.touched[lfGain] != nil }
+            let knob = rig.on { b in b.sections.touched[lfGain].flatMap { b.sections.names[$0] } }
+            rig.hold(M, lfGain, false)
+            seen.append("\(plugin ?? "EuControl"): \(knob ?? "-")")
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        Log.write(.info, "live", "cycle: \(seen)")
+        #expect(seen.contains { $0.hasPrefix("IVORY5: Lo_gain") })
+        rig.on { $0.sections.cycled.removeAll(); $0.sections.page = nil; $0.sections.prime() }
+    }
+
     /// Protocol probe (read-only): does pressing the EQ / Dynamics page button again cycle to the next plug-in?
     @Test func cycleProbe() {
+        focus("Audio 16")
         for page in [pageEQ, pageDynamics] {
             rig.on { $0.sections.page = nil; $0.sections.show(page) {} }
             Thread.sleep(forTimeInterval: 0.6)
@@ -267,7 +290,7 @@ struct Live {
         let watch: [UInt32] = [13, 14, 15, 16, 19, 23]
         func state() -> String { rig.on { b in watch.map { "p\($0)=\(b.surface.value(obj, $0).map(String.init) ?? "-")" }.joined(separator: " ") } }
         Log.write(.info, "live", "start: \(state())")
-        for param in [paramSolo, paramRecEnable] {
+        for param in [paramSolo] {                                   // never rec: PT raises a modal dialog
             for value: Int32 in [2, 3, 1] {
                 rig.on { $0.surface.sendControl(obj, param, value, flags: controlFlagsTap[param]!) }
                 Thread.sleep(forTimeInterval: 0.6)
@@ -278,6 +301,16 @@ struct Live {
             }
         }
     }
+}
+
+/// Select (focus) the track with that name, as a click in Pro Tools would.
+private func focus(_ name: String) {
+    Live.rig.on { b in
+        if let obj = b.names.first(where: { $0.value == name })?.key {
+            b.surface.sendControl(obj, paramSelect, selectTapValue, flags: controlFlagsTap[paramSelect]!)
+        }
+    }
+    Thread.sleep(forTimeInterval: 0.8)
 }
 
 private func pageSection(_ page: UInt8) -> UInt8 { page == pageEQ ? eqSection : dynSection }

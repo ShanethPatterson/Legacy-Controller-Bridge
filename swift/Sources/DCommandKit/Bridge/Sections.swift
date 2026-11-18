@@ -47,6 +47,7 @@ public final class Sections {
     var openPlugin: Int?                                          // Inserts page: the open insert slot (nil = slot list)
     var pluginPages: [String: [[Int: String]]] = [:]              // plug-in name -> its parameter pages' names
     var userMap: (String) -> [KnobRole: String]? = { _ in nil }   // the profile's map for a plug-in
+    var cycled: [UInt8: String] = [:]                             // section -> insert chosen with Cycle (nil = EuControl's)
     static let displayCell: UInt8 = 0x00                          // S2: EQ value text at 1a/00, DYN at 1b/00
 
     // MARK: EuControl -> state
@@ -136,6 +137,8 @@ public final class Sections {
         names.removeAll()
         pluginNames.removeAll()
         pageCounts.removeAll()
+        cycled.removeAll()
+        pluginPages.removeAll()
         pageLabels.removeAll()
     }
 
@@ -181,21 +184,14 @@ public final class Sections {
             return
         }
         held.insert(address)
+        if let plugin = cycled[section] { return touchMapped(section, b, address, only: plugin) }
         ensurePage(section) { [self] in
             guard held.contains(address) else { return }                // released while the page was switching
             guard let slot = findSlot(section, b) else {
                 return locate(section, b) { [self] moved in
                     guard held.contains(address) else { return }
                     if moved && findSlot(section, b) != nil { return touch(section, b, pressed: true) }
-                    reachMapped(section, b) { [self] slot in                 // a plug-in map, through the Inserts page
-                        guard let slot else {
-                            return Log.write(.info, "sections", String(format: "no EuControl knob or plug-in map for %02x/%02x", section, b))
-                        }
-                        guard held.contains(address) else { return }
-                        touched[address] = slot
-                        send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))
-                        if let value = values[slot] { text(section, Self.displayCell, fitValue(value)) }
-                    }
+                    touchMapped(section, b, address, only: nil)          // a plug-in map, through the Inserts page
                 }
             }
             fixQMode(section, b, slot) { [self] in
@@ -208,9 +204,21 @@ public final class Sections {
         }
     }
 
+    private func touchMapped(_ section: UInt8, _ b: UInt8, _ address: Address, only plugin: String?) {
+        reachMapped(section, b, only: plugin) { [self] slot in
+            guard let slot else {
+                return Log.write(.info, "sections", String(format: "no EuControl knob or plug-in map for %02x/%02x", section, b))
+            }
+            guard held.contains(address) else { return }
+            touched[address] = slot
+            send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))
+            if let value = values[slot] { text(section, Self.displayCell, fitValue(value)) }
+        }
+    }
+
     /// Idle section display = plug-in name (manual pp.64, 71); values only while a knob is touched.
     func showPluginName(_ section: UInt8) {
-        if let name = pluginNames[section], !touched.keys.contains(where: { $0.a == section }) {
+        if let name = cycled[section] ?? pluginNames[section], !touched.keys.contains(where: { $0.a == section }) {
             text(section, Self.displayCell, abbreviate(name))
         }
     }
@@ -218,7 +226,7 @@ public final class Sections {
     /// The section switches driven here (band In, Shape, Bypass, Page); the others are programmable main-unit switches.
     static func handles(_ section: UInt8, _ b: UInt8) -> Bool {
         (section == eqSection && (eqInButtons.values.contains(b) || eqModeButtons.values.contains(b)))
-            || b == sectionBypass || sectionPageSwitch[section] == b
+            || b == sectionBypass || sectionPageSwitch[section] == b || b == sectionCycleSwitch
     }
 
     /// EQ band In and shape, and the sections' Bypass: tap EuControl's In under that knob, or the page's In.
@@ -226,6 +234,7 @@ public final class Sections {
         let inBand = eqInButtons.first { $0.value == b }?.key, shapeBand = eqModeButtons.first { $0.value == b }?.key
         guard Self.handles(section, b) else { return }
         if sectionPageSwitch[section] == b { return nextParamPage(section) }
+        if b == sectionCycleSwitch { return cycle(section) }
         ensurePage(section) { [self] in
             if section == eqSection, let band = inBand {
                 if let slot = findSlot(section, eqKnobs[band]![gain]) { tap(knobKindIn, knobGroup, UInt8(slot)) }

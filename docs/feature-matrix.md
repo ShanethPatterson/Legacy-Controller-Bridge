@@ -84,7 +84,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Flip knobs ↔ faders | ✅ 2 Flip switches [DC 43, 112] | ✅ S1 [S1 43]; S6 per row [S6 106] | ⛔ | per-strip: N0 |
 | Sends of one track on the faders | — | ✅ macro Sends + Channel + Flip [UES 192] | 🔶 | double-press Sends; live-tested |
 | Encoder Sel = secondary param (Freq ↔ Q) | ✅ | ✅ [S1 39] | ✅ | all four EQ bands (live, EQuilibrium) |
-| EQ / Dyn plug-in cycling | ✅ Cycle [DC 66, 73] | ✅ press EQ/Dyn again [UES 105] | ⬜ | |
+| EQ / Dyn plug-in cycling | ✅ Cycle [DC 66, 73] | ✅ press EQ/Dyn again [UES 105] | ✅ | bridge-side over mapped inserts (live: EQuilibrium → AIR Enhancer → IVORY5); re-pressing the page does not cycle (L1) |
 | Plug-in bypass | ✅ [DC 66, 73] | ✅ S1 X switch [S1 44]; App In [UES 96] | ✅ | bypasses the EQ/DYN section |
 | Multi-page plug-ins (Page) | ✅ [DC 66, 68] | ✅ Page > [S1 44] | ✅ | live: "Pg n/m", EQ 3 pages, DYN 4; knobs jump to their page; console addresses unverified |
 | Plug-in window open/close | ✅ Window [DC 66, 73] | ✅ [UES 96, 149] | 🔶 | EuControl opens it with the EQ/DYN page (observed) |

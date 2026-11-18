@@ -115,23 +115,55 @@ extension Sections {
 
     /// No EuControl page has knob b: find an insert on the focused track whose map has it (the user's, else autoMap
     /// of its parameter names), open it at that parameter's page, and hand back the parameter's knob slot.
-    func reachMapped(_ section: UInt8, _ b: UInt8, then done: @escaping (Int?) -> Void) {
+    func reachMapped(_ section: UInt8, _ b: UInt8, only plugin: String? = nil, then done: @escaping (Int?) -> Void) {
         guard let role = knobRole(section, b) else { return done(nil) }
+        withInserts { [self] inserts in
+            search(inserts.filter { plugin == nil || $0.1 == plugin }[...], role, section == eqSection ? .eq : .dynamics, done)
+        }
+    }
+
+    /// The focused track's inserts (slot, plug-in name), from the Inserts page's slot list ("a EQ3 7-Band").
+    private func withInserts(_ done: @escaping ([(Int, String)]) -> Void) {
         show(pageInserts) { [self] in
             close()
             after(labelWaitS) { [self] in
-                let inserts = (0..<knobSlots).compactMap { slot in names[slot].flatMap { $0.count > 2 ? (slot, String($0.dropFirst(2))) : nil } }
-                search(inserts[...], role, section == eqSection ? .eq : .dynamics, done)
+                done((0..<knobSlots).compactMap { slot in names[slot].flatMap { $0.count > 2 ? (slot, String($0.dropFirst(2))) : nil } })
             }
+        }
+    }
+
+    private func map(_ plugin: String, _ pages: [[Int: String]], _ kind: SectionKind) -> [KnobRole: String] {
+        userMap(plugin) ?? autoMap(pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty }, section: kind)
+    }
+
+    /// Cycle: EuControl's own EQ / Dynamics plug-in, then each insert with a map for this section, then back.
+    func cycle(_ section: UInt8) {
+        let kind: SectionKind = section == eqSection ? .eq : .dynamics
+        withInserts { [self] inserts in
+            usable(inserts[...], kind, found: []) { [self] plugins in
+                let order: [String?] = [nil] + plugins
+                let next = order[((order.firstIndex { $0 == cycled[section] } ?? 0) + 1) % order.count]
+                cycled[section] = next
+                Log.write(.info, "sections", "cycle \(kind): \(next ?? "EuControl's \(pluginNames[section] ?? "-")") of \(plugins)")
+                page = nil
+                prime()                                         // EuControl's pages back; a mapped insert opens on touch
+                text(section, Self.displayCell, abbreviate(next ?? pluginNames[section] ?? ""))
+            }
+        }
+    }
+
+    private func usable(_ inserts: ArraySlice<(Int, String)>, _ kind: SectionKind, found: [String], _ done: @escaping ([String]) -> Void) {
+        guard let (slot, plugin) = inserts.first else { return done(found) }
+        withPages(plugin, slot) { [self] pages in
+            let ok = map(plugin, pages, kind).count >= minMappedRoles
+            usable(inserts.dropFirst(), kind, found: ok ? found + [plugin] : found, done)
         }
     }
 
     private func search(_ inserts: ArraySlice<(Int, String)>, _ role: KnobRole, _ kind: SectionKind, _ done: @escaping (Int?) -> Void) {
         guard let (slot, plugin) = inserts.first else { return done(nil) }
         withPages(plugin, slot) { [self] pages in
-            let parameters = pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty }
-            let map = userMap(plugin) ?? autoMap(parameters, section: kind)
-            guard let parameter = map[role],
+            guard let parameter = map(plugin, pages, kind)[role],
                   let page = pages.firstIndex(where: { $0.values.contains(parameter) }),
                   let knob = pages[page].first(where: { $0.value == parameter })?.key else {
                 return search(inserts.dropFirst(), role, kind, done)
