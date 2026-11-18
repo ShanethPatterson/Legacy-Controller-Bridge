@@ -11,6 +11,21 @@ Build the **GUI as a native SwiftUI app** that drives the Python bridge. Port th
 protocol work is done (handshake synthesized, encoder modes captured). The tests and protocol docs then make the port
 largely mechanical.
 
+## Direction update (user, 2026-11-18)
+
+**One self-contained Swift app**: the GUI and the console engine are the same program, not a GUI driving a separate
+bridge process. The Python bridge stays the protocol reference and test harness (captures, `tools/sync_check.py`,
+unit tests) until its behavior is ported; the "App v1" child-process design below is superseded by this.
+
+- The main view is a **skeleton of the console**: zoom into a section to see its individual switches with their real
+  printed labels; click one to change what it does.
+- **Nothing hardcoded; all behavior programmable**: per control, commands for single press, double press and press and
+  hold; commands that drive lights; flexible metering (what each meter shows).
+- **Default profile = a D-Command**: it behaves like the stock console, plus a few quality-of-life additions layered on
+  top (they never change stock behavior). Users are free to change anything.
+- **Fader layouts**: users arrange strips freely, including blank faders anywhere; folder behavior to be designed.
+- The goal is the intersection of simplicity and flexibility: fewest clicks for the common case, full depth available.
+
 ## Principles (user, 2026-11-18)
 
 - **Up and running fast:** a sensible default for everything, so a new user plugs in and mixes with no setup.

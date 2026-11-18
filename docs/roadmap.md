@@ -44,5 +44,11 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Plug-in swap from the console (config browser: slot → category → plug-in → In), decoded (I1)
 
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)
+- ⬜ One self-contained Swift app: UI and console engine in one (Python bridge = reference until ported)
+- ⬜ Console skeleton editor: zoom into sections, real printed labels, click a control to program it
+- ⬜ Per-control commands for single press, double press, press and hold; light commands; configurable metering
+- ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
+- ⬜ Custom fader layouts: any order, blank faders anywhere; folder behavior (open/close, spill)
+- ⬜ High-end console ideas (S6, DiGiCo, RIVAGE, dLive): `docs/console-research.md` (in progress)
 - ⬜ Nearly every behavior is an assignable action; simple defaults, deep customization
 - ⬜ Run/stop the bridge, status, preferences (bank/sends alignment), mapping editor with learn mode
