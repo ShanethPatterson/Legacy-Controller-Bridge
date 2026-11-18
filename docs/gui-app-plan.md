@@ -11,6 +11,19 @@ Build the **GUI as a native SwiftUI app** that drives the Python bridge. Port th
 protocol work is done (handshake synthesized, encoder modes captured). The tests and protocol docs then make the port
 largely mechanical.
 
+## Principles (user, 2026-11-18)
+
+- **Up and running fast:** a sensible default for everything, so a new user plugs in and mixes with no setup.
+- **Power to customize:** almost all console behavior is an assignable action (switches, soft keys, modes,
+  preferences), so the bridge holds no hardcoded per-command logic. Example: the console's Save switch is mapped to
+  EuControl's soft key labelled "Save" and its LED mirrors that key's light; nothing in the bridge knows what Save does.
+- **Fewer clicks:** learn mode (press the switch), pickers filled from what EuControl actually reports (soft key labels).
+- Soft keys: the D-Command's own soft keys are assignable like any switch; offer auto-match by name to EuControl's soft
+  keys, ship a default assignment set, and (if EuControl's export format allows) an importable soft-key page holding
+  everything the defaults use.
+
+Feature list: `docs/roadmap.md`.
+
 ## App v1 (SwiftUI, macOS menu-bar app)
 
 - **Run/stop the bridge** as a child process (`python -m bridge … --mapping <file>`). Show its status lines (the same

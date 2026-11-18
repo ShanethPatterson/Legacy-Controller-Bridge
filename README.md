@@ -104,5 +104,7 @@ Wireshark: copy `dissectors/*.lua` into your personal Lua plugins folder
 
 - `docs/protocol-dcommand.md`, `docs/protocol-eucon.md`: field tables, each field tagged CONFIRMED or HYPOTHESIS.
 - `docs/feature-checklist.md`: every D-Command feature from the manual with its bridge status.
+- `docs/roadmap.md`: the features the bridge adds beyond the manual (soft keys by label, sends on faders, …).
+- `docs/gui-app-plan.md`: the SwiftUI app and its design principles.
 - `docs/dcommand-switch-map.md`: main-unit switch address → printed label.
 - `docs/capture-requests.md`: captures and console checks for the next session.
