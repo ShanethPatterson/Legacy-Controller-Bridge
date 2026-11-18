@@ -162,4 +162,22 @@ struct Live {
         while rig.on({ $0.sections.paramPage }) != 0 { rig.press(M, eqSection, sectionPageSwitch[eqSection]!); Thread.sleep(forTimeInterval: 0.45) }
         rig.on { $0.sections.page = nil; $0.sections.prime() }
     }
+
+    /// Read-only: every insert's parameter names on the focused track, and what autoMap makes of them.
+    @Test func readInsertParameters() {
+        rig.on { $0.sections.page = nil; $0.sections.show(pageInserts) {} }
+        Thread.sleep(forTimeInterval: 0.6)
+        let slots = rig.on { b in (0..<knobSlots).map { b.sections.names[$0] ?? "" } }
+        for (slot, label) in slots.enumerated() where label.count > 2 {
+            nonisolated(unsafe) var result: [String]?
+            rig.on { $0.sections.readParameters(slot: slot) { result = $0 } }
+            #expect(rig.until(10) { _ in result != nil })
+            let params = result ?? []
+            Log.write(.info, "live", "\(label): \(params.count) parameters \(params)")
+            Log.write(.info, "live", "  eq \(autoMap(params, section: .eq).map { "\($0.key.band ?? "")\($0.key.role)=\($0.value)" }.sorted())")
+            Log.write(.info, "live", "  dyn \(autoMap(params, section: .dynamics).map { "\($0.key.role)=\($0.value)" }.sorted())")
+            #expect(!params.isEmpty)
+        }
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
 }

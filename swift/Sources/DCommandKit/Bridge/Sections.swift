@@ -238,7 +238,7 @@ public final class Sections {
         }
     }
 
-    private func requestParamPage(_ page: Int, then done: @escaping () -> Void) {
+    func requestParamPage(_ page: Int, then done: @escaping () -> Void) {
         send(knobMsg(knobKindParamPage, knobGroup, 0, Int32(page)))
         paramPage = page
         after(labelWaitS, done)

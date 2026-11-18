@@ -1,4 +1,4 @@
-// Parameter names as EuControl showed them on the Inserts page (I1, 2026-11-18).
+// Parameter names as EuControl showed them on the Inserts page (I1, and the Swift live read L1, 2026-11-18).
 import Testing
 @testable import DCommandKit
 
@@ -25,5 +25,12 @@ import Testing
         let map = autoMap(["C Release Time", "C Attack Time", "C Ratio", "C Threshold", "Makeup"], section: .dynamics)
         #expect(map[KnobRole("threshold")] == "C Threshold" && map[KnobRole("attack")] == "C Attack Time"
                 && map[KnobRole("gain")] == "Makeup")
+    }
+
+    @Test func fullWordBeatsAbbreviation() {                                  // Compassion (L1): AttType/RelType come first
+        let names = ["RelType", "AttType", "Knee", "Gain", "Release", "Attack", "Ratio", "Threshold", "Output Trim"]
+        let map = autoMap(names, section: .dynamics)
+        #expect(map[KnobRole("attack")] == "Attack" && map[KnobRole("release")] == "Release" && map[KnobRole("gain")] == "Gain")
+        #expect(map.count == 6)
     }
 }

@@ -41,18 +41,49 @@ private func contains(_ haystack: [String], _ needle: [String]) -> Bool {
     needle.count <= haystack.count && (0...(haystack.count - needle.count)).contains { Array(haystack[$0..<$0 + needle.count]) == needle }
 }
 
-/// The section role a parameter name most likely is, or nil.
-public func role(of parameter: String, in section: SectionKind) -> KnobRole? {
+/// The section role a parameter name most likely is, and how closely: the index of the matched word in the role's
+/// list, so "Attack" (0) beats "AttType" (1, the abbreviation) for attack.
+private func match(_ parameter: String, in section: SectionKind) -> (role: KnobRole, rank: Int)? {
     let w = words(parameter)
-    let roles = section == .eq ? eqRoles : dynRoles
-    guard let role = roles.first(where: { $0.value.contains(where: w.contains) })?.key else { return nil }
-    guard section == .eq else { return KnobRole(role) }
-    return bandWords.first { $0.words.contains { contains(w, $0) } }.map { KnobRole(band: $0.band, role) }
+    let ranked = (section == .eq ? eqRoles : dynRoles).compactMap { role, words in words.firstIndex(where: w.contains).map { (role, $0) } }
+    guard let (role, rank) = ranked.min(by: { ($0.1, $0.0) < ($1.1, $1.0) }) else { return nil }
+    guard section == .eq else { return (KnobRole(role), rank) }
+    return bandWords.first { $0.words.contains { contains(w, $0) } }.map { (KnobRole(band: $0.band, role), rank) }
 }
 
-/// Section role -> parameter name, first match wins; parameters that fit no role are left for the user.
+public func role(of parameter: String, in section: SectionKind) -> KnobRole? { match(parameter, in: section)?.role }
+
+/// Section role -> parameter name: the closest match wins, then the first; parameters that fit no role are left for the user.
 public func autoMap(_ parameters: [String], section: SectionKind) -> [KnobRole: String] {
-    var map: [KnobRole: String] = [:]
-    for name in parameters { if let r = role(of: name, in: section), map[r] == nil { map[r] = name } }
-    return map
+    var best: [KnobRole: (name: String, rank: Int)] = [:]
+    for name in parameters {
+        if let m = match(name, in: section), m.rank < (best[m.role]?.rank ?? .max) { best[m.role] = (name, m.rank) }
+    }
+    return best.mapValues(\.name)
+}
+
+extension Sections {
+    /// Every parameter name of the plug-in in insert slot `slot` of the focused track, page by page: open it from the
+    /// Inserts page (knob push, bracketed by touch as the iPad does, I1), step its pages until page 0 returns (L1),
+    /// then back to the slot list.
+    func readParameters(slot: Int, done: @escaping ([String]) -> Void) {
+        show(pageInserts) { [self] in
+            send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))
+            tap(knobKindPush, knobGroup, UInt8(slot))
+            send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 0))
+            after(labelWaitS) { [self] in readPages(from: 1, first: names, found: shownNames(), done) }
+        }
+    }
+
+    private func readPages(from page: Int, first: [Int: String], found: [String], _ done: @escaping ([String]) -> Void) {
+        requestParamPage(page) { [self] in
+            guard names != first && page < maxParamPages else {
+                tap(knobKindBack, knobGroup, 0)
+                return done(found)
+            }
+            readPages(from: page + 1, first: first, found: found + shownNames(), done)
+        }
+    }
+
+    private func shownNames() -> [String] { (0..<knobSlots).compactMap { names[$0] }.filter { !$0.isEmpty } }
 }

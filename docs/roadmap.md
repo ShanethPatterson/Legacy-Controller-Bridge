@@ -40,7 +40,9 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
   an EQ with unmapped parameters), assign the plug-in's parameters to the EQ/DYN section knobs and switches (parameter names
   and pages decoded, I1)
 - 🔶 Auto-generate plug-in maps by matching parameter names to the console's EQ/Dynamics roles: matcher done and tested
-  on EQ3 7-Band / IVORY5 / bx_console names (`PluginMaps.swift`); driving the Inserts page from the bridge still to build
+  on EQ3 7-Band / IVORY5 / bx_console names (`PluginMaps.swift`); reading every insert's parameters from the
+  Inserts page works live (L1: IVORY5 maps all 12 EQ knobs, Compassion all 6 DYN); driving the section knobs through
+  the Inserts page still to build. Numbered-band EQs (EQuilibrium "Band1…") need a manual map
 - 🔶 EQ/DYN Page switch steps the plug-in's parameter pages and shows "Pg n/m" (6-character display): EuControl sends no
   count, so the first press counts pages until page 0 returns; Page LED lit when there is more than one. Verified live on
   the EQ page (EQuilibrium, 3 pages, Swift LiveTests); DYN page and the console switch addresses (1a/43, 1b/1e) unverified
