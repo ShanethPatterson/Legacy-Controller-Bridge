@@ -1,0 +1,235 @@
+/// The coordinator: D-Command events <-> the emulated Avid Control's EUCON traffic (bridge/bridge.py).
+///   D-Command fader touch + move  -> EUCON touch (param 12) + fader value (param 9) for that strip's track
+///   EuControl fader value         -> D-Command motor, unless that fader is being touched
+///   Strip switches                -> EUCON taps; EuControl's state -> the switch LEDs
+/// Rendering, actions, sends and folders live in the Bridge+*.swift extensions. Confined to the engine queue.
+
+public typealias Schedule = (Double, @escaping () -> Void) -> Gestures<Address>.Cancel
+
+public final class Bridge: @unchecked Sendable {
+    public let hw: Hardware
+    public let surface: EuconSurface
+    public var profile: Profile
+    let schedule: Schedule
+    var worker: (String, @escaping (UnitState) -> Void) -> Void   // ConsoleWorker.command, or a test's in-memory units
+
+    // EuControl's state, per object (ids are per connection)
+    var names: [UInt32: String] = [:]                   // may arrive before the track number
+    var faderTexts: [UInt32: String] = [:]
+    var controls: [UInt32: [UInt32: Int]] = [:]         // object -> param -> last value
+    var meterInputs: [UInt32: [MeterKind: Int]] = [:]
+    var mutes = MuteSolo()
+    var focusObj: UInt32?                               // track shown in the EQ/DYN sections (param 17)
+
+    // Local state
+    var touched = Set<Strip>()
+    var held = Set<String>()                            // held actions: modifiers, Do to All/Selected
+    var bankOffset = 0                                  // tracks scrolled off the left edge
+    var layout: [UInt32?]?                              // explicit strip -> object (nil = blank), e.g. a folder spill
+    var sendsObj: UInt32?                               // the track whose sends are on the faders
+    var status: [String]? = statusWaitingEucon          // message on the name cells while there is no track data
+    var blinkOn = true
+    var renumberPending = false
+    let sections = Sections()
+    let encoders = StripEncoders()
+    lazy var gestures = Gestures<Address>(schedule: schedule) { [unowned self] in fireGesture($0, $1) }
+    lazy var stripGestures = Gestures<StripSwitch>(schedule: schedule) { [unowned self] in fireStripGesture($0, $1) }
+    lazy var transportLEDs: [UInt8: Address] = Dictionary(profile.main.compactMap { address, binding in
+        switch binding.actions[.press] {
+        case .transport(let b)?, .transportHold(let b)?: (b, address)
+        default: nil
+        }
+    }, uniquingKeysWith: { a, _ in a })
+
+    struct StripSwitch: Hashable { let strip: Strip, switchB: UInt8 }
+
+    public init(surface: EuconSurface, profile: Profile = Profile(), hardware: Hardware, schedule: @escaping Schedule,
+                worker: @escaping (String, @escaping (UnitState) -> Void) -> Void) {
+        (self.surface, self.profile, self.hw, self.schedule, self.worker) = (surface, profile, hardware, schedule, worker)
+        wireSections()
+        wireEncoders()
+        wireSurface()
+    }
+
+    /// Queue a change to a unit's desired state (applied on the console thread); no-op for a unit not fitted.
+    func command(_ unit: String?, _ fn: @escaping (UnitState) -> Void) {
+        if let unit, hw.units.contains(unit) { worker(unit, fn) }
+    }
+
+    func after(_ seconds: Double, _ work: @escaping () -> Void) { _ = schedule(seconds, work) }
+
+    private func wireSections() {
+        sections.send = { [unowned self] in surface.sendRaw($0) }
+        sections.ring = { [unowned self] a, b, bit in command(hw.main) { $0.setRing(a, b, bit) } }
+        sections.text = { [unowned self] a, cell, s in command(hw.main) { $0.setText(a, cell, s) } }
+        sections.led = { [unowned self] a, b, lit in command(hw.main) { $0.setLED(a, b, lit) } }
+        sections.after = { [unowned self] in after($0, $1) }
+        sections.onUpdate = { [unowned self] in sendsUpdated($0) }
+    }
+
+    private func wireEncoders() {
+        encoders.sendControl = { [unowned self] obj, param, value, flags in surface.sendControl(obj, param, value, flags: flags) }
+        encoders.command = { [unowned self] in command($0, $1) }
+        encoders.objectFor = { [unowned self] in objectFor($0) }
+        encoders.stripFor = { [unowned self] in stripFor($0) }
+    }
+
+    private func wireSurface() {
+        surface.onControl = { [unowned self] in fromEucon($0, $1, Int($2)) }
+        surface.onText = { [unowned self] in textFromEucon($0, $1, $2) }
+        surface.onLabel = { [unowned self] in sections.onLabel($0, $1, $2, $3) }
+        surface.onKnob = { [unowned self] in sections.onKnob($0, $1, $2, $3) }
+        surface.onMeter = { [unowned self] in meterFromEucon($0) }
+        surface.onSessionStart = { [unowned self] in forgetObjects() }
+        surface.onTracksRemoved = { [unowned self] in tracksRemoved($0) }
+        surface.onSoftkeys = { [unowned self] in softkeyLEDs() }
+        surface.onTransport = { [unowned self] button, state in
+            if let a = transportLEDs[button] { command(hw.main) { $0.setLED(a.a, a.b, state != 0) } }
+        }
+        surface.onCounter = { [unowned self] which, s in
+            if which == counterShown, let led = counterModeLED[which] {
+                command(hw.main) { $0.setCounter(s); $0.setLED(led.a, led.b, true) }
+            }
+        }
+        surface.onApp = { Log.write(.info, "bridge", "EuControl focused application: \($0)") }
+    }
+
+    // MARK: - strip <-> track (the bridge scrolls its map; EuControl streams every track)
+
+    /// The track on a strip; none while the strip shows a send.
+    func objectFor(_ strip: Strip) -> UInt32? {
+        guard sendsSlot(strip) == nil, hw.strips.contains(strip) else { return nil }
+        let i = hw.index(strip)
+        if let layout { return i < layout.count ? layout[i] : nil }
+        return surface.trackObjects[i + 1 + bankOffset]
+    }
+
+    func trackFor(_ obj: UInt32) -> Int? { surface.trackObjects.first { $0.value == obj }?.key }
+
+    func stripFor(_ obj: UInt32) -> Strip? {
+        let i: Int?
+        if let layout { i = layout.prefix(hw.strips.count).firstIndex(of: obj) } else { i = trackFor(obj).map { $0 - 1 - bankOffset } }
+        guard let i, hw.strips.indices.contains(i), sendsSlot(hw.strips[i]) == nil else { return nil }
+        return hw.strips[i]
+    }
+
+    /// Lowest and highest strip offset. Right-justified, a session smaller than the surface ends on the last strip
+    /// (offset < 0 leaves the first strips empty); a bigger one banks as usual.
+    func bankRange() -> (Int, Int) {
+        let spare = (surface.trackObjects.keys.max() ?? 0) - hw.strips.count
+        let lowest = profile.prefs.bankAlign == "right" ? min(0, spare) : 0
+        return (lowest, max(lowest, spare))
+    }
+
+    func bank(_ step: Int) {
+        let (lowest, highest) = bankRange()
+        setBankOffset(max(lowest, min(bankOffset + step, highest)))
+    }
+
+    func setBankOffset(_ offset: Int) {
+        guard offset != bankOffset, touched.isEmpty else { return }
+        bankOffset = offset
+        Log.write(.info, "bridge", "bank: strip 1 now shows track \(offset + 1)")
+        paintAll()
+    }
+
+    func setLayout(_ newLayout: [UInt32?]?) {
+        layout = newLayout
+        paintAll()
+    }
+
+    // MARK: - EUCON -> D-Command
+
+    func fromEucon(_ obj: UInt32, _ param: UInt32, _ value: Int) {
+        if param == paramFocusTrack { focusChanged(obj, value != 0) }
+        controls[obj, default: [:]][param] = value
+        encoders.onControl(obj, param, value)
+        switch param {
+        case paramMute, paramSolo:       // every track, on screen or not: implied mutes and Solo Clear need the session
+            if param == paramMute { mutes.updateMute(obj, value != 0) } else { mutes.updateSolo(obj, value != 0) }
+            ledsAll()
+        case paramAutomation:
+            update(obj, paintLEDs)
+            globalAutoLEDs()
+        case _ where trackParams.values.contains(param):
+            update(obj, paintLEDs)
+        case paramFader:
+            update(obj, paintFader)
+        default:
+            break
+        }
+    }
+
+    /// EuControl sets param 17 on the newly focused track; it need not clear the old one, so compare with ours.
+    func focusChanged(_ obj: UInt32, _ focused: Bool) {
+        if focused && obj != focusObj {
+            focusObj = obj
+            if status == nil { sections.prime() }          // EQ/DYN now follow this track
+        } else if !focused && obj == focusObj {
+            focusObj = nil
+        }
+        pushSectionMeters()
+        globalAutoLEDs()
+    }
+
+    func textFromEucon(_ obj: UInt32, _ param: UInt32, _ text: String) {
+        encoders.onText(obj, param, text)
+        if param == paramTrackName { names[obj] = text }
+        if param == paramFaderText { faderTexts[obj] = text }
+        if param == paramTrackNumber && status == nil {
+            // Strip -> object changed for every shifted track; repaint once the burst is over.
+            if !renumberPending {
+                renumberPending = true
+                after(renumberRepaintS) { [unowned self] in
+                    renumberPending = false
+                    bank(0)                                // re-clamp: the session may have grown past the old range
+                    paintAll()
+                }
+            }
+        } else if [paramTrackName, paramTrackNumber, paramFaderText].contains(param) {
+            update(obj, paintName)
+        }
+    }
+
+    func meterFromEucon(_ sample: MeterSample) {
+        meterInputs[sample.object, default: [:]][sample.kind] = sample.value
+        if sample.object == focusObj { pushSectionMeters() }
+        update(sample.object, paintMeter)
+    }
+
+    func pushSectionMeters() {
+        let inputs = focusObj.flatMap { meterInputs[$0] } ?? [:]
+        let output = sectionOutputBits(max(inputs[.left] ?? 0, inputs[.right] ?? 0))
+        let word = sectionGRBits(inputs[.gr]) | output
+        command(hw.main) { $0.setSectionMeters(eqBits: output, dynWord: word) }
+    }
+
+    /// EuControl assigns new object ids per connection, so cached per-object state is stale.
+    func forgetObjects() {
+        names.removeAll()
+        faderTexts.removeAll()
+        controls.removeAll()
+        meterInputs.removeAll()
+        mutes = MuteSolo()
+        encoders.clear()
+        sections.reset()
+    }
+
+    func tracksRemoved(_ objs: [UInt32]) {
+        for obj in objs {
+            (names[obj], faderTexts[obj], controls[obj], meterInputs[obj]) = (nil, nil, nil, nil)
+            mutes.forget(obj)                              // a deleted soloed track must not keep Solo Clear lit
+        }
+        bank(0)                                            // re-clamp: the session shrank
+        paintAll()
+    }
+
+    /// Frontmost application on the soft key display's top row, one word per 6-char cell.
+    public func showFrontApp(_ name: String) {
+        let words = appNamePlaceholders.contains(name) ? [] : name.split(separator: " ").map(String.init)
+        let cells = (words.map { String($0.prefix(textCellChars)) } + Array(repeating: "", count: softkeyDisplayTop.count))
+            .prefix(softkeyDisplayTop.count)
+        Log.write(.info, "bridge", "front application: \(name)")
+        command(hw.main) { st in zip(softkeyDisplayTop, cells).forEach { st.setText($0.a, $0.b, $1) } }
+    }
+}

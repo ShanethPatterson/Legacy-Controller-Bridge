@@ -1,0 +1,213 @@
+/// D-Command EQ and DYN sections <-> the emulated Avid Control's knob page. Both sections share EuControl's single
+/// 8-knob page, so touching a knob first switches the page (EQ or Dynamics). Knobs are matched to EuControl's slots by
+/// label, so any plug-in works. The Sends page uses the same machinery (Sends.swift).
+
+public func knobMsg(_ kind: UInt8, _ group: UInt8, _ idx: UInt8, _ value: Int32) -> Bytes {
+    var msg: Bytes = [knobLead, kind, group, idx, 0] + knobCtx + Bytes(repeating: 0, count: 8)
+    msg.append(u32: UInt32(bitPattern: value))
+    return msg
+}
+
+public func ringBit(_ position: Int) -> Int {
+    ringCCWBit - Int((Double(max(0, min(knobMax, position)) * (ringLEDs - 1)) / Double(knobMax)).rounded(.toNearestOrEven))
+}
+
+private let eqBandLabel = ["LF": "lo", "LMF": "lo mid", "HMF": "hi mid", "HF": "hi"]
+private let eqRole = ["q", "freq", "gain"]
+private let toggleQBands: Set = ["LMF", "HMF"]    // EuControl EQ page: these slots toggle Freq <-> Q (E7)
+private let pageSection: [UInt8: UInt8] = [pageEQ: eqSection, pageDynamics: dynSection]
+private let freq = 1, gain = 2                    // indices into eqKnobs roles (Q, freq, gain)
+
+public final class Sections {
+    var send: (Bytes) -> Void = { _ in }
+    var ring: (UInt8, UInt8, Int?) -> Void = { _, _, _ in }       // (section, addr_b, ring bit or nil)
+    var text: (UInt8, UInt8, String) -> Void = { _, _, _ in }     // (section, cell, text)
+    var led: (UInt8, UInt8, Bool) -> Void = { _, _, _ in }        // (section, addr_b, lit)
+    var after: (Double, @escaping () -> Void) -> Void = { _, work in work() }
+    var onUpdate: (Int) -> Void = { _ in }                         // a slot's name, value or position changed
+
+    public private(set) var labels: [Int: String] = [:]           // slot -> knob name, lowercased for matching
+    public private(set) var names: [Int: String] = [:]            // slot -> knob name as EuControl shows it
+    public private(set) var values: [Int: String] = [:]
+    public var positions: [Int: Int] = [:]                        // slot -> 0..999
+    public var page: UInt8?
+    var channelMode = false
+    var touched: [Address: Int] = [:]                             // (section, addr_b) -> slot while touched
+    public private(set) var pluginNames: [UInt8: String] = [:]   // section -> focused plug-in name
+    static let displayCell: UInt8 = 0x00                          // S2: EQ value text at 1a/00, DYN at 1b/00
+
+    // MARK: EuControl -> state
+    func onLabel(_ sub: UInt8, _ group: UInt8, _ idx: UInt8, _ s: String) {
+        let slot = Int(idx), trimmed = s.trimmingCharacters(in: .whitespaces)
+        if sub == labelSubName && group == titleGroup, let section = pageSection[idx] {
+            pluginNames[section] = trimmed
+            showPluginName(section)
+            return
+        }
+        guard group == knobGroup, slot < knobSlots else { return }
+        if sub == labelSubName {
+            (names[slot], labels[slot]) = (trimmed, trimmed.lowercased())
+        } else if sub == labelSubValue {
+            values[slot] = trimmed
+            for (address, s) in touched where s == slot { text(address.a, Self.displayCell, fitValue(trimmed)) }
+        }
+        onUpdate(slot)
+    }
+
+    func onKnob(_ kind: UInt8, _ group: UInt8, _ idx: UInt8, _ value: Int32) {
+        if kind == knobKindIn { onInState(group, idx, value != 0) }
+        guard kind == knobKindPosition, group == knobGroup, !touched.values.contains(Int(idx)) else { return }
+        positions[Int(idx)] = Int(value)          // (EuControl's reports lag our own target while a knob is turned)
+        for c in controls(forSlot: Int(idx)) { ring(c.a, c.b, ringBit(Int(value))) }
+        onUpdate(Int(idx))
+    }
+
+    /// EuControl's In state: per knob slot (8d 09 00 slot) and per page (8d 09 06 page), E11 15:10:53 / 15:11:13.
+    private func onInState(_ group: UInt8, _ idx: UInt8, _ isIn: Bool) {
+        if group == titleGroup, let section = pageSection[idx] {
+            led(section, sectionBypass, !isIn)
+        } else if group == knobGroup && page == pageEQ {
+            for band in eqBands where findSlot(eqSection, eqKnobs[band]![gain]) == Int(idx) {   // In sits under gain
+                led(eqSection, eqInButtons[band]!, isIn)
+            }
+        }
+    }
+
+    // MARK: mapping
+    func eqTarget(_ b: UInt8) -> (band: String, role: String)? {
+        for band in eqBands { if let i = eqKnobs[band]!.firstIndex(of: b) { return (band, eqRole[i]) } }
+        return nil
+    }
+
+    func findSlot(_ section: UInt8, _ b: UInt8) -> Int? {
+        if section == eqSection, let (band, role) = eqTarget(b) {
+            let prefix = eqBandLabel[band]!
+            // Lo/Hi Mid show Freq or Q in one slot (toggled by Select), so their Q knobs share the Freq slot.
+            let accepted: Set = role != "gain" && toggleQBands.contains(band) ? ["q", "freq"] : [role]
+            return labels.keys.sorted().first { slot in
+                let name = labels[slot]!
+                guard name.hasPrefix(prefix + " ") else { return false }
+                let rest = name.dropFirst(prefix.count + 1)
+                if (prefix == "lo" || prefix == "hi") && rest.hasPrefix("mid") { return false }   // "lo freq" ≠ "lo mid freq"
+                return accepted.contains(String(rest.split(separator: " ").first ?? ""))
+            }
+        }
+        if section == dynSection, let role = dynKnobs.first(where: { $0.value == b })?.key {
+            return labels.filter { $0.value.contains(role) }.keys.min { (labels[$0]!.hasPrefix("c ") ? 0 : 1, $0) < (labels[$1]!.hasPrefix("c ") ? 0 : 1, $1) }
+        }
+        return nil
+    }
+
+    func controls(forSlot slot: Int) -> [Address] {
+        let held = touched.filter { $0.value == slot }.map(\.key)
+        if !held.isEmpty { return held }
+        if page == pageEQ {               // a Lo/Hi Mid slot shows Freq or Q; only the matching knob's ring follows
+            let showingQ = labels[slot]?.hasSuffix(" q") == true
+            return eqBands.flatMap { eqKnobs[$0]! }.filter { findSlot(eqSection, $0) == slot && (eqTarget($0)!.role == "q") == showingQ }
+                .map { Address(eqSection, $0) }
+        }
+        if page == pageDynamics { return dynKnobs.values.filter { findSlot(dynSection, $0) == slot }.map { Address(dynSection, $0) } }
+        return []
+    }
+
+    /// New EuControl connection: it starts outside channel view with no page shown.
+    func reset() {
+        (page, channelMode) = (nil, false)
+        labels.removeAll()
+        names.removeAll()
+        pluginNames.removeAll()
+    }
+
+    /// EuControl shows one knob page at a time; visit Dynamics then EQ so both sections show rings and plug-in names
+    /// before they are touched. Only the page shown last keeps updating live.
+    func prime() {
+        guard touched.isEmpty else { return }
+        page = nil
+        show(pageDynamics) { [self] in
+            page = nil
+            show(pageEQ) {}
+        }
+    }
+
+    // MARK: D-Command -> EuControl
+    func show(_ newPage: UInt8, then done: @escaping () -> Void) {
+        guard page != newPage else { return done() }
+        if !channelMode {
+            send(knobMsg(knobKindEnterChannel, enterChannelGroup, 0, enterChannelValue))
+            channelMode = true
+        }
+        for pressed: Int32 in [1, 0] { send(knobMsg(knobKindPush, pageGroup, newPage, pressed)) }
+        page = newPage
+        labels.removeAll()
+        names.removeAll()
+        after(labelWaitS) { [self] in
+            Log.write(.info, "sections", "page \(newPage) -> labels \((0..<knobSlots).map { labels[$0] ?? "-" })")
+            done()
+        }
+    }
+
+    func ensurePage(_ section: UInt8, then done: @escaping () -> Void) { show(section == eqSection ? pageEQ : pageDynamics, then: done) }
+
+    func touch(_ section: UInt8, _ b: UInt8, pressed: Bool) {
+        let address = Address(section, b)
+        guard pressed else {
+            if let slot = touched.removeValue(forKey: address) {
+                send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 0))
+                after(readoutHoldS) { [weak self] in self?.showPluginName(section) }
+            }
+            return
+        }
+        ensurePage(section) { [self] in
+            guard let slot = findSlot(section, b) else {
+                return Log.write(.info, "sections", String(format: "no EuControl knob for %02x/%02x (labels \(labels))", section, b))
+            }
+            fixQMode(section, b, slot) { [self] in
+                let slot = findSlot(section, b) ?? slot
+                touched[address] = slot
+                send(knobMsg(knobKindTouch, knobGroup, UInt8(slot), 1))
+                if let value = values[slot] { text(section, Self.displayCell, fitValue(value)) }
+            }
+        }
+    }
+
+    /// Idle section display = plug-in name (manual pp.64, 71); values only while a knob is touched.
+    func showPluginName(_ section: UInt8) {
+        if let name = pluginNames[section], !touched.keys.contains(where: { $0.a == section }) {
+            text(section, Self.displayCell, abbreviate(name))
+        }
+    }
+
+    /// EQ band In and shape, and the sections' Bypass: tap EuControl's In under that knob, or the page's In.
+    func press(_ section: UInt8, _ b: UInt8) {
+        let inBand = eqInButtons.first { $0.value == b }?.key, shapeBand = eqModeButtons.first { $0.value == b }?.key
+        guard (section == eqSection && (inBand != nil || shapeBand != nil)) || b == sectionBypass else { return }
+        ensurePage(section) { [self] in
+            if section == eqSection, let band = inBand {
+                if let slot = findSlot(section, eqKnobs[band]![gain]) { tap(knobKindIn, knobGroup, UInt8(slot)) }
+            } else if section == eqSection, let band = shapeBand {   // shape = the In tap under the band's Freq slot
+                if let slot = findSlot(section, eqKnobs[band]![freq]) { tap(knobKindIn, knobGroup, UInt8(slot)) }
+            } else {
+                tap(knobKindIn, titleGroup, 0)
+            }
+        }
+    }
+
+    func tap(_ kind: UInt8, _ group: UInt8, _ idx: UInt8) { for pressed: Int32 in [1, 0] { send(knobMsg(kind, group, idx, pressed)) } }
+
+    /// Lo/Hi Mid share one slot for Freq and Q; flip it with the per-knob Select to match the touched knob.
+    private func fixQMode(_ section: UInt8, _ b: UInt8, _ slot: Int, then done: @escaping () -> Void) {
+        guard section == eqSection, let (band, role) = eqTarget(b), toggleQBands.contains(band), role != "gain",
+              (role == "q") != (labels[slot]?.hasSuffix(" q") == true) else { return done() }
+        tap(knobKindSelect, knobGroup, UInt8(slot))
+        after(labelWaitS, done)
+    }
+
+    func turn(_ section: UInt8, _ b: UInt8, delta: Int) {
+        guard let slot = touched[Address(section, b)] else { return }
+        let step = delta * encoderStep * (encoderAccel ? abs(delta) : 1)
+        let target = max(0, min(knobMax, (positions[slot] ?? knobMax / 2) + step))
+        positions[slot] = target
+        send(knobMsg(knobKindValue, knobGroup, UInt8(slot), Int32(target)))
+        ring(section, b, ringBit(target))
+    }
+}

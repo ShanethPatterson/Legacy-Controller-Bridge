@@ -1,0 +1,306 @@
+// Ported from tests/test_bridge.py: the Bridge driven the way EuControl and the console would, checking what it sends
+// to EuControl and what it lights. The behaviours were verified on the console (2026-11-16/17) or decoded from captures.
+import Testing
+@testable import DCommandKit
+
+private let F = "D-CMD-F", M = "D-CMD-M"
+private let tracks = 29
+private func obj(_ track: Int) -> UInt32 { UInt32(100 + track) }
+
+/// Runs scheduled work when the test advances time.
+final class ManualClock {
+    private var now = 0.0, jobs: [(at: Double, id: Int, work: () -> Void)] = [], nextID = 0
+    func schedule(_ delay: Double, _ work: @escaping () -> Void) -> () -> Void {
+        nextID += 1
+        let id = nextID
+        jobs.append((now + delay, id, work))
+        return { [weak self] in self?.jobs.removeAll { $0.id == id } }
+    }
+    func advance(_ seconds: Double) {
+        let end = now + seconds
+        while let next = jobs.filter({ $0.at <= end }).min(by: { $0.at < $1.at }) {
+            jobs.removeAll { $0.id == next.id }
+            now = next.at
+            next.work()
+        }
+        now = end
+    }
+}
+
+final class Harness {
+    let clock = ManualClock()
+    let surface = EuconSurface()
+    var units: [String: UnitState] = [F: UnitState(), M: UnitState()]
+    var sent: [Bytes] = []
+    var bridge: Bridge!
+
+    init(units unitNames: [String] = defaultUnits, profile: Profile = Profile(), trackCount: Int = tracks) {
+        surface.write = { [unowned self] in sent.append($0) }
+        bridge = Bridge(surface: surface, profile: profile, hardware: try! Hardware(units: unitNames),
+                        schedule: { [unowned self] in clock.schedule($0, $1) },
+                        worker: { [unowned self] unit, fn in fn(units[unit]!) })
+        surface.connect(localIP: [10, 0, 0, 2])
+        surface.feed([clientHelloLead] + Bytes(repeating: 0, count: 79))
+        for t in 1...max(trackCount, 1) where trackCount > 0 { number(obj(t), t) }
+        bridge.status = nil                                    // as if track data had arrived (tests/test_bridge.py)
+        sent.removeAll()
+    }
+
+    func number(_ o: UInt32, _ track: Int?) { surface.feed(textMsg(o, paramTrackNumber, track.map(String.init) ?? "")) }
+    func name(_ o: UInt32, _ s: String) { surface.feed(textMsg(o, paramTrackName, s)) }
+    func eucon(_ o: UInt32, _ param: UInt32, _ value: Int32) { bridge.fromEucon(o, param, Int(value)) }
+
+    func press(_ unit: String, _ a: UInt8, _ b: UInt8) {
+        bridge.fromConsole(.switch(unit: unit, a: a, b: b, pressed: true))
+        bridge.fromConsole(.switch(unit: unit, a: a, b: b, pressed: false))
+    }
+
+    /// (object, value) of every 0x82 the bridge sent for `param`.
+    func controls(_ param: UInt32) -> [[UInt32]] {
+        sent.filter { $0.first == controlLead && $0.count == 16 && $0.u32(at: 8) == param }.map { [$0.u32(at: 4), $0.u32(at: 12)] }
+    }
+
+    func led(_ unit: String, _ a: UInt8, _ b: UInt8) -> Int? { units[unit]!.leds[Address(a, b)] }
+}
+
+private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
+    var msg: Bytes = [textLead, 0, 0, 4]
+    for v in [o, param, UInt32(20 + s.utf8.count), UInt32(s.utf8.count)] { msg.append(u32: v) }
+    return msg + Array(s.utf8)
+}
+
+@Suite struct Faders {
+    @Test func euconFaderMovesMotorUnlessTouched() {
+        let h = Harness()
+        h.eucon(obj(1), paramFader, 750)
+        #expect(h.units[F]!.faders[0] == 772)                              // EUCON unity -> D-Command unity
+        h.bridge.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: true))
+        h.eucon(obj(1), paramFader, 0)
+        #expect(h.units[F]!.faders[0] == 772)
+    }
+
+    @Test func consoleFaderSendsTouchAndValueAndKeepsItAfterRepaint() {
+        let h = Harness()
+        h.bridge.fromConsole(.switch(unit: F, a: 2, b: faderTouchB, pressed: true))
+        h.bridge.fromConsole(.fader(unit: F, strip: 2, position: 500))
+        h.bridge.fromConsole(.switch(unit: F, a: 2, b: faderTouchB, pressed: false))
+        #expect(h.controls(paramFaderTouch).first == [obj(3), 1])
+        h.bridge.paintAll()                                                // no EuControl echo arrived
+        #expect(h.units[F]!.faders[2] == euconToDcmd(dcmdToEucon(500)))
+    }
+}
+
+@Suite struct MutesAndSolos {
+    @Test func soloImpliedMuteBlinksExplicitStays() {
+        let h = Harness()
+        h.bridge.mutes.mutePressed(obj(1), at: monotonic() + 1e9)         // track 1 mute was pressed: explicit
+        h.eucon(obj(1), paramMute, 1)
+        h.eucon(obj(2), paramSolo, 1)
+        h.eucon(obj(3), paramMute, 1)                                      // implied by the solo
+        h.bridge.blinkOn = false
+        h.bridge.ledsAll()
+        #expect(h.led(F, 2, switchMute) == 0 && h.led(F, 0, switchMute) == 1 && h.led(F, 1, switchSolo) == 1)
+    }
+
+    @Test func soloClearLEDAndUnsoloEverySoloedTrack() {
+        let h = Harness()
+        for t in [3, 28] { h.eucon(obj(t), paramSolo, 1) }
+        #expect(h.led(M, soloClear.a, soloClear.b) == 1)
+        h.press(M, soloClear.a, soloClear.b)
+        #expect(h.controls(paramSolo).sorted { $0[0] < $1[0] } == [[obj(3), 1], [obj(28), 1]])
+    }
+}
+
+@Suite struct Banking {
+    @Test func bankRightClampsToTheLastFullBank() {
+        let h = Harness()
+        h.press(M, bankRight.a, bankRight.b)
+        #expect(h.bridge.bankOffset == tracks - 24 && h.bridge.objectFor(Strip(F, 0)) == obj(tracks - 24 + 1))
+    }
+
+    @Test func rightJustifiedSmallSession() {
+        var profile = Profile()
+        profile.prefs.bankAlign = "right"
+        let h = Harness(profile: profile, trackCount: 10)
+        h.name(obj(1), "Kick")
+        h.bridge.status = statusNoTracks
+        h.bridge.refreshStatus()                               // track data arrives: the first bank, right-justified
+        #expect(h.bridge.bankOffset == -14 && h.bridge.objectFor(Strip(F, 0)) == nil && h.bridge.objectFor(Strip(M, 7)) == obj(10))
+    }
+}
+
+@Suite struct Renumbering {
+    /// A track inserted at 6: EuControl re-sends the shifted tracks' numbers, then the new track's (dump 66).
+    func insert(_ h: Harness, at: Int) {
+        for t in stride(from: tracks, through: at, by: -1) { h.number(obj(t), t + 1) }
+        h.number(999, at)
+        h.clock.advance(renumberRepaintS * 2)
+    }
+
+    @Test func soloClearFollowsMovedTracksAndLEDsFollow() {
+        let h = Harness()
+        h.eucon(obj(10), paramSolo, 1)
+        h.eucon(obj(12), paramMute, 1)
+        h.name(obj(12), "Snare")
+        insert(h, at: 6)
+        #expect(h.surface.trackObjects[6] == 999 && h.surface.trackObjects[7] == obj(6) && h.surface.trackObjects.count == tracks + 1)
+        #expect(h.led(F, 11, switchMute) == 0 && h.led(F, 12, switchMute) == 1 && h.units[F]!.texts[Address(12, nameCell)] == "Snare")
+        h.press(M, soloClear.a, soloClear.b)
+        #expect(h.controls(paramSolo) == [[obj(10), 1]])
+    }
+
+    @Test func closedFolderMembersLeaveTheirStripsButKeepTheirSolo() {
+        let h = Harness()
+        h.eucon(obj(tracks), paramSolo, 1)
+        h.press(M, bankRight.a, bankRight.b)
+        for t in [tracks - 1, tracks] { h.number(obj(t), nil) }
+        h.clock.advance(1)
+        #expect(!h.surface.trackObjects.values.contains(obj(tracks)) && h.bridge.bankOffset == tracks - 2 - 24)
+        h.press(M, soloClear.a, soloClear.b)
+        #expect(h.controls(paramSolo) == [[obj(tracks), 1]])
+    }
+}
+
+@Suite struct Units {
+    @Test func mainUnitAlone() throws {
+        let h = Harness(units: [M])
+        #expect(h.bridge.objectFor(Strip(M, 0)) == obj(1) && h.bridge.stripFor(obj(9)) == nil)
+        h.press(M, bankRight.a, bankRight.b)
+        #expect(h.bridge.objectFor(Strip(M, 0)) == obj(9))
+    }
+
+    @Test func faderModuleAloneIgnoresMainControls() {
+        let h = Harness(units: [F])
+        h.eucon(obj(3), paramSolo, 1)
+        #expect(h.led(M, soloClear.a, soloClear.b) == nil && h.bridge.stripFor(obj(16)) == Strip(F, 15))
+        #expect(throws: ConfigError.self) { try Hardware(units: ["D-CTRL-X"]) }
+    }
+}
+
+@Suite struct GestureSwitches {
+    static let play = Address(0x18, 0x06)
+    func harness(instant: Bool = false) -> Harness {
+        var profile = Profile()
+        profile.main[Self.play] = Binding([.press: .transport(transportPlay), .double: .transport(transportStop),
+                                           .hold: .transport(transportLoop)], instant: instant)
+        return Harness(profile: profile)
+    }
+    func transports(_ h: Harness) -> [UInt8] { h.sent.filter { $0.first == transportLead && $0[1] == transportKind }.map { $0[2] } }
+
+    @Test func singleFiresAfterTheDoubleWindow() {
+        let h = harness()
+        h.press(M, Self.play.a, Self.play.b)
+        #expect(transports(h).isEmpty)
+        h.clock.advance(doublePressS + 0.01)
+        #expect(transports(h) == [transportPlay])
+    }
+
+    @Test func doubleAndInstant() {
+        let h = harness()
+        h.press(M, Self.play.a, Self.play.b)
+        h.press(M, Self.play.a, Self.play.b)
+        h.clock.advance(1)
+        #expect(transports(h) == [transportStop])
+        let i = harness(instant: true)
+        i.press(M, Self.play.a, Self.play.b)
+        #expect(transports(i) == [transportPlay])                          // no wait for the double window
+        i.press(M, Self.play.a, Self.play.b)
+        #expect(transports(i) == [transportPlay, transportStop])
+    }
+
+    @Test func holdFiresOnceAndReleaseAddsNothing() {
+        let h = harness()
+        h.bridge.fromConsole(.switch(unit: M, a: Self.play.a, b: Self.play.b, pressed: true))
+        h.clock.advance(holdS + 0.01)
+        h.bridge.fromConsole(.switch(unit: M, a: Self.play.a, b: Self.play.b, pressed: false))
+        h.clock.advance(1)
+        #expect(transports(h) == [transportLoop])
+    }
+}
+
+@Suite struct StripTemplate {
+    @Test func remappedSwitchAndItsLight() {
+        var profile = Profile()
+        profile.strip = [switchSelect: Binding([.press: .track(.mute)])]
+        let h = Harness(profile: profile)
+        h.press(F, 0, switchSelect)
+        #expect(h.controls(paramMute) == [[obj(1), 1]])
+        h.eucon(obj(1), paramMute, 1)
+        #expect(h.led(F, 0, switchSelect) == 1)
+    }
+
+    @Test func automationCyclesAndShiftGoesBack() {
+        #expect(Bridge.nextAuto(autoRead) == autoTouch && Bridge.nextAuto(autoOff) == autoRead)
+        #expect(Bridge.nextAuto(autoRead, backward: true) == autoOff && Bridge.nextAuto(autoWrite | autoTrimBit) == autoOff | autoTrimBit)
+    }
+}
+
+@Suite struct SendsAndFolders {
+    @Test func trackSendsOnTheLastEightFadersAndBack() {
+        let h = Harness()
+        h.press(F, 3, switchSends)
+        h.press(F, 3, switchSends)                                         // instant double press: track 4's sends
+        h.clock.advance(1)
+        #expect(h.bridge.sendsObj == obj(4) && h.controls(paramSelect) == [[obj(4), 0]])
+        #expect(customFaderLEDs.allSatisfy { h.led(M, $0.a, $0.b) == 1 })
+        h.bridge.sections.onLabel(labelSubName, knobGroup, 0, "a PRINT")
+        h.bridge.sections.onKnob(knobKindPosition, knobGroup, 0, 751)
+        #expect(h.units[M]!.texts[Address(0, nameCell)] == "aPRINT" && h.units[M]!.faders[0] == 772)
+        h.bridge.fromConsole(.fader(unit: M, strip: 0, position: 0))
+        #expect(h.sent.contains(knobMsg(knobKindValue, knobGroup, 0, 0)) && h.controls(paramFader).isEmpty)
+        h.press(M, 0, switchSends)
+        h.press(M, 0, switchSends)                                         // from any strip: back to tracks
+        #expect(h.bridge.sendsObj == nil && h.bridge.objectFor(Strip(M, 0)) == obj(17))
+    }
+
+    @Test func folderSpillAndBack() {
+        let h = Harness()
+        h.eucon(obj(10), paramFolderOpen, 1)
+        for t in [11, 12] { h.eucon(obj(t), paramFolderMember, 2) }
+        h.press(F, 9, switchSelect)
+        h.press(F, 9, switchSelect)
+        #expect((4...7).map { h.bridge.objectFor(Strip(M, $0)) } == [nil, obj(10), obj(11), obj(12)])
+        h.clock.advance(1)
+        h.press(M, 0, switchSelect)
+        h.press(M, 0, switchSelect)
+        #expect(h.bridge.objectFor(Strip(F, 9)) == obj(10))
+    }
+}
+
+@Suite struct SoftKeysByLabel {
+    @Test func pressFollowsTheLabelAndTheLEDItsLight() {
+        let save = Address(0x1E, 0x05)
+        var profile = Profile()
+        profile.main[save] = Binding([.press: .softkeyLabel("Save")])
+        let h = Harness(profile: profile)
+        h.surface.feed(Bytes(hex: "80030b00000000100000000453617665") + Bytes(hex: "00030b0700000000"))   // S1
+        #expect(h.led(M, save.a, save.b) == 1)
+        h.press(M, save.a, save.b)
+        #expect(h.sent.filter { $0.first == softkeyLead && $0[1] == 3 }.map { $0[2] } == [0x0B, 0x0B])
+    }
+}
+
+@Suite struct MetersAndPan {
+    @Test func stereoLRWithGROverlaid() {
+        var profile = Profile()
+        profile.prefs.meterStereo = "lr_gr"
+        let h = Harness(profile: profile)
+        let grRaw = grUnity - Int(6 * grUnitsPerDB)
+        for (kind, value) in [(MeterKind.left, 0x60), (.right, 0x50), (.gr, grRaw)] {
+            h.bridge.meterFromEucon(MeterSample(kind: kind, object: obj(1), value: value))
+        }
+        let words = h.units[F]!.meters[0]!, gr = grBits(grRaw)
+        #expect(words.0 & gr == gr && words.2 & gr == gr && words.0 & ~gr == levelBits(0x60) && words.2 & ~gr == levelBits(0x50))
+    }
+
+    @Test func stereoRightPanOnTheLowerKnob() {
+        let h = Harness()
+        h.eucon(obj(2), paramPan, 0)
+        h.eucon(obj(2), paramPanRight, 999)
+        #expect(h.units[F]!.rings[Address(1, stripKnobUpper)] == .some(31) && h.units[F]!.rings[Address(1, stripKnobLower)] == .some(17))
+        h.bridge.fromConsole(.switch(unit: F, a: 1, b: stripKnobLower, pressed: true))
+        h.bridge.fromConsole(.encoder(unit: F, a: 1, b: stripKnobLower, delta: -3))
+        #expect(h.controls(paramPanRightTouch) == [[obj(2), 1]] && h.controls(paramPanRight) == [[obj(2), UInt32(999 - 6 * 3 * 3)]])
+        #expect(h.controls(paramPan).isEmpty)
+    }
+}

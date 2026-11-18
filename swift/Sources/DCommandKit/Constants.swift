@@ -146,3 +146,103 @@ public let softkeyLead: UInt8 = 0x00, softkeySub: UInt8 = 0x00
 public let softkeyBankCommands: UInt8 = 0x02, softkeyBankMemLoc: UInt8 = 0x03
 public let softkeyLabelField: UInt8 = 0x00, softkeyLightSub: UInt8 = 0x07
 public let gridLabelLead: UInt8 = 0x8F, gridPageKey: UInt8 = 0x1A
+
+// MARK: - EUCON channel params (docs/protocol-eucon.md parameter table)
+public let paramMute: UInt32 = 13, paramSolo: UInt32 = 14, paramRecEnable: UInt32 = 15
+public let paramFocusTrack: UInt32 = 17       // set only on one selected track (focus/primary)
+public let paramSelect: UInt32 = 18           // surface tap command AND per-track selection state
+public let paramInputMonitor: UInt32 = 19, paramAutomation: UInt32 = 20
+public let paramPan: UInt32 = 44, paramPanText: UInt32 = 45, paramPanTouch: UInt32 = 46
+public let paramPanRight: UInt32 = 47, paramPanRightText: UInt32 = 48, paramPanRightTouch: UInt32 = 49   // I2
+public let paramFolderOpen: UInt32 = 80       // folder track: 1 open / 0 closed; a surface tap toggles it (I2)
+public let paramFolderMember: UInt32 = 81     // only folder members carry it (I2); HYPOTHESIS: run after the folder
+public let paramReset: UInt32 = 89            // reset the touched control to its default (E5: fader -> 750)
+public let controlFlagsTap: [UInt32: Bytes] = [paramMute: Bytes(hex: "000001"), paramSolo: Bytes(hex: "000000"),
+                                               paramSelect: Bytes(hex: "000003"), paramRecEnable: Bytes(hex: "000002"),
+                                               paramInputMonitor: Bytes(hex: "000003")]   // flags the iPad used (E5, E11)
+public let controlFlagsAutomation = Bytes(hex: "110110")   // E11
+public let controlFlagsZero = Bytes(repeating: 0, count: 3)   // pan, reset, folder (E5, I2)
+public let selectTapValue: Int32 = 0          // the iPad sent select with value 0
+public let autoOff = 0x00, autoRead = 0x01, autoTouch = 0x02, autoLatch = 0x04, autoWrite = 0x0C   // E11
+public let autoTouchLatch = 0x08, autoTrimBit = 0x20
+public let autoCycle = [autoRead, autoTouch, autoLatch, autoWrite, autoOff]   // the strip auto switch steps these
+public let transportPlay: UInt8 = 0x01, transportStop: UInt8 = 0x02, transportFF: UInt8 = 0x03
+public let transportRewind: UInt8 = 0x04, transportLoop: UInt8 = 0x06   // 06 = Loop Playback (E11, P2)
+
+// MARK: - D-Command strip switches/LEDs (same address; docs/protocol-dcommand.md)
+public let switchMute: UInt8 = 0x45, switchSolo: UInt8 = 0x44, switchSelect: UInt8 = 0x43
+public let switchRecEnable: UInt8 = 0x42, switchInputMonitor: UInt8 = 0x4E
+public let switchAutoMode: UInt8 = 0x46, switchAutoTrim: UInt8 = 0x4C
+public let switchSends: UInt8 = 0x22          // HYPOTHESIS: strip mode block, order 10/10
+public let stripAutoLEDWrite: UInt8 = 0x47, stripAutoLEDTrim: UInt8 = 0x4A
+public let autoModeLEDs: [Int: [UInt8]] = [autoRead: [0x4B], autoTouch: [0x48], autoLatch: [0x49],
+                                           autoTouchLatch: [0x48, 0x49], autoWrite: [stripAutoLEDWrite]]
+public let stripAutoLEDs: [UInt8] = [0x47, 0x48, 0x49, 0x4A, 0x4B]
+public let stripKnobCell: [UInt8: UInt8] = [stripKnobUpper: 0x05, stripKnobLower: 0x06]   // pairing HYPOTHESIS
+public let nameCell: UInt8 = 0x07             // bottom strip display (hardware-verified)
+public let ledOff = 0, ledOn = 1
+
+// MARK: - D-Command main-unit switches (LED at the same address)
+public let consoleTransport: [Address: UInt8] = [Address(0x18, 0x06): transportPlay, Address(0x18, 0x05): transportStop,
+                                                 Address(0x18, 0x1D): transportLoop]
+public let consoleTransportHold: [Address: UInt8] = [Address(0x18, 0x03): transportRewind, Address(0x18, 0x04): transportFF]
+public let globalAutoModes: [Address: Int] = [Address(0x10, 0x3B): autoWrite, Address(0x10, 0x3D): autoTouch,
+                                              Address(0x10, 0x3E): autoRead, Address(0x10, 0x3F): autoLatch,
+                                              Address(0x10, 0x40): autoOff]
+public let globalAutoTrim = Address(0x10, 0x3C)
+public let globalLEDMirror: UInt8 = 0x11      // PT lit each global-section LED at 10/xx and 11/xx together
+public let doToAll = Address(0x10, 0x20), doToSelected = Address(0x10, 0x1F)
+public let modShift = Address(0x21, 0x00), modCtrl = Address(0x21, 0x01), modOption = Address(0x21, 0x02)
+public let modCmd = Address(0x21, 0x03)
+public let soloClear = Address(0x10, 0x2E)
+public let bankLeft = Address(0x13, 0x04), bankRight = Address(0x13, 0x05)
+public let nudgeLeft = Address(0x13, 0x00), nudgeRight = Address(0x13, 0x01)
+public let softkeyPanel: UInt8 = 0x1F
+public let consoleSoftkeys = 24               // 1f/00-1f/17
+public let consoleFuncKeys: [UInt8] = Array(0x18...0x1D)   // the six Func soft keys
+public let softkeyDisplayTop = (0..<6).map { Address(0x1F, 0x1E + UInt8($0)) }
+public let customFaderLEDs = (0x34...0x3A).map { Address(0x10, UInt8($0)) }
+public let counterModeLED: [UInt8: Address] = [0x00: Address(0x14, 0x08), 0x01: Address(0x14, 0x05)]
+public let counterShown: UInt8 = 0x00
+public let appNamePlaceholders: Set<String> = ["Connected", ""]
+
+// MARK: - Console units (Hardware): strips per model, the main unit's model, the default left-to-right order
+public let unitStrips = ["D-CMD-F": 16, "D-CMD-M": 8]
+public let mainUnitModels: Set<String> = ["D-CMD-M"]
+public let defaultUnits = ["D-CMD-F", "D-CMD-M"]
+
+// MARK: - Bridge timing
+public let flashS = 0.15                      // Nudge/Bank LED blip on press
+public let blinkHalfPeriodS = 0.4             // software blink for solo-implied mutes and Write
+public let statusRefreshS = 1.0
+public let readoutHoldS = 0.5                 // keep a value readout this long after release, then the name
+public let explicitMuteWindowS = 1.0          // a mute change this soon after a console mute press counts as explicit
+public let syncRefreshS = 1.0                 // full repaint of every strip from EuControl's state
+public let doublePressS = 0.3, holdS = 0.6
+public let renumberRepaintS = 0.2             // one repaint after a burst of track renumbers
+public let folderOpenWaitS = 0.3              // opening a folder before a spill: wait for its members' numbers
+public let frontAppPollS = 0.5
+public let statusWaitingEucon = ["Bridge", "Ready", "", "Waitng", "for", "EuCon"]
+public let statusNoTracks = ["EuCon", "Connct"]
+
+// MARK: - EQ / DYN sections and EUCON's shared 8-knob page (0x8d / 0x8e)
+public let eqKnobs: [String: [UInt8]] = ["LF": [0x24, 0x28, 0x29], "LMF": [0x2B, 0x2C, 0x2D],   // band -> (Q, freq, gain)
+                                          "HMF": [0x33, 0x34, 0x35], "HF": [0x1A, 0x3B, 0x3C]]
+public let eqBands = ["LF", "LMF", "HMF", "HF"]
+public let eqInButtons: [String: UInt8] = ["LF": 0x2A, "LMF": 0x2E, "HMF": 0x36, "HF": 0x3D]
+public let eqModeButtons: [String: UInt8] = ["LF": 0x25, "HF": 0x38]
+public let sectionBypass: UInt8 = 0x05
+public let dynKnobs: [String: UInt8] = ["knee": 0x1F, "ratio": 0x22, "attack": 0x25, "release": 0x26, "gain": 0x27,
+                                        "threshold": 0x2A]   // roles matched against EuControl knob labels
+public let knobCtx = Bytes(hex: "f88d98")     // the iPad's knob-page handle, fixed across sessions
+public let knobKindTouch: UInt8 = 0x00, knobKindPush: UInt8 = 0x01, knobKindValue: UInt8 = 0x02
+public let knobKindSelect: UInt8 = 0x08, knobKindIn: UInt8 = 0x09, knobKindPosition: UInt8 = 0x64
+public let knobKindEnterChannel: UInt8 = 0x0B, enterChannelGroup: UInt8 = 0x04, enterChannelValue: Int32 = 0x82
+public let knobGroup: UInt8 = 0x00, pageGroup: UInt8 = 0x01, titleGroup: UInt8 = 0x06
+public let pageEQ: UInt8 = 3, pageDynamics: UInt8 = 2, pageSends: UInt8 = 4
+public let labelSubName: UInt8 = 0x67, labelSubValue: UInt8 = 0x66
+public let knobMax = 999, knobSlots = 8, panCenter = 500
+public let ringCCWBit = 31, ringLEDs = 15     // bits 31 (CCW) down to 17 (CW); bit 24 = center
+public let encoderStep = 6                    // EuControl knob units per encoder count at slow speed
+public let encoderAccel = true                // scale by |delta| too: fast spins already report bigger deltas
+public let labelWaitS = 0.15                  // time for EuControl to relabel after a page change (E9)

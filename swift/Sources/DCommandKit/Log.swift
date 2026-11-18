@@ -23,4 +23,4 @@ public enum Log {
     }
 }
 
-func monotonic() -> Double { ProcessInfo.processInfo.systemUptime }
+public func monotonic() -> Double { ProcessInfo.processInfo.systemUptime }

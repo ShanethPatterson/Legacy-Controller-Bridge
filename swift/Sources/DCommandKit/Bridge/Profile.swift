@@ -1,0 +1,172 @@
+import Foundation
+
+/// The profile: switch -> action mapping and preferences, the user-assignable layer (edited by the app).
+/// JSON (same file as the Python bridge): {"main_unit": {"18/06": "transport.play"}, "strip": {"45": "track.mute"},
+/// "prefs": {...}}. Main-unit switches are "a/b" hex; strip switches are the switch byte in hex, the same on every strip.
+/// Entries override the defaults; "none" unassigns. A value may be {"press", "double", "hold", "instant"}.
+
+public enum TrackAction: String, CaseIterable, Sendable {
+    case mute, solo, select, rec, input, automation, trim
+    case sendsOnFaders = "sends_on_faders", folderSpill = "folder_spill", folderOpen = "folder_open"
+}
+
+public enum Action: Hashable, Sendable {
+    case transport(UInt8), transportHold(UInt8), automation(Int), automationTrim, soloClear
+    case held(String), bank(Int), nudge(Int), track(TrackAction)
+    case softkey(SoftKey), softkeyLabel(String)
+
+    static let named: [String: Action] = {
+        var out: [String: Action] = ["transport.play": .transport(transportPlay), "transport.stop": .transport(transportStop),
+            "transport.loop": .transport(transportLoop), "transport.rewind": .transportHold(transportRewind),
+            "transport.ff": .transportHold(transportFF), "automation.write": .automation(autoWrite),
+            "automation.touch": .automation(autoTouch), "automation.read": .automation(autoRead),
+            "automation.latch": .automation(autoLatch), "automation.off": .automation(autoOff),
+            "automation.trim": .automationTrim, "solo_clear": .soloClear, "bank.left": .bank(-1), "bank.right": .bank(1),
+            "nudge.left": .nudge(-1), "nudge.right": .nudge(1)]
+        for name in heldActions { out[name] = .held(name) }
+        for t in TrackAction.allCases { out["track." + t.rawValue] = .track(t) }
+        return out
+    }()
+    public static let names = named.keys.sorted()
+    static let heldActions = ["do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd"]
+
+    /// "transport.play", "softkey:Save" (the EuControl soft key with that label) or "softkey.02.01" (bank.key, hex).
+    public init?(_ name: String) {
+        if let action = Self.named[name] {
+            self = action
+        } else if name.hasPrefix("softkey:"), name.count > 8 {
+            self = .softkeyLabel(String(name.dropFirst(8)))
+        } else if name.hasPrefix("softkey."), case let parts = name.dropFirst(8).split(separator: "."), parts.count == 2,
+                  let bank = UInt8(parts[0], radix: 16), let key = UInt8(parts[1], radix: 16) {
+            self = .softkey(SoftKey(bank, key))
+        } else {
+            return nil
+        }
+    }
+
+    public var name: String {
+        switch self {
+        case .softkey(let k): String(format: "softkey.%02x.%02x", k.bank, k.key)
+        case .softkeyLabel(let label): "softkey:" + label
+        default: Self.named.first { $0.value == self }!.key
+        }
+    }
+}
+
+public enum Gesture: String, CaseIterable, Sendable { case press, double, hold }
+
+/// What one switch does: an action per gesture, and whether a double still fires the single at once.
+public struct Binding: Equatable, Sendable {
+    public var actions: [Gesture: Action]
+    public var instant = false
+    public init(_ actions: [Gesture: Action], instant: Bool = false) { (self.actions, self.instant) = (actions, instant) }
+    var usesGestures: Bool { actions[.double] != nil || actions[.hold] != nil }
+}
+
+public struct Profile: Sendable {
+    public var main: [Address: Binding]
+    public var strip: [UInt8: Binding]
+    public var prefs: Prefs
+
+    public init(main: [Address: Binding] = Profile.defaultMain, strip: [UInt8: Binding] = Profile.defaultStrip,
+                prefs: Prefs = Prefs()) {
+        (self.main, self.strip, self.prefs) = (main, strip, prefs)
+    }
+
+    public static let defaultMain: [Address: Binding] = {
+        var out: [Address: Binding] = [:]
+        func set(_ a: Address, _ action: Action) { out[a] = Binding([.press: action]) }
+        for (a, button) in consoleTransport { set(a, .transport(button)) }
+        for (a, button) in consoleTransportHold { set(a, .transportHold(button)) }
+        for (a, mode) in globalAutoModes { set(a, .automation(mode)) }
+        for k in 0..<consoleSoftkeys { set(Address(softkeyPanel, UInt8(k)), .softkey(SoftKey(softkeyBankCommands, UInt8(k)))) }
+        for (n, a) in consoleFuncKeys.enumerated() { set(Address(softkeyPanel, a), .softkey(SoftKey(softkeyBankMemLoc, UInt8(n)))) }
+        set(globalAutoTrim, .automationTrim)
+        set(soloClear, .soloClear)
+        for (a, name) in [(doToAll, "do_to_all"), (doToSelected, "do_to_selected"), (modShift, "modifier.shift"),
+                          (modCtrl, "modifier.ctrl"), (modOption, "modifier.option"), (modCmd, "modifier.cmd")] {
+            set(a, .held(name))
+        }
+        for (a, step) in [(bankLeft, -1), (bankRight, 1)] { set(a, .bank(step)) }
+        for (a, step) in [(nudgeLeft, -1), (nudgeRight, 1)] { set(a, .nudge(step)) }
+        return out
+    }()
+
+    /// Stock D-Command strip behaviour, plus instant doubles: Select x2 spills a folder, Sends x2 puts sends on faders.
+    public static let defaultStrip: [UInt8: Binding] = [
+        switchMute: Binding([.press: .track(.mute)]), switchSolo: Binding([.press: .track(.solo)]),
+        switchSelect: Binding([.press: .track(.select), .double: .track(.folderSpill)], instant: true),
+        switchRecEnable: Binding([.press: .track(.rec)]), switchInputMonitor: Binding([.press: .track(.input)]),
+        switchAutoMode: Binding([.press: .track(.automation)]), switchAutoTrim: Binding([.press: .track(.trim)]),
+        switchSends: Binding([.double: .track(.sendsOnFaders)], instant: true),
+    ]
+
+    /// The defaults, overridden by the file at `path`. Throws a ConfigError naming any bad entry.
+    public static func load(_ path: String?) throws -> Profile {
+        var profile = Profile()
+        guard let path else { return profile }
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as? [String: Any] ?? [:]
+        func merge<Key>(_ section: String, into table: inout [Key: Binding], key parse: (String) -> Key?) throws {
+            for (name, value) in json[section] as? [String: Any] ?? [:] {
+                guard let key = parse(name) else { throw ConfigError(description: "\(path): bad \(section) switch '\(name)'") }
+                var binding = table[key] ?? Binding([:])
+                for (gesture, entry) in value as? [String: Any] ?? ["press": value] {
+                    if gesture == "instant", let flag = entry as? Bool { binding.instant = flag; continue }
+                    guard let g = Gesture(rawValue: gesture) else {
+                        throw ConfigError(description: "\(path): unknown gesture '\(gesture)' for \(name); known: press, double, hold, instant")
+                    }
+                    guard let actionName = entry as? String else { throw ConfigError(description: "\(path): bad \(gesture) for \(name)") }
+                    if actionName == "none" { binding.actions[g] = nil; continue }
+                    guard let action = Action(actionName) else {
+                        throw ConfigError(description: "\(path): unknown action '\(actionName)' for \(name); known: "
+                                          + Action.names.joined(separator: ", ") + ", softkey:<label> or softkey.<bank>.<key> (hex)")
+                    }
+                    binding.actions[g] = action
+                }
+                table[key] = binding.actions.isEmpty ? nil : binding
+            }
+        }
+        try merge("main_unit", into: &profile.main) { name in
+            let parts = name.split(separator: "/")
+            guard parts.count == 2, let a = UInt8(parts[0], radix: 16), let b = UInt8(parts[1], radix: 16) else { return nil }
+            return Address(a, b)
+        }
+        try merge("strip", into: &profile.strip) { UInt8($0, radix: 16) }
+        profile.prefs = try Prefs(json["prefs"] as? [String: Any] ?? [:], path: path)
+        return profile
+    }
+}
+
+public struct Prefs: Sendable {
+    public var bankAlign = "left"       // right: a session smaller than the surface ends on the last strip
+    public var sendsAlign = "right"     // which end of the surface shows sends on faders and folder spills
+    public var meterMono = "level_gr"   // mono strip meter: level + GR, level on both, GR on both
+    public var meterStereo = "lr"       // stereo: L/R, L/R with GR overlaid, louder side + GR
+    public var meterRange = "full"      // compact: level in the green zone, GR in the yellow
+    public var units = defaultUnits
+
+    static let choices: [String: [String]] = ["bank_align": ["left", "right"], "sends_align": ["left", "right"],
+        "meter_mono": ["level_gr", "level", "gr"], "meter_stereo": ["lr", "lr_gr", "sum_gr"], "meter_range": ["full", "compact"]]
+
+    public init() {}
+
+    init(_ json: [String: Any], path: String) throws {
+        for (name, value) in json {
+            if name == "units", let list = value as? [String] {
+                _ = try Hardware(units: list)
+                units = list
+                continue
+            }
+            guard let choice = value as? String, Self.choices[name]?.contains(choice) == true else {
+                throw ConfigError(description: "\(path): bad preference \(name)=\(value); allowed: \(Self.choices)")
+            }
+            switch name {
+            case "bank_align": bankAlign = choice
+            case "sends_align": sendsAlign = choice
+            case "meter_mono": meterMono = choice
+            case "meter_stereo": meterStereo = choice
+            default: meterRange = choice
+            }
+        }
+    }
+}
