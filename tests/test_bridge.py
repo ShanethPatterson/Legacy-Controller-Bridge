@@ -16,7 +16,7 @@ from bridge.bridge import Bridge
 from bridge.constants import (
     AUTO_LATCH, AUTO_READ, AUTO_TOUCH, AUTO_TOUCH_LATCH, AUTO_TRIM_BIT, AUTO_WRITE, BANK_RIGHT, COUNTER_MODE_LED,
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
-    PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_TEXT,
+    PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT,
     PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
     STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_INPUT_MONITOR, SWITCH_REC_ENABLE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
 )
@@ -404,12 +404,15 @@ class Encoders(BridgeCase):
         self.assertEqual(self.controls_sent(PARAM_PAN_TOUCH), [(obj(1), 1)])
         self.assertEqual(self.controls_sent(PARAM_PAN), [(obj(1), 524)])
 
-    def test_stereo_left_upper_right_lower_display_only(self):
+    def test_stereo_left_upper_right_lower(self):
         self.bridge.from_eucon(obj(2), PARAM_PAN, 0)
         self.bridge.from_eucon(obj(2), PARAM_PAN_RIGHT, 999)
         f = self.worker.units[F]
         self.assertEqual((f.rings[(1, STRIP_KNOB_UPPER)], f.rings[(1, STRIP_KNOB_LOWER)]), (31, 17))
-        self.console(EncoderTurn(F, 1, STRIP_KNOB_LOWER, 3))              # right pan: no captured command yet
+        self.console(Switch(F, 1, STRIP_KNOB_LOWER, True))
+        self.console(EncoderTurn(F, 1, STRIP_KNOB_LOWER, -3))              # right pan: touch 49 + value 47 (I2)
+        self.assertEqual((self.controls_sent(PARAM_PAN_RIGHT_TOUCH), self.controls_sent(PARAM_PAN_RIGHT)),
+                         ([(obj(2), 1)], [(obj(2), 999 - 6 * 3 * 3)]))   # ENCODER_STEP, accelerated
         self.assertEqual(self.controls_sent(PARAM_PAN), [])
 
 

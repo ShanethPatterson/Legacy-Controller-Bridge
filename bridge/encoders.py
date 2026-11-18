@@ -1,9 +1,8 @@
 """Strip encoders (two touch-sensitive knobs per strip, rings, two 6-char displays) <-> EUCON track parameters.
 
 Pan mode (the D-Command default): mono tracks pan on the lower knob; stereo tracks show left on the upper knob and
-right on the lower. Commands follow the iPad (E5): touch = param 46 1/0, value = param 44 target; EuControl reports position
-0..999 (param 44 / 47) and text (45 / 48). The command for stereo right pan has not been captured, so the lower knob only
-displays it. Inserts / Sends modes come later.
+right on the lower. Commands follow the iPad: touch 46 + value 44 for left/mono (E5), touch 49 + value 47 for right (I2);
+EuControl reports position 0..999 (44 / 47) and text (45 / 48). Inserts / Sends modes come later.
 """
 
 from __future__ import annotations
@@ -13,13 +12,14 @@ from collections.abc import Callable
 
 from bridge.constants import (
     CONTROL_FLAGS_PAN, ENCODER_ACCEL, ENCODER_STEP, KNOB_MAX, PAN_CENTER, PARAM_PAN, PARAM_PAN_RIGHT,
-    PARAM_PAN_RIGHT_TEXT, PARAM_PAN_TEXT, PARAM_PAN_TOUCH, STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, STRIP_KNOB_CELL,
+    PARAM_PAN_RIGHT_TEXT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT, PARAM_PAN_TOUCH, STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, STRIP_KNOB_CELL,
 )
 from bridge.sections import ring_bit
 
 log = logging.getLogger(__name__)
 Where = tuple[str, int]                                    # (unit, strip)
 TEXT_FOR = {PARAM_PAN: PARAM_PAN_TEXT, PARAM_PAN_RIGHT: PARAM_PAN_RIGHT_TEXT}
+TOUCH_FOR = {PARAM_PAN: PARAM_PAN_TOUCH, PARAM_PAN_RIGHT: PARAM_PAN_RIGHT_TOUCH}
 
 
 def pan_label(text: str) -> str:
@@ -37,7 +37,7 @@ class StripEncoders:
         self.send_control, self.command = send_control, command    # EUCON send; worker.command(unit, fn)
         self.object_for, self.strip_for = object_for, strip_for
         self.values: dict[tuple[int, int], int | str] = {}         # (object, EUCON param) -> position or text
-        self.targets: dict[Where, int] = {}                        # strip whose pan knob is held -> running target
+        self.targets: dict[tuple[str, int, int], int] = {}         # (unit, strip, param) of a held knob -> target
 
     def clear(self) -> None:
         self.values.clear()
@@ -72,8 +72,8 @@ class StripEncoders:
         for row in (STRIP_KNOB_UPPER, STRIP_KNOB_LOWER):
             param = layout.get(row)
             position = self.values.get((obj, param)) if param else None
-            if param == PARAM_PAN and (unit, strip) in self.targets:
-                position = self.targets[(unit, strip)]          # follow the hand, not EuControl's lagging echo
+            if (unit, strip, param) in self.targets:
+                position = self.targets[(unit, strip, param)]   # follow the hand, not EuControl's lagging echo
             text = self.values.get((obj, TEXT_FOR[param])) if param else None
             cells[row] = (None if position is None else ring_bit(position), pan_label(text) if text else "")
         def draw(st) -> None:
@@ -87,26 +87,29 @@ class StripEncoders:
             self.paint_strip(unit, strip, self.object_for(unit, strip))
 
     # ---------- console -> EuControl ----------
-    def pan_knob(self, unit: str, strip: int, row: int) -> int | None:
-        """The object whose (left/mono) pan this knob drives; the stereo right knob has no captured command yet."""
+    def pan_knob(self, unit: str, strip: int, row: int) -> tuple[int, int] | None:
+        """(object, pan param) this knob drives, if any."""
         obj = self.object_for(unit, strip)
-        return obj if self.layout(obj).get(row) == PARAM_PAN else None
+        param = self.layout(obj).get(row)
+        return (obj, param) if param else None
 
     async def touch(self, unit: str, strip: int, row: int, pressed: bool) -> None:
-        if (obj := self.pan_knob(unit, strip, row)) is None:
+        if (knob := self.pan_knob(unit, strip, row)) is None:
             return
+        obj, param = knob
         if pressed:
-            self.targets[(unit, strip)] = self.values.get((obj, PARAM_PAN), PAN_CENTER)
+            self.targets[(unit, strip, param)] = self.values.get((obj, param), PAN_CENTER)
         else:
-            self.targets.pop((unit, strip), None)
-        await self.send_control(obj, PARAM_PAN_TOUCH, int(pressed), CONTROL_FLAGS_PAN)
+            self.targets.pop((unit, strip, param), None)
+        await self.send_control(obj, TOUCH_FOR[param], int(pressed), CONTROL_FLAGS_PAN)
 
     async def turn(self, unit: str, strip: int, row: int, delta: int) -> None:
-        if (obj := self.pan_knob(unit, strip, row)) is None:
+        if (knob := self.pan_knob(unit, strip, row)) is None:
             return
+        obj, param = knob
         step = ENCODER_STEP * delta * (abs(delta) if ENCODER_ACCEL else 1)
-        start = self.targets.get((unit, strip), self.values.get((obj, PARAM_PAN), PAN_CENTER))
+        start = self.targets.get((unit, strip, param), self.values.get((obj, param), PAN_CENTER))
         target = max(0, min(KNOB_MAX, start + step))
-        self.targets[(unit, strip)] = target
-        await self.send_control(obj, PARAM_PAN, target, CONTROL_FLAGS_PAN)
+        self.targets[(unit, strip, param)] = target
+        await self.send_control(obj, param, target, CONTROL_FLAGS_PAN)
         self.paint_strip(unit, strip, obj)

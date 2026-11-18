@@ -98,6 +98,7 @@ STRIP_KNOB_CELL = {STRIP_KNOB_UPPER: 0x05, STRIP_KNOB_LOWER: 0x06}   # knob's 6-
 # Pan (E5, docs/protocol-eucon.md): surface touch 46 + target 44 (flags 000000); EuControl position 44/47, text 45/48.
 PARAM_PAN, PARAM_PAN_TEXT, PARAM_PAN_TOUCH = 44, 45, 46
 PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TEXT = 47, 48   # stereo right pan, as reported by EuControl (dump 34)
+PARAM_PAN_RIGHT_TOUCH = 49             # surface: right-pan touch around a 47 gesture (iPad, I2 11:36:51-11:37:09)
 CONTROL_FLAGS_PAN = bytes(3)
 PAN_CENTER = 500
 SECTION_KNOBS = {                      # addr_a -> addr_b set, from PT ring writes in S2

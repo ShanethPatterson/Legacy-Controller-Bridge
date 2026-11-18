@@ -49,7 +49,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 
 ## Metering
 - ✅ Stereo tracks L/R on the two columns, mono level + gain reduction, clip mirrors Pro Tools
-- ⬜ Stereo option: L/R with GR overlaid on the same columns
+- ⬜ Stereo option: L/R with GR overlaid on the same columns (GR hangs from the top of each column)
+- ⬜ Stereo GR (separate L/R gain reduction), if EuControl ever reports it per side
 - ⬜ Compact option: level uses only the green segments (clip still lights), GR only the yellow segment
 - ⬜ Per-strip meter modes, peak/clip hold times (Metering page)
 
@@ -65,7 +66,7 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Folder open/close from the console (param 80 decoded, I2)
 - ⬜ Folder spill: double-click a folder's Select → folder track to one edge, its members spilled next to it (like a VCA
   spill); press again to return
-- ⬜ Stereo right pan on the lower encoder (param 47 + touch 49 decoded, I2)
+- ✅ Stereo right pan on the lower encoder (param 47 + touch 49, I2)
 - ⬜ High-end console ideas (S6, DiGiCo, RIVAGE, dLive): `docs/console-research.md` (in progress)
 - ⬜ Nearly every behavior is an assignable action; simple defaults, deep customization
 - ⬜ Run/stop the bridge, status, preferences (bank/sends alignment), mapping editor with learn mode
