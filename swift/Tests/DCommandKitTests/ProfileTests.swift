@@ -1,0 +1,34 @@
+import Foundation
+import Testing
+@testable import DCommandKit
+
+@Suite struct ProfileFiles {
+    @Test func saveWritesChangesOnlyAndLoadsBackTheSame() throws {
+        var profile = Profile()
+        profile.main[Address(0x1E, 0x05)] = Binding([.press: .softkeyLabel("Save"), .hold: .softkeyLabel("Cancel")])
+        profile.main[soloClear] = nil                                              // a default removed
+        profile.strip[switchSelect] = Binding([.press: .track(.select)])            // default double dropped
+        profile.prefs.sendsAlign = "left"
+        #expect(profile.changes == 4)
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("profile-\(UUID()).json").path
+        try profile.save(to: path)
+        let back = try Profile.load(path)
+        #expect(back.main == profile.main && back.strip == profile.strip && back.prefs == profile.prefs)
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as! [String: Any]
+        #expect((json["main_unit"] as! [String: Any]).count == 2)                 // only the two changed switches
+    }
+
+    @Test func pythonStyleFileLoads() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("py-\(UUID()).json").path
+        let file = #"{"main_unit": {"18/06": {"press": "transport.play", "double": "transport.stop"}, "10/2e": "none"}, "#
+            + #""strip": {"43": "track.mute"}, "prefs": {"bank_align": "right", "units": ["D-CMD-M"]}}"#
+        try Data(file.utf8).write(to: URL(fileURLWithPath: path))
+        let p = try Profile.load(path)
+        #expect(p.main[Address(0x18, 0x06)]?.actions[.double] == .transport(transportStop) && p.main[soloClear] == nil)
+        #expect(p.strip[switchSelect]?.actions[.press] == .track(.mute) && p.prefs.units == ["D-CMD-M"] && p.prefs.bankAlign == "right")
+        #expect(throws: ConfigError.self) {
+            try Data(#"{"main_unit": {"18/06": "fly"}}"#.utf8).write(to: URL(fileURLWithPath: path))
+            _ = try Profile.load(path)
+        }
+    }
+}

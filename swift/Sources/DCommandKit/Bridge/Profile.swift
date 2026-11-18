@@ -137,7 +137,39 @@ public struct Profile: Sendable {
     }
 }
 
-public struct Prefs: Sendable {
+extension Profile {
+    /// Switches whose binding differs from the defaults (the GUI's "changes from D-Command").
+    public var changes: Int {
+        func diff<K>(_ table: [K: Binding], _ defaults: [K: Binding]) -> Int {
+            Set(table.keys).union(defaults.keys).filter { table[$0] != defaults[$0] }.count
+        }
+        return diff(main, Self.defaultMain) + diff(strip, Self.defaultStrip) + (prefs == Prefs() ? 0 : 1)
+    }
+
+    /// The file `load` reads back: only what differs from the defaults ("none" = a default removed), plus prefs.
+    public func save(to path: String) throws {
+        func section<K>(_ table: [K: Binding], _ defaults: [K: Binding], _ name: (K) -> String) -> [String: Any] {
+            var out: [String: Any] = [:]
+            for key in Set(table.keys).union(defaults.keys) where table[key] != defaults[key] {
+                guard let binding = table[key] else { out[name(key)] = "none"; continue }
+                var entry: [String: Any] = Dictionary(uniqueKeysWithValues: binding.actions.map { ($0.key.rawValue, $0.value.name) })
+                for g in Gesture.allCases where entry[g.rawValue] == nil && defaults[key]?.actions[g] != nil { entry[g.rawValue] = "none" }
+                if binding.instant != (defaults[key]?.instant ?? false) { entry["instant"] = binding.instant }
+                out[name(key)] = entry.count == 1 && entry["press"] != nil ? entry["press"]! : entry
+            }
+            return out
+        }
+        let json: [String: Any] = [
+            "main_unit": section(main, Self.defaultMain) { String(format: "%02x/%02x", $0.a, $0.b) },
+            "strip": section(strip, Self.defaultStrip) { String(format: "%02x", $0) },
+            "prefs": ["bank_align": prefs.bankAlign, "sends_align": prefs.sendsAlign, "meter_mono": prefs.meterMono,
+                      "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units],
+        ]
+        try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
+    }
+}
+
+public struct Prefs: Equatable, Sendable {
     public var bankAlign = "left"       // right: a session smaller than the surface ends on the last strip
     public var sendsAlign = "right"     // which end of the surface shows sends on faders and folder spills
     public var meterMono = "level_gr"   // mono strip meter: level + GR, level on both, GR on both
