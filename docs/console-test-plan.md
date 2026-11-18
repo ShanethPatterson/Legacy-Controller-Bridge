@@ -31,7 +31,20 @@ cd swift && swift build
 - [ ] **Soft-key page**: Func 6 (1f/1d) selects EuControl grid page 1 (HYPOTHESIS). Watch the log for soft key labels
       arriving; then try a soft key on that page
 
+## 2b. Built 2026-11-18 (verified live against EuControl, not on the console)
+- [ ] **EQ / DYN Page** (1a/43, 1b/1e guessed): steps the plug-in's pages, display "Pg 2/3"; Page LED lit when > 1 page
+- [ ] **Q on every EQ band** via the knob's Select; a knob whose parameter is on another page jumps there on touch
+- [ ] **Cycle** (1a/02, 1b/02): EuControl's EQ / Dyn plug-in, then each mapped insert (e.g. IVORY5), knobs follow
+- [ ] **Unmapped knob** (e.g. LF Q with IVORY5 only) reaches the insert through the Inserts page
+- [ ] **Shift + Select** extends, **Cmd + Select** adds (modifier switches 21/00, 21/03)
+- [ ] Bind `channel.inserts` to a spare switch in the app: main-unit upper encoders show the inserts; Sel opens one,
+      B/M/P bypasses, `channel.back` returns; pressing the switch again = pan back
+- [ ] Bind `layout.menu`: Func soft keys show layout names, recall them, the menu switch pages by six
+- [ ] Soft key display bottom row names the Func keys' EuControl keys (1f/24-29)
+- [ ] Preferences: "Bank to the focused track", "Last strip shows the focused track"
+
 ## 3. App
+- [ ] The on-screen console matches the hardware (names, LEDs, faders, meters); **Simulate** presses switches
 - [ ] `swift run DCommandApp`: hover a control → its action; change a strip switch in the inspector → the console
       follows at once; Fader layouts page shows the session's tracks; Soft keys → Auto-match
 
