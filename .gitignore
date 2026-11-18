@@ -5,3 +5,4 @@ __pycache__/
 captures/*
 !captures/README.md
 docs/*.pdf
+.build/
