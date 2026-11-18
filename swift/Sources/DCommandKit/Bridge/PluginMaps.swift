@@ -133,7 +133,9 @@ extension Sections {
     }
 
     private func map(_ plugin: String, _ pages: [[Int: String]], _ kind: SectionKind) -> [KnobRole: String] {
-        userMap(plugin) ?? autoMap(pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty }, section: kind)
+        // A profile map covers both sections; EQ roles carry a band, Dynamics roles none.
+        userMap(plugin)?.filter { ($0.key.band != nil) == (kind == .eq) }
+            ?? autoMap(pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty }, section: kind)
     }
 
     /// Cycle: EuControl's own EQ / Dynamics plug-in, then each insert with a map for this section, then back.

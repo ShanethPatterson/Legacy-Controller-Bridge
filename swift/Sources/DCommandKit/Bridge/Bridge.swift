@@ -55,6 +55,7 @@ public final class Bridge: @unchecked Sendable {
     public struct Snapshot: Equatable, Sendable {
         public var connected = false, tracks = 0, softkeyLabels: [String] = [], trackNames: [String] = []
         public var trackColors: [String: Int] = [:], trackTypes: [String: Int] = [:]   // track name -> param 27 / 50
+        public var pluginParameters: [String: [String]] = [:]   // plug-ins read from the Inserts page -> their parameters
         public init() {}
     }
 
@@ -64,6 +65,7 @@ public final class Bridge: @unchecked Sendable {
         (s.connected, s.tracks) = (surface.ready, objects.count)
         s.softkeyLabels = Array(Set(surface.softkeys.labels.values.filter { !$0.isEmpty })).sorted()
         s.trackNames = objects.compactMap { names[$0] }
+        s.pluginParameters = sections.pluginPages.mapValues { pages in pages.flatMap { p in p.keys.sorted().map { p[$0]! } }.filter { !$0.isEmpty } }
         for obj in objects {
             guard let name = names[obj] else { continue }
             s.trackColors[name] = controls[obj]?[paramTrackColor]

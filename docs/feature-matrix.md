@@ -102,7 +102,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 |---|---|---|---|---|
 | Standardized EQ / Dyn maps | ✅ fixed section roles [DC 62–70] | ✅ [UES 95, 115] | ✅ | EuControl's EQ/DYN pages |
 | Manufacturer Inserts map | ✅ CF Plug-In [DC 129] | ✅ [UES 95] | ✅ | live: unmapped knob reaches an insert's parameter (LF Q -> IVORY5 Lo_Q) |
-| User custom knob maps (pages, peer knobs) | ✅ Learn / .pim [DC 59–60, 132] | ✅ [UES 112–116][S6 147] | 🔶 | engine + profile `plugin_maps` done; GUI editor next |
+| User custom knob maps (pages, peer knobs) | ✅ Learn / .pim [DC 59–60, 132] | ✅ [UES 112–116][S6 147] | 🔶 | engine, profile `plugin_maps` and the app's Plug-in maps editor |
 | Auto-map parameter names to EQ/DYN roles | — | — | 🔶 | bridge-only (`PluginMaps.swift`) |
 | Plug-in params on faders (custom fader maps) | ✅ Map modes [DC 131–132] | ✅ S6 only [S6 147, 201–207] | — | |
 

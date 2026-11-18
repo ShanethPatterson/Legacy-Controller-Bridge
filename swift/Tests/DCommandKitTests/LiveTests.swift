@@ -348,6 +348,29 @@ struct Live {
         rig.on { $0.toggleChannel(pageInserts) }
     }
 
+    /// Protocol probe: which transport buttons 0 and 5 are (EuControl reports 0–6). Each pressed, then again to undo.
+    @Test func transportButtonsProbe() {
+        nonisolated(unsafe) var states: [String] = []
+        rig.on { b in
+            let forward = b.surface.onTransport
+            b.surface.onTransport = { button, value in states.append("\(button)=\(value)"); forward(button, value) }
+        }
+        func counter() -> String { rig.units[M]!.counter ?? "-" }
+        rig.on { $0.surface.sendTransport(transportPlay) }
+        Thread.sleep(forTimeInterval: 2)
+        rig.on { $0.surface.sendTransport(transportStop) }
+        Thread.sleep(forTimeInterval: 0.5)
+        Log.write(.info, "live", "after 2 s play: counter \(counter())")
+        for button: UInt8 in [5, 0] {
+            for pass in ["press"] {
+                states.removeAll()
+                rig.on { $0.surface.sendTransport(button) }
+                Thread.sleep(forTimeInterval: 0.8)
+                Log.write(.info, "live", "transport \(button) \(pass): \(rig.on { _ in states }) counter \(counter())")
+            }
+        }
+    }
+
     /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
     @Test func restoreAudio1Unity() {
         let obj = rig.on { b in b.names.first { $0.value == "Audio 1" }!.key }

@@ -65,6 +65,7 @@ struct RootView: View {
                 case .metering: MeteringView()
                 case .layouts: LayoutsView()
                 case .softkeys: SoftKeysView()
+                case .plugins: PluginMapsView()
                 case .preferences: PreferencesView()
                 default: ContentUnavailableView(model.section.rawValue, systemImage: "hammer")
                 }
