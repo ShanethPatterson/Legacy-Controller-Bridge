@@ -7,16 +7,16 @@ public final class Gestures<Key: Hashable> {
     public typealias Cancel = () -> Void
     var doubleS = doublePressS, holdS = DCommandKit.holdS
     private let schedule: Schedule
-    private let fire: (Key, Gesture) -> Void
+    private let fire: (Key, PressGesture) -> Void
     private var single: [Key: Cancel] = [:]      // first tap waiting to see whether a second follows
     private var holding: [Key: Cancel] = [:]
     private var consumed = Set<Key>()             // this press already became a double or a hold
 
-    public init(schedule: @escaping Schedule, fire: @escaping (Key, Gesture) -> Void) {
+    public init(schedule: @escaping Schedule, fire: @escaping (Key, PressGesture) -> Void) {
         (self.schedule, self.fire) = (schedule, fire)
     }
 
-    public func feed(_ key: Key, pressed: Bool, binding: Binding) {
+    public func feed(_ key: Key, pressed: Bool, binding: SwitchBinding) {
         if pressed {
             if let first = single.removeValue(forKey: key) {
                 first()
@@ -41,7 +41,7 @@ public final class Gestures<Key: Hashable> {
         }
     }
 
-    private func fireOnce(_ key: Key, _ gesture: Gesture) {
+    private func fireOnce(_ key: Key, _ gesture: PressGesture) {
         holding[key] = nil
         consumed.insert(key)
         fire(key, gesture)

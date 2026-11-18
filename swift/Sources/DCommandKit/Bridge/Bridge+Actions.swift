@@ -60,7 +60,7 @@ extension Bridge {
         }
     }
 
-    func fireStripGesture(_ key: StripSwitch, _ gesture: Gesture) {
+    func fireStripGesture(_ key: StripSwitch, _ gesture: PressGesture) {
         if let action = profile.strip[key.switchB]?.actions[gesture] { stripAction(action, key.strip) }
     }
 
@@ -116,7 +116,7 @@ extension Bridge {
         return true
     }
 
-    func fireGesture(_ address: Address, _ gesture: Gesture) {
+    func fireGesture(_ address: Address, _ gesture: PressGesture) {
         if let action = profile.main[address]?.actions[gesture] { tap(action, address) }
     }
 

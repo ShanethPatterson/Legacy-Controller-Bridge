@@ -48,6 +48,9 @@ public final class Bridge: @unchecked Sendable {
     /// What the app shows about the session; read on the engine queue.
     public struct Snapshot: Equatable, Sendable {
         public var connected = false, tracks = 0, softkeyLabels: [String] = []
+        public init(connected: Bool = false, tracks: Int = 0, softkeyLabels: [String] = []) {
+            (self.connected, self.tracks, self.softkeyLabels) = (connected, tracks, softkeyLabels)
+        }
     }
 
     public var snapshot: Snapshot {

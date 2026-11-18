@@ -5,9 +5,9 @@ import Testing
 @Suite struct ProfileFiles {
     @Test func saveWritesChangesOnlyAndLoadsBackTheSame() throws {
         var profile = Profile()
-        profile.main[Address(0x1E, 0x05)] = Binding([.press: .softkeyLabel("Save"), .hold: .softkeyLabel("Cancel")])
+        profile.main[Address(0x1E, 0x05)] = SwitchBinding([.press: .softkeyLabel("Save"), .hold: .softkeyLabel("Cancel")])
         profile.main[soloClear] = nil                                              // a default removed
-        profile.strip[switchSelect] = Binding([.press: .track(.select)])            // default double dropped
+        profile.strip[switchSelect] = SwitchBinding([.press: .track(.select)])            // default double dropped
         profile.prefs.sendsAlign = "left"
         #expect(profile.changes == 4)
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("profile-\(UUID()).json").path

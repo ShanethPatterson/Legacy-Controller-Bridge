@@ -182,7 +182,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
     static let play = Address(0x18, 0x06)
     func harness(instant: Bool = false) -> Harness {
         var profile = Profile()
-        profile.main[Self.play] = Binding([.press: .transport(transportPlay), .double: .transport(transportStop),
+        profile.main[Self.play] = SwitchBinding([.press: .transport(transportPlay), .double: .transport(transportStop),
                                            .hold: .transport(transportLoop)], instant: instant)
         return Harness(profile: profile)
     }
@@ -222,7 +222,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
 @Suite struct StripTemplate {
     @Test func remappedSwitchAndItsLight() {
         var profile = Profile()
-        profile.strip = [switchSelect: Binding([.press: .track(.mute)])]
+        profile.strip = [switchSelect: SwitchBinding([.press: .track(.mute)])]
         let h = Harness(profile: profile)
         h.press(F, 0, switchSelect)
         #expect(h.controls(paramMute) == [[obj(1), 1]])
@@ -272,7 +272,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
     @Test func pressFollowsTheLabelAndTheLEDItsLight() {
         let save = Address(0x1E, 0x05)
         var profile = Profile()
-        profile.main[save] = Binding([.press: .softkeyLabel("Save")])
+        profile.main[save] = SwitchBinding([.press: .softkeyLabel("Save")])
         let h = Harness(profile: profile)
         h.surface.feed(Bytes(hex: "80030b00000000100000000453617665") + Bytes(hex: "00030b0700000000"))   // S1
         #expect(h.led(M, save.a, save.b) == 1)

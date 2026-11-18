@@ -1,0 +1,148 @@
+import DCommandKit
+import SwiftUI
+
+/// The console skeleton: every unit left to right as connected, with the strip template (programmed once for every
+/// strip) and the main unit's sections. Hover shows a control's action; click selects it for the inspector.
+struct ConsoleView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ScrollView([.vertical, .horizontal]) { ConsoleCanvas() }
+            InspectorView().frame(width: 320)
+        }
+    }
+}
+
+/// The units and the programmable sections (also rendered by `--snapshot`).
+struct ConsoleCanvas: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(model.profile.prefs.units, id: \.self) { UnitView(unit: $0) }
+            }
+            HStack(alignment: .top, spacing: 16) {
+                TemplateView(title: "Strip · top", rows: StripLayout.top)
+                TemplateView(title: "Strip · bottom", rows: StripLayout.bottom)
+                if model.profile.prefs.units.contains(where: mainUnitModels.contains) { MainSectionsView() }
+            }
+        }
+        .padding(20)
+    }
+}
+
+/// A unit's silhouette: one column per strip, so the layout follows whatever units are connected.
+private struct UnitView: View {
+    let unit: String
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<(unitStrips[unit] ?? 0), id: \.self) { _ in
+                VStack(spacing: 4) {
+                    Circle().fill(Theme.blue).frame(width: 14, height: 14)
+                    RoundedRectangle(cornerRadius: 1).fill(Theme.lcd).frame(width: 18, height: 5)
+                    ForEach([Theme.green, Theme.yellow, Theme.red], id: \.self) { Capsule().fill($0).frame(width: 14, height: 6) }
+                    RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.2)).frame(width: 4, height: 90)
+                }
+                .padding(.vertical, 6)
+            }
+            if mainUnitModels.contains(unit) {
+                RoundedRectangle(cornerRadius: 4).fill(Theme.inset).frame(width: 160, height: 150)
+                    .overlay(Text("EQ · DYN · Soft keys · Transport").font(.caption2).foregroundStyle(Theme.ink).padding(6), alignment: .topLeading)
+            }
+        }
+        .padding(8)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .help(unit)
+    }
+}
+
+private struct TemplateView: View {
+    let title: String, rows: [[ControlSpec]]
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(title.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+            ForEach(rows.indices, id: \.self) { i in
+                HStack(spacing: 10) { ForEach(rows[i]) { ControlView(control: $0) } }
+            }
+        }
+        .padding(14)
+        .frame(width: 150)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+private struct MainSectionsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            PanelSection(title: "SOFT KEYS") {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(76)), count: 6), spacing: 8) {
+                    ForEach(MainLayout.softKeys) { ControlView(control: $0, display: true) }
+                    ForEach(MainLayout.softKeyGroups, id: \.0) { _, keys in ForEach(keys) { ControlView(control: $0) } }
+                }
+            }
+            PanelSection(title: "SESSION") { HStack(spacing: 16) { ForEach(MainLayout.session) { ControlView(control: $0) } } }
+            PanelSection(title: "TRANSPORT") { HStack(spacing: 16) { ForEach(MainLayout.transport) { ControlView(control: $0, big: true) } } }
+        }
+    }
+}
+
+private struct PanelSection<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+            content
+        }
+        .padding(12)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// One control, drawn like the hardware. Programmable ones select on click and show their action on hover.
+struct ControlView: View {
+    @Environment(AppModel.self) private var model
+    let control: ControlSpec
+    var display = false, big = false
+
+    var body: some View {
+        let selected = model.selection == control
+        VStack(spacing: 3) {
+            if display { lcd(control.label).frame(width: 70) }
+            shape
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.accentColor, lineWidth: selected ? 2 : 0).padding(-3))
+            if !display && (control.kind == .cap || control.kind == .knob) {
+                Text(control.label).font(.system(size: 9)).foregroundStyle(Theme.ink).fixedSize()
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if control.target != .none { model.selection = control } }
+        .help(control.target == .none ? control.label : summary(model.binding(for: control)))
+    }
+
+    @ViewBuilder private var shape: some View {
+        switch control.kind {
+        case .cap:
+            Capsule().fill(control.color).frame(width: big ? 44 : control.wide ? 60 : 34, height: big ? 26 : 18)
+        case .knob:
+            Circle().fill(RadialGradient(colors: [Theme.blue.opacity(0.9), Color(red: 0.1, green: 0.2, blue: 0.34)],
+                                         center: .topLeading, startRadius: 2, endRadius: 30))
+                .overlay(Circle().stroke(Color(white: 0.62), lineWidth: 3)).frame(width: 42, height: 42)
+        case .display:
+            lcd(control.label).frame(width: 100)
+        case .fader:
+            ZStack(alignment: .top) {
+                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.18)).frame(width: 6, height: 150)
+                RoundedRectangle(cornerRadius: 2).fill(LinearGradient(colors: [.white, Color(white: 0.6)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 30, height: 18).offset(y: 40)
+            }
+        }
+    }
+
+    private func lcd(_ text: String) -> some View {
+        Text(text).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.lcdText)
+            .frame(maxWidth: .infinity).padding(.vertical, 3).background(Theme.lcd, in: RoundedRectangle(cornerRadius: 2))
+    }
+}

@@ -79,6 +79,16 @@ cd swift && swift test                      # 57 tests incl. byte-level codec ve
 swift run dcommand --mapping ../captures/my-mapping.json [--dump ../captures/run/dumpN.bin]
 ```
 
+`DCommandApp` is the self-contained app (SwiftUI, the engine runs inside it): console skeleton from the configured
+units, strip templates and main-unit sections with each control's action on hover, an inspector for single / double /
+hold, metering and preferences pages. The profile lives in `~/Library/Application Support/DCommand/profile.json` and
+changes apply live.
+
+```sh
+swift run DCommandApp                       # needs the same /dev/bpf access as the bridge
+swift run DCommandApp --snapshot /tmp/console.png   # render the console page offscreen (docs, locked screens)
+```
+
 ## Analysis tools
 
 ```sh

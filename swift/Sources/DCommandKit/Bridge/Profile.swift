@@ -53,29 +53,29 @@ public enum Action: Hashable, Sendable {
     }
 }
 
-public enum Gesture: String, CaseIterable, Sendable { case press, double, hold }
+public enum PressGesture: String, CaseIterable, Sendable { case press, double, hold }
 
 /// What one switch does: an action per gesture, and whether a double still fires the single at once.
-public struct Binding: Equatable, Sendable {
-    public var actions: [Gesture: Action]
+public struct SwitchBinding: Equatable, Sendable {
+    public var actions: [PressGesture: Action]
     public var instant = false
-    public init(_ actions: [Gesture: Action], instant: Bool = false) { (self.actions, self.instant) = (actions, instant) }
+    public init(_ actions: [PressGesture: Action], instant: Bool = false) { (self.actions, self.instant) = (actions, instant) }
     var usesGestures: Bool { actions[.double] != nil || actions[.hold] != nil }
 }
 
 public struct Profile: Sendable {
-    public var main: [Address: Binding]
-    public var strip: [UInt8: Binding]
+    public var main: [Address: SwitchBinding]
+    public var strip: [UInt8: SwitchBinding]
     public var prefs: Prefs
 
-    public init(main: [Address: Binding] = Profile.defaultMain, strip: [UInt8: Binding] = Profile.defaultStrip,
+    public init(main: [Address: SwitchBinding] = Profile.defaultMain, strip: [UInt8: SwitchBinding] = Profile.defaultStrip,
                 prefs: Prefs = Prefs()) {
         (self.main, self.strip, self.prefs) = (main, strip, prefs)
     }
 
-    public static let defaultMain: [Address: Binding] = {
-        var out: [Address: Binding] = [:]
-        func set(_ a: Address, _ action: Action) { out[a] = Binding([.press: action]) }
+    public static let defaultMain: [Address: SwitchBinding] = {
+        var out: [Address: SwitchBinding] = [:]
+        func set(_ a: Address, _ action: Action) { out[a] = SwitchBinding([.press: action]) }
         for (a, button) in consoleTransport { set(a, .transport(button)) }
         for (a, button) in consoleTransportHold { set(a, .transportHold(button)) }
         for (a, mode) in globalAutoModes { set(a, .automation(mode)) }
@@ -93,12 +93,12 @@ public struct Profile: Sendable {
     }()
 
     /// Stock D-Command strip behaviour, plus instant doubles: Select x2 spills a folder, Sends x2 puts sends on faders.
-    public static let defaultStrip: [UInt8: Binding] = [
-        switchMute: Binding([.press: .track(.mute)]), switchSolo: Binding([.press: .track(.solo)]),
-        switchSelect: Binding([.press: .track(.select), .double: .track(.folderSpill)], instant: true),
-        switchRecEnable: Binding([.press: .track(.rec)]), switchInputMonitor: Binding([.press: .track(.input)]),
-        switchAutoMode: Binding([.press: .track(.automation)]), switchAutoTrim: Binding([.press: .track(.trim)]),
-        switchSends: Binding([.double: .track(.sendsOnFaders)], instant: true),
+    public static let defaultStrip: [UInt8: SwitchBinding] = [
+        switchMute: SwitchBinding([.press: .track(.mute)]), switchSolo: SwitchBinding([.press: .track(.solo)]),
+        switchSelect: SwitchBinding([.press: .track(.select), .double: .track(.folderSpill)], instant: true),
+        switchRecEnable: SwitchBinding([.press: .track(.rec)]), switchInputMonitor: SwitchBinding([.press: .track(.input)]),
+        switchAutoMode: SwitchBinding([.press: .track(.automation)]), switchAutoTrim: SwitchBinding([.press: .track(.trim)]),
+        switchSends: SwitchBinding([.double: .track(.sendsOnFaders)], instant: true),
     ]
 
     /// The defaults, overridden by the file at `path`. Throws a ConfigError naming any bad entry.
@@ -106,13 +106,13 @@ public struct Profile: Sendable {
         var profile = Profile()
         guard let path else { return profile }
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as? [String: Any] ?? [:]
-        func merge<Key>(_ section: String, into table: inout [Key: Binding], key parse: (String) -> Key?) throws {
+        func merge<Key>(_ section: String, into table: inout [Key: SwitchBinding], key parse: (String) -> Key?) throws {
             for (name, value) in json[section] as? [String: Any] ?? [:] {
                 guard let key = parse(name) else { throw ConfigError(description: "\(path): bad \(section) switch '\(name)'") }
-                var binding = table[key] ?? Binding([:])
+                var binding = table[key] ?? SwitchBinding([:])
                 for (gesture, entry) in value as? [String: Any] ?? ["press": value] {
                     if gesture == "instant", let flag = entry as? Bool { binding.instant = flag; continue }
-                    guard let g = Gesture(rawValue: gesture) else {
+                    guard let g = PressGesture(rawValue: gesture) else {
                         throw ConfigError(description: "\(path): unknown gesture '\(gesture)' for \(name); known: press, double, hold, instant")
                     }
                     guard let actionName = entry as? String else { throw ConfigError(description: "\(path): bad \(gesture) for \(name)") }
@@ -140,7 +140,7 @@ public struct Profile: Sendable {
 extension Profile {
     /// Switches whose binding differs from the defaults (the GUI's "changes from D-Command").
     public var changes: Int {
-        func diff<K>(_ table: [K: Binding], _ defaults: [K: Binding]) -> Int {
+        func diff<K>(_ table: [K: SwitchBinding], _ defaults: [K: SwitchBinding]) -> Int {
             Set(table.keys).union(defaults.keys).filter { table[$0] != defaults[$0] }.count
         }
         return diff(main, Self.defaultMain) + diff(strip, Self.defaultStrip) + (prefs == Prefs() ? 0 : 1)
@@ -148,12 +148,12 @@ extension Profile {
 
     /// The file `load` reads back: only what differs from the defaults ("none" = a default removed), plus prefs.
     public func save(to path: String) throws {
-        func section<K>(_ table: [K: Binding], _ defaults: [K: Binding], _ name: (K) -> String) -> [String: Any] {
+        func section<K>(_ table: [K: SwitchBinding], _ defaults: [K: SwitchBinding], _ name: (K) -> String) -> [String: Any] {
             var out: [String: Any] = [:]
             for key in Set(table.keys).union(defaults.keys) where table[key] != defaults[key] {
                 guard let binding = table[key] else { out[name(key)] = "none"; continue }
                 var entry: [String: Any] = Dictionary(uniqueKeysWithValues: binding.actions.map { ($0.key.rawValue, $0.value.name) })
-                for g in Gesture.allCases where entry[g.rawValue] == nil && defaults[key]?.actions[g] != nil { entry[g.rawValue] = "none" }
+                for g in PressGesture.allCases where entry[g.rawValue] == nil && defaults[key]?.actions[g] != nil { entry[g.rawValue] = "none" }
                 if binding.instant != (defaults[key]?.instant ?? false) { entry["instant"] = binding.instant }
                 out[name(key)] = entry.count == 1 && entry["press"] != nil ? entry["press"]! : entry
             }
