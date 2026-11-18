@@ -379,3 +379,32 @@ private func focus(_ name: String) {
 }
 
 private func pageSection(_ page: UInt8) -> UInt8 { page == pageEQ ? eqSection : dynSection }
+
+/// The app's on-screen console: a real Engine's mirror shows the session, and simulated input works like the console.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["DCOMMAND_LIVE_ENGINE"] != nil))
+struct LiveEngine {
+    @Test func mirrorAndSimulate() throws {
+        let engine = try Engine(profile: Profile())
+        try engine.start()
+        defer { engine.stop() }
+        func console() -> [String: UnitSnapshot] {
+            nonisolated(unsafe) var out: [String: UnitSnapshot]?
+            let done = DispatchSemaphore(value: 0)
+            engine.console { out = $0; done.signal() }
+            while done.wait(timeout: .now() + 0.01) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            return out!
+        }
+        let end = Date().addingTimeInterval(30)
+        while Date() < end, console()[F]?.texts[Address(0, nameCell)].map({ !$0.isEmpty && $0 != "Bridge" }) != true { Thread.sleep(forTimeInterval: 0.2) }
+        let names = (0..<16).map { console()[F]?.texts[Address(UInt8($0), nameCell)] ?? "" }
+        Log.write(.info, "live", "mirror names: \(names)")
+        #expect(names[0] == abbreviate("Audio 1"))
+        for _ in 0..<2 {
+            engine.simulate(.switch(unit: F, a: 0, b: switchMute, pressed: true))
+            engine.simulate(.switch(unit: F, a: 0, b: switchMute, pressed: false))
+            Thread.sleep(forTimeInterval: 0.8)
+            Log.write(.info, "live", "mirror mute LED: \(String(describing: console()[F]?.leds[Address(0, switchMute)]))")
+        }
+        #expect(console()[F]?.leds[Address(0, switchMute)] == 0)
+    }
+}

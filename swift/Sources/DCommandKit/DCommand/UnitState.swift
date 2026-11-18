@@ -6,7 +6,22 @@ public struct Address: Hashable, Sendable {
     public init(_ a: UInt8, _ b: UInt8) { (self.a, self.b) = (a, b) }
 }
 
+/// What a unit shows, for the app's on-screen console (a copy, safe to hand across threads).
+public struct UnitSnapshot: Equatable, Sendable {
+    public var faders: [Int: Int] = [:], leds: [Address: Int] = [:], texts: [Address: String] = [:]
+    public var meters: [Int: [UInt32]] = [:], rings: [Address: Int] = [:]
+    public init() {}
+}
+
 public final class UnitState {
+    public var snapshot: UnitSnapshot {
+        var s = UnitSnapshot()
+        (s.faders, s.leds, s.texts) = (faders, leds, texts)
+        s.meters = meters.mapValues { [$0.0, $0.1, $0.2, $0.3] }
+        s.rings = rings.compactMapValues { $0 }
+        return s
+    }
+
     public private(set) var faders: [Int: Int] = [:]
     public private(set) var leds: [Address: Int] = [:]          // 0 off, 1 on
     public private(set) var rings: [Address: Int?] = [:]

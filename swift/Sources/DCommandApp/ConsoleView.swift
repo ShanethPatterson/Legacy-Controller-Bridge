@@ -39,20 +39,13 @@ struct ConsoleCanvas: View {
     }
 }
 
-/// A unit's silhouette: one column per strip, so the layout follows whatever units are connected.
+/// A unit, one column per strip, showing what the bridge drives on the hardware (the same state, mirrored): it doubles
+/// as a simulator, since its switches and faders feed the bridge exactly as the console's do.
 private struct UnitView: View {
     let unit: String
     var body: some View {
         HStack(spacing: 3) {
-            ForEach(0..<(unitStrips[unit] ?? 0), id: \.self) { _ in
-                VStack(spacing: 4) {
-                    Circle().fill(Theme.blue).frame(width: 14, height: 14)
-                    RoundedRectangle(cornerRadius: 1).fill(Theme.lcd).frame(width: 18, height: 5)
-                    ForEach([Theme.green, Theme.yellow, Theme.red], id: \.self) { Capsule().fill($0).frame(width: 14, height: 6) }
-                    RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.2)).frame(width: 4, height: 90)
-                }
-                .padding(.vertical, 6)
-            }
+            ForEach(0..<(unitStrips[unit] ?? 0), id: \.self) { StripMirror(unit: unit, index: $0) }
             if mainUnitModels.contains(unit) {
                 VStack(spacing: 4) {                                  // Dynamics | Monitor, EQ | Soft keys, Transport (p.7)
                     HStack(spacing: 4) { section(knobs: 3); section(knobs: 2) }
@@ -75,6 +68,70 @@ private struct UnitView: View {
         .frame(width: width, height: 38)
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 3))
     }
+}
+
+private struct StripMirror: View {
+    @Environment(AppModel.self) private var model
+    let unit: String, index: Int
+    @State private var dragging = false
+    private static let faderHeight: CGFloat = 90, capColors = [(switchSelect, Theme.green), (switchSolo, Theme.yellow), (switchMute, Theme.red)]
+
+    var body: some View {
+        let state = model.console[unit] ?? UnitSnapshot()
+        let a = UInt8(index)
+        VStack(spacing: 4) {
+            Circle().fill(Theme.blue).frame(width: 14, height: 14)
+                .overlay(Circle().trim(from: 0, to: ring(state)).stroke(Theme.lcdText, lineWidth: 2).rotationEffect(.degrees(135)).padding(-2))
+            Text(state.texts[Address(a, nameCell)] ?? "").font(.system(size: 7, design: .monospaced)).foregroundStyle(Theme.lcdText)
+                .frame(width: 34, height: 10).background(Theme.lcd, in: RoundedRectangle(cornerRadius: 1))
+            ForEach(Self.capColors, id: \.0) { b, color in
+                Capsule().fill(color.opacity(state.leds[Address(a, b)] == 1 ? 1 : 0.3)).frame(width: 18, height: 7)
+                    .onTapGesture { press(b) }
+            }
+            HStack(alignment: .bottom, spacing: 2) {
+                meter(state.meters[index]?[0] ?? 0)
+                fader(state.faders[index] ?? 0)
+                meter(state.meters[index]?[2] ?? 0)
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(width: 38)
+    }
+
+    private func ring(_ state: UnitSnapshot) -> CGFloat {      // ring bit 31 (CCW) … 17 (CW) as a 270° arc
+        guard let bit = state.rings[Address(UInt8(index), stripKnobUpper)] ?? state.rings[Address(UInt8(index), stripKnobLower)] else { return 0 }
+        return CGFloat(ringCCWBit - bit + 1) / CGFloat(ringLEDs) * 0.75
+    }
+
+    private func meter(_ word: UInt32) -> some View {
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(Color(white: 0.15))
+            Rectangle().fill(Theme.green).frame(height: Self.faderHeight * CGFloat(word.nonzeroBitCount) / 32)
+        }
+        .frame(width: 3, height: Self.faderHeight)
+    }
+
+    private func fader(_ position: Int) -> some View {
+        ZStack(alignment: .bottom) {
+            RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.2)).frame(width: 4)
+            RoundedRectangle(cornerRadius: 2).fill(LinearGradient(colors: [.white, Color(white: 0.6)], startPoint: .top, endPoint: .bottom))
+                .frame(width: 16, height: 9).offset(y: -CGFloat(position) / CGFloat(faderMaxPosition) * (Self.faderHeight - 9))
+        }
+        .frame(width: 18, height: Self.faderHeight)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            if !dragging { dragging = true; touch(true) }
+            let fraction = 1 - max(0, min(1, drag.location.y / Self.faderHeight))
+            model.simulate(.fader(unit: unit, strip: index, position: Int(fraction * CGFloat(faderMaxPosition))))
+        }.onEnded { _ in dragging = false; touch(false) })
+    }
+
+    private func press(_ b: UInt8) {
+        model.simulate(.switch(unit: unit, a: UInt8(index), b: b, pressed: true))
+        model.simulate(.switch(unit: unit, a: UInt8(index), b: b, pressed: false))
+    }
+
+    private func touch(_ on: Bool) { model.simulate(.switch(unit: unit, a: UInt8(index), b: faderTouchB, pressed: on)) }
 }
 
 private struct TemplateView: View {

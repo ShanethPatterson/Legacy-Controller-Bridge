@@ -8,6 +8,7 @@ import Observation
 final class AppModel {
     var profile: Profile { didSet { profileChanged() } }
     var snapshot = Bridge.Snapshot()
+    var console: [String: UnitSnapshot] = [:]        // what each unit shows, mirrored from the engine
     var selection: ControlSpec?
     var section: Page = .console
     private(set) var engineError: String?
@@ -36,7 +37,8 @@ final class AppModel {
             Task { [weak self] in
                 while let self, let engine = self.engine {
                     engine.read({ $0.snapshot }) { snap in MainActor.assumeIsolated { self.snapshot = snap } }
-                    try? await Task.sleep(for: .milliseconds(500))
+                    engine.console { units in MainActor.assumeIsolated { if self.console != units { self.console = units } } }
+                    try? await Task.sleep(for: .milliseconds(Self.mirrorPollMS))
                 }
             }
         } catch {
@@ -52,6 +54,10 @@ final class AppModel {
     }
 
     func stop() { engine?.stop() }
+
+    /// On-screen console input, handled exactly as the hardware's.
+    func simulate(_ event: Event) { engine?.simulate(event) }
+    static let mirrorPollMS = 100
 
     /// The binding of the selected control, read and written through the profile.
     func binding(for control: ControlSpec) -> SwitchBinding? {
