@@ -29,6 +29,7 @@ public final class Bridge: @unchecked Sendable {
     var sendsObj: UInt32?                               // the track whose sends are on the faders
     var status: [String]? = statusWaitingEucon          // message on the name cells while there is no track data
     var blinkOn = true
+    var ticks = 0
     var renumberPending = false
     let sections = Sections()
     let encoders = StripEncoders()

@@ -49,7 +49,7 @@ final class FakeUnit: FrameIO, @unchecked Sendable {
 
     @Test func workerPaintsAUnitFromItsState() async throws {
         let io = FakeUnit(name: "D-CMD-M")
-        let worker = ConsoleWorker(units: ["D-CMD-M"], onEvent: { _ in }, makeIO: { io })
+        let worker = ConsoleWorker(units: ["D-CMD-M"], makeIO: { io })
         worker.command("D-CMD-M") { $0.setLED(0x10, 0x2E, true) }
         worker.start()
         defer { worker.stop() }

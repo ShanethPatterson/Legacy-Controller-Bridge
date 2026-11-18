@@ -8,18 +8,18 @@ public final class ConsoleWorker: @unchecked Sendable {
     /// Desired state per unit, kept even while a unit is absent: commands update it in place (latest value wins), so
     /// nothing queues up for a unit that is off or unplugged, and a unit that appears is repainted from it on claim.
     public let states: [String: UnitState]
-    private let onEvent: (Event) -> Void
+    public var onEvent: (Event) -> Void = { _ in }       // set before start(); called on the console thread
     private let makeIO: () throws -> FrameIO
     private let lock = NSLock()
     private var commands: [(String, Command)] = []
     private var stopping = false
     private var thread: Thread?
+    private let finished = DispatchSemaphore(value: 0)
+    private let wake = DispatchSemaphore(value: 0)      // ends a retry wait early when stopping
     private static let pollS = 0.01               // receive window per loop; also bounds command latency
 
-    public init(units: [String], onEvent: @escaping (Event) -> Void,
-                makeIO: @escaping () throws -> FrameIO = { try RawSocket(interface: interfaceName) }) {
+    public init(units: [String], makeIO: @escaping () throws -> FrameIO = { try RawSocket(interface: interfaceName) }) {
         self.units = units
-        self.onEvent = onEvent
         self.makeIO = makeIO
         states = Dictionary(uniqueKeysWithValues: units.map { ($0, UnitState()) })
     }
@@ -35,10 +35,20 @@ public final class ConsoleWorker: @unchecked Sendable {
         thread.start()
     }
 
-    public func stop() { lock.withLock { stopping = true } }
+    public func stop() {
+        lock.withLock { stopping = true }
+        wake.signal()
+    }
+
+    /// Stop, and wait for the units to be released (best effort, like the Python bridge's 5 s join).
+    public func stopAndWait(timeout: Double = 5) {
+        stop()
+        if thread != nil { _ = finished.wait(timeout: .now() + timeout) }
+    }
     private var isStopping: Bool { lock.withLock { stopping } }
 
     func run() {
+        defer { finished.signal() }
         var console: Console?, missingLogged = false
         while !isStopping {
             let io: FrameIO
@@ -47,7 +57,7 @@ public final class ConsoleWorker: @unchecked Sendable {
                     Log.write(.warning, "dcmd", "\(interfaceName) unavailable (\(error)); retrying every \(Int(interfaceRetryS)) s")
                     missingLogged = true
                 }
-                Thread.sleep(forTimeInterval: interfaceRetryS)
+                _ = wake.wait(timeout: .now() + interfaceRetryS)
                 continue
             }
             missingLogged = false
@@ -60,7 +70,7 @@ public final class ConsoleWorker: @unchecked Sendable {
             }
             do { try serve(console!) } catch {           // e.g. ENXIO when the USB Ethernet adapter drops
                 Log.write(.warning, "dcmd", "\(interfaceName) failed (\(error)); reopening in \(Int(interfaceRetryS)) s")
-                Thread.sleep(forTimeInterval: interfaceRetryS)
+                _ = wake.wait(timeout: .now() + interfaceRetryS)
             }
             io.close()
         }

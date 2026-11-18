@@ -123,10 +123,11 @@ extension Bridge {
 
     /// Called every blinkHalfPeriodS: software flash (solo-implied mutes, Write; no hardware flash is known) and the
     /// full repaint every syncRefreshS.
-    public func tick(_ count: Int) {
+    public func tick() {
+        ticks += 1
         let blinking = !mutes.soloed.isEmpty || writing()
         blinkOn = blinking ? !blinkOn : true
-        if count % syncEveryTicks == 0 && status == nil {
+        if ticks % syncEveryTicks == 0 && status == nil {
             paintAll()
         } else if blinking {
             ledsAll()
