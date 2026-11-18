@@ -14,6 +14,7 @@ public enum Action: Hashable, Sendable {
     case transport(UInt8), transportHold(UInt8), automation(Int), automationTrim, soloClear
     case held(String), bank(Int), nudge(Int), track(TrackAction)
     case softkey(SoftKey), softkeyLabel(String)
+    case layout(Int), layoutStore(Int)                // custom fader layout N (1-based): recall/toggle, store
 
     static let named: [String: Action] = {
         var out: [String: Action] = ["transport.play": .transport(transportPlay), "transport.stop": .transport(transportStop),
@@ -34,6 +35,10 @@ public enum Action: Hashable, Sendable {
     public init?(_ name: String) {
         if let action = Self.named[name] {
             self = action
+        } else if name.hasPrefix("layout.store."), let n = Int(name.dropFirst(13)), n > 0 {
+            self = .layoutStore(n)
+        } else if name.hasPrefix("layout."), let n = Int(name.dropFirst(7)), n > 0 {
+            self = .layout(n)
         } else if name.hasPrefix("softkey:"), name.count > 8 {
             self = .softkeyLabel(String(name.dropFirst(8)))
         } else if name.hasPrefix("softkey."), case let parts = name.dropFirst(8).split(separator: "."), parts.count == 2,
@@ -48,9 +53,17 @@ public enum Action: Hashable, Sendable {
         switch self {
         case .softkey(let k): String(format: "softkey.%02x.%02x", k.bank, k.key)
         case .softkeyLabel(let label): "softkey:" + label
+        case .layout(let n): "layout.\(n)"
+        case .layoutStore(let n): "layout.store.\(n)"
         default: Self.named.first { $0.value == self }!.key
         }
     }
+}
+
+public struct FaderLayout: Equatable, Sendable {
+    public var name: String
+    public var tracks: [String?]
+    public init(name: String, tracks: [String?]) { (self.name, self.tracks) = (name, tracks) }
 }
 
 public enum PressGesture: String, CaseIterable, Sendable { case press, double, hold }
@@ -67,6 +80,8 @@ public struct Profile: Sendable {
     public var main: [Address: SwitchBinding]
     public var strip: [UInt8: SwitchBinding]
     public var prefs: Prefs
+    /// Custom fader layouts: tracks by name, nil = a blank fader; longer than the surface = pages.
+    public var layouts: [FaderLayout] = []
 
     public init(main: [Address: SwitchBinding] = Profile.defaultMain, strip: [UInt8: SwitchBinding] = Profile.defaultStrip,
                 prefs: Prefs = Prefs()) {
@@ -133,6 +148,9 @@ public struct Profile: Sendable {
         }
         try merge("strip", into: &profile.strip) { UInt8($0, radix: 16) }
         profile.prefs = try Prefs(json["prefs"] as? [String: Any] ?? [:], path: path)
+        profile.layouts = (json["layouts"] as? [[String: Any]] ?? []).map {
+            FaderLayout(name: $0["name"] as? String ?? "", tracks: ($0["tracks"] as? [Any] ?? []).map { $0 as? String })
+        }
         return profile
     }
 }
@@ -143,7 +161,7 @@ extension Profile {
         func diff<K>(_ table: [K: SwitchBinding], _ defaults: [K: SwitchBinding]) -> Int {
             Set(table.keys).union(defaults.keys).filter { table[$0] != defaults[$0] }.count
         }
-        return diff(main, Self.defaultMain) + diff(strip, Self.defaultStrip) + (prefs == Prefs() ? 0 : 1)
+        return diff(main, Self.defaultMain) + diff(strip, Self.defaultStrip) + (prefs == Prefs() ? 0 : 1) + layouts.count
     }
 
     /// The file `load` reads back: only what differs from the defaults ("none" = a default removed), plus prefs.
@@ -162,6 +180,7 @@ extension Profile {
         let json: [String: Any] = [
             "main_unit": section(main, Self.defaultMain) { String(format: "%02x/%02x", $0.a, $0.b) },
             "strip": section(strip, Self.defaultStrip) { String(format: "%02x", $0) },
+            "layouts": layouts.map { ["name": $0.name, "tracks": $0.tracks.map { $0 as Any? ?? NSNull() }] as [String: Any] },
             "prefs": ["bank_align": prefs.bankAlign, "sends_align": prefs.sendsAlign, "meter_mono": prefs.meterMono,
                       "meter_stereo": prefs.meterStereo, "meter_range": prefs.meterRange, "units": prefs.units],
         ]

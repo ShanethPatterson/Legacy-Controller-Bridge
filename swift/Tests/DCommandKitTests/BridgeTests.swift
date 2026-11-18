@@ -331,3 +331,37 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         }
     }
 }
+
+@Suite struct FaderLayouts {
+    func harness(_ layoutTracks: [String?]) -> Harness {
+        var profile = Profile()
+        profile.layouts = [FaderLayout(name: "Drums + Vox", tracks: layoutTracks)]
+        profile.main[Address(0x10, 0x36)] = SwitchBinding([.press: .layout(1), .hold: .layoutStore(2)])
+        let h = Harness(profile: profile)
+        for t in 1...tracks { h.name(obj(t), "T\(t)") }
+        return h
+    }
+
+    @Test func recallByNameWithBlanksPagesAndToggleBack() {
+        let h = harness(["T5", nil, "T3", "missing"] + Array(repeating: nil, count: 20) + ["T29"])
+        h.press(M, 0x10, 0x36)
+        h.clock.advance(1)                                                 // hold window: a short press is the press
+        #expect([0, 1, 2, 3].map { h.bridge.objectFor(Strip(F, $0)) } == [obj(5), nil, obj(3), nil])
+        #expect(h.led(M, 0x10, 0x36) == 1 && h.units[F]!.texts[Address(0, nameCell)] == "T5")
+        h.press(M, bankRight.a, bankRight.b)                               // page 2 of the layout
+        #expect(h.bridge.objectFor(Strip(F, 0)) == obj(29) && h.bridge.objectFor(Strip(F, 1)) == nil)
+        h.press(M, 0x10, 0x36)
+        h.clock.advance(1)
+        #expect(h.bridge.objectFor(Strip(F, 0)) == obj(1) && h.led(M, 0x10, 0x36) == 0)   // back to banked tracks
+    }
+
+    @Test func holdStoresWhatTheStripsShow() {
+        let h = harness([])
+        var stored: Profile?
+        h.bridge.onProfileChange = { stored = $0 }
+        h.bridge.fromConsole(.switch(unit: M, a: 0x10, b: 0x36, pressed: true))
+        h.clock.advance(holdS + 0.01)
+        h.bridge.fromConsole(.switch(unit: M, a: 0x10, b: 0x36, pressed: false))
+        #expect(stored?.layouts.count == 2 && stored?.layouts[1].tracks.prefix(3) == ["T1", "T2", "T3"])
+    }
+}

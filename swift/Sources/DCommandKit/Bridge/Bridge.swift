@@ -26,7 +26,11 @@ public final class Bridge: @unchecked Sendable {
     var touched = Set<Strip>()
     var held = Set<String>()                            // held actions: modifiers, Do to All/Selected
     var bankOffset = 0                                  // tracks scrolled off the left edge
-    var layout: [UInt32?]?                              // explicit strip -> object (nil = blank), e.g. a folder spill
+    var layout: [UInt32?]?                              // explicit strip -> object (nil = blank): a layout or folder spill
+    var activeLayout: Int?                              // the recalled custom layout (1-based), if any
+    var layoutPage = 0                                  // its page while longer than the surface
+    /// The bridge changed its own profile (a layout stored from the console): the app keeps its copy current.
+    public var onProfileChange: (Profile) -> Void = { _ in }
     var sendsObj: UInt32?                               // the track whose sends are on the faders
     var status: [String]? = statusWaitingEucon          // message on the name cells while there is no track data
     var blinkOn = true
@@ -47,15 +51,16 @@ public final class Bridge: @unchecked Sendable {
 
     /// What the app shows about the session; read on the engine queue.
     public struct Snapshot: Equatable, Sendable {
-        public var connected = false, tracks = 0, softkeyLabels: [String] = []
-        public init(connected: Bool = false, tracks: Int = 0, softkeyLabels: [String] = []) {
-            (self.connected, self.tracks, self.softkeyLabels) = (connected, tracks, softkeyLabels)
+        public var connected = false, tracks = 0, softkeyLabels: [String] = [], trackNames: [String] = []
+        public init(connected: Bool = false, tracks: Int = 0, softkeyLabels: [String] = [], trackNames: [String] = []) {
+            (self.connected, self.tracks, self.softkeyLabels, self.trackNames) = (connected, tracks, softkeyLabels, trackNames)
         }
     }
 
     public var snapshot: Snapshot {
         Snapshot(connected: surface.ready, tracks: surface.trackObjects.count,
-                 softkeyLabels: Array(Set(surface.softkeys.labels.values.filter { !$0.isEmpty })).sorted())
+                 softkeyLabels: Array(Set(surface.softkeys.labels.values.filter { !$0.isEmpty })).sorted(),
+                 trackNames: surface.trackObjects.sorted { $0.key < $1.key }.compactMap { names[$0.value] })
     }
 
     public init(surface: EuconSurface, profile: Profile = Profile(), hardware: Hardware, schedule: @escaping Schedule,
@@ -114,7 +119,7 @@ public final class Bridge: @unchecked Sendable {
     /// The track on a strip; none while the strip shows a send.
     func objectFor(_ strip: Strip) -> UInt32? {
         guard sendsSlot(strip) == nil, hw.strips.contains(strip) else { return nil }
-        let i = hw.index(strip)
+        let i = hw.index(strip) + layoutPage * hw.strips.count
         if let layout { return i < layout.count ? layout[i] : nil }
         return surface.trackObjects[i + 1 + bankOffset]
     }
@@ -123,7 +128,12 @@ public final class Bridge: @unchecked Sendable {
 
     func stripFor(_ obj: UInt32) -> Strip? {
         let i: Int?
-        if let layout { i = layout.prefix(hw.strips.count).firstIndex(of: obj) } else { i = trackFor(obj).map { $0 - 1 - bankOffset } }
+        if let layout {
+            let page = layoutPage * hw.strips.count
+            i = layout.dropFirst(page).prefix(hw.strips.count).firstIndex(of: obj).map { $0 - page }
+        } else {
+            i = trackFor(obj).map { $0 - 1 - bankOffset }
+        }
         guard let i, hw.strips.indices.contains(i), sendsSlot(hw.strips[i]) == nil else { return nil }
         return hw.strips[i]
     }
@@ -137,6 +147,12 @@ public final class Bridge: @unchecked Sendable {
     }
 
     func bank(_ step: Int) {
+        if let layout, activeLayout != nil {                  // a layout pages instead of banking
+            let pages = max(1, (layout.count + hw.strips.count - 1) / hw.strips.count)
+            let page = max(0, min(pages - 1, layoutPage + step.signum()))
+            if page != layoutPage { (layoutPage, self.layout) = (page, layout); paintAll() }
+            return
+        }
         let (lowest, highest) = bankRange()
         setBankOffset(max(lowest, min(bankOffset + step, highest)))
     }
@@ -191,12 +207,13 @@ public final class Bridge: @unchecked Sendable {
         encoders.onText(obj, param, text)
         if param == paramTrackName { names[obj] = text }
         if param == paramFaderText { faderTexts[obj] = text }
-        if param == paramTrackNumber && status == nil {
-            // Strip -> object changed for every shifted track; repaint once the burst is over.
+        if status == nil && (param == paramTrackNumber || (param == paramTrackName && activeLayout != nil)) {
+            // Strip -> object changed for every shifted (or, in a layout, renamed) track; repaint after the burst.
             if !renumberPending {
                 renumberPending = true
                 after(renumberRepaintS) { [unowned self] in
                     renumberPending = false
+                    if let n = activeLayout { layout = resolveLayout(n) }
                     bank(0)                                // re-clamp: the session may have grown past the old range
                     paintAll()
                 }

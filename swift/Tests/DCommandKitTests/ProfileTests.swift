@@ -9,11 +9,13 @@ import Testing
         profile.main[soloClear] = nil                                              // a default removed
         profile.strip[switchSelect] = SwitchBinding([.press: .track(.select)])            // default double dropped
         profile.prefs.sendsAlign = "left"
-        #expect(profile.changes == 4)
+        profile.layouts = [FaderLayout(name: "Drums + Vox", tracks: ["Kick", nil, "Snare"])]
+        #expect(profile.changes == 5)
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("profile-\(UUID()).json").path
         try profile.save(to: path)
         let back = try Profile.load(path)
         #expect(back.main == profile.main && back.strip == profile.strip && back.prefs == profile.prefs)
+        #expect(back.layouts == profile.layouts)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as! [String: Any]
         #expect((json["main_unit"] as! [String: Any]).count == 2)                 // only the two changed switches
     }

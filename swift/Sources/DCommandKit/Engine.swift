@@ -23,7 +23,13 @@ public final class Engine: @unchecked Sendable {
                         },
                         worker: worker.command)
         worker.onEvent = { [bridge] event in queue.async { bridge.fromConsole(event) } }
+        bridge.onProfileChange = { [weak self] profile in
+            DispatchQueue.main.async { self?.onProfileChange(profile) }
+        }
     }
+
+    /// The engine changed the profile itself (a layout stored from the console); delivered on the main queue.
+    public var onProfileChange: (Profile) -> Void = { _ in }
 
     public func start(port: UInt16 = euconPort) throws {
         try queue.sync { try server.start(port: port) }

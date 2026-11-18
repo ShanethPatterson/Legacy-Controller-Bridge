@@ -61,7 +61,6 @@ extension Bridge {
     /// The folder and its members side by side at the sendsAlign end; again (any strip) to return. Members are the
     /// tracks right after it that carry param 81 (I2); a closed folder is opened first, since its members are unnumbered.
     func folderSpill(_ folder: UInt32) {
-        guard layout == nil else { return setLayout(nil) }
         guard (controls[folder]?[paramFolderOpen] ?? 0) != 0 else {
             surface.sendControl(folder, paramFolderOpen, 1, flags: controlFlagsZero)
             controls[folder, default: [:]][paramFolderOpen] = 1
@@ -73,6 +72,34 @@ extension Bridge {
         guard !members.isEmpty else { return Log.write(.info, "bridge", "folder spill: track \(track) has no folder members") }
         let spill = Array(([folder] + members).prefix(hw.strips.count)).map(Optional.some)
         let blanks = [UInt32?](repeating: nil, count: hw.strips.count - spill.count)
+        (activeLayout, layoutPage) = (nil, 0)
         setLayout(profile.prefs.sendsAlign == "right" ? blanks + spill : spill + blanks)
+    }
+}
+
+/// Custom fader layouts (Profile.layouts): tracks by name, blanks anywhere; Bank pages through a long one.
+extension Bridge {
+    /// Layout n's tracks as objects: each name finds the first track (by number) with that name; missing = blank.
+    func resolveLayout(_ n: Int) -> [UInt32?]? {
+        guard profile.layouts.indices.contains(n - 1) else { return nil }
+        let byName = Dictionary(surface.trackObjects.sorted { $0.key > $1.key }.compactMap { _, obj in names[obj].map { ($0, obj) } },
+                                uniquingKeysWith: { _, first in first })
+        return profile.layouts[n - 1].tracks.map { $0.flatMap { byName[$0] } }
+    }
+
+    /// Show layout n (nil = back to plain banking, also ending a folder spill).
+    func recallLayout(_ n: Int?) {
+        (activeLayout, layoutPage) = (n.flatMap { resolveLayout($0) != nil ? $0 : nil }, 0)
+        setLayout(activeLayout.flatMap(resolveLayout))
+        Log.write(.info, "bridge", activeLayout.map { "layout \($0): \(profile.layouts[$0 - 1].name)" } ?? "layout off")
+    }
+
+    /// What the strips show now becomes layout n (created if needed).
+    func storeLayout(_ n: Int) {
+        let tracks = hw.strips.map { objectFor($0).flatMap { names[$0] } }
+        while profile.layouts.count < n { profile.layouts.append(FaderLayout(name: "Layout \(profile.layouts.count + 1)", tracks: [])) }
+        profile.layouts[n - 1].tracks = tracks
+        Log.write(.info, "bridge", "stored layout \(n): \(tracks.compactMap { $0 }.count) tracks")
+        onProfileChange(profile)
     }
 }

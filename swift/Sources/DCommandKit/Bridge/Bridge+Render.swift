@@ -101,6 +101,12 @@ extension Bridge {
     func mainLEDs() {
         let anySolo = !mutes.soloed.isEmpty                    // Solo Clear lights while anything is soloed
         command(hw.main) { $0.setLED(soloClear.a, soloClear.b, anySolo) }
+        for (address, binding) in profile.main {               // a layout switch lights while its layout is shown
+            if case .layout(let n)? = binding.actions[.press] {
+                let on = activeLayout == n
+                command(hw.main) { $0.setLED(address.a, address.b, on) }
+            }
+        }
         globalAutoLEDs()
     }
 

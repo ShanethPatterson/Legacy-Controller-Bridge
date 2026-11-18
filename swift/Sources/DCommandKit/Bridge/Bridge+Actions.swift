@@ -68,7 +68,7 @@ extension Bridge {
     func stripAction(_ action: Action, _ strip: Strip) {
         guard case .track(let track) = action else { return tap(action, Address(UInt8(strip.index), 0)) }
         if track == .sendsOnFaders, let current = sendsObj { return toggleSends(current) }   // from any strip: back
-        if track == .folderSpill, layout != nil { return setLayout(nil) }
+        if track == .folderSpill, layout != nil, activeLayout == nil { return setLayout(nil) }   // end the spill
         guard let obj = objectFor(strip), surface.ready else { return }
         switch track {
         case .sendsOnFaders: toggleSends(obj)
@@ -138,6 +138,10 @@ extension Bridge {
         case .bank(let step), .nudge(let step):
             flash(address)
             if case .bank = action { bank(step * hw.strips.count) } else { bank(step) }
+        case .layout(let n):
+            recallLayout(activeLayout == n ? nil : n)
+        case .layoutStore(let n):
+            storeLayout(n)
         case _ where !surface.ready:
             break
         case .transport(let button):
