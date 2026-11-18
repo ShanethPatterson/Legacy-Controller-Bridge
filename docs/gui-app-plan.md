@@ -66,6 +66,9 @@ events) → EUCON framing and handshake → BPF raw socket → console session/w
 logic (hardware, profile, gestures, strips, encoders, sections, sends, soft keys) → CLI. The Python bridge stays the
 reference until both behave identically on recorded dumps (`tools/sync_check.py` replays).
 
+From 2026-11-18 (after parity) new features land in Swift only; the Python bridge stays the protocol lab (capture
+analysis, `tools/pt_probe.py`, `tools/sync_check.py`, `tools/state_dump.py`) and the parity reference for what it has.
+
 Status 2026-11-18: all modules ported (`swift/Sources/DCommandKit`: codec, unit state, events, BPF socket, console
 session/worker, EUCON framing/handshake/surface, Network.framework server + Bonjour, profile, gestures, strips,
 encoders, sections, sends, folders, front app; `dcommand` CLI). Byte-exact on the captured vectors; the full recorded
