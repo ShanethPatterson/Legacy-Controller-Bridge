@@ -397,6 +397,16 @@ struct Live {
         rig.on { $0.toggleChannel(pageInserts) }
     }
 
+    /// Read-only: what EuControl's Input, Group and Mix pages hold for the focused track.
+    @Test func otherPagesProbe() {
+        for page: UInt8 in [1, 6, 7, 8] {
+            rig.on { $0.sections.page = nil; $0.sections.show(page) {} }
+            Thread.sleep(forTimeInterval: 0.8)
+            Log.write(.info, "live", "page \(page): \(rig.on { b in (0..<knobSlots).map { "\(b.sections.names[$0] ?? "-")=\(b.sections.values[$0] ?? "")" } })")
+        }
+        rig.on { $0.sections.page = nil; $0.sections.prime() }
+    }
+
     /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
     @Test func restoreAudio1Unity() {
         let obj = rig.on { b in b.names.first { $0.value == "Audio 1" }!.key }

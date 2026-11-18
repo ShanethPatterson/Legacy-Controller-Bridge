@@ -329,7 +329,7 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
             #expect(Dictionary(uniqueKeysWithValues: st.leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
             let texts = st.texts.filter { !swiftOnlyCells.contains($0.key) }              // Python froze before these
             #expect(Dictionary(uniqueKeysWithValues: texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
-            let meters = Dictionary(uniqueKeysWithValues: st.meters.map { (String($0.key), [$0.value.0, $0.value.1, $0.value.2, $0.value.3].map(Int.init)) })
+            let meters = Dictionary(uniqueKeysWithValues: st.meters.map { (String($0.key), [$0.value.0, 0, $0.value.2, 0].map(Int.init)) })   // peak hold: Swift only
             #expect(meters == py["meters"] as! [String: [Int]], "\(unit) meters")
         }
     }
@@ -530,5 +530,22 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(h.sent.contains { $0.first == knobLead && $0[1] == knobKindValue && $0[3] == 1 })
         h.press(M, sw.a, sw.b)                                             // again: pan back on the encoders
         #expect(h.bridge.channelPage == nil && h.led(M, sw.a, sw.b) == 0)
+    }
+}
+
+@Suite struct PeakHold {
+    @Test func peakDotHoldsThenFalls() {
+        let h = Harness()
+        nonisolated(unsafe) var t = 0.0
+        h.bridge.now = { t }
+        h.bridge.meterInputs[obj(1)] = [.left: 0x7f]
+        h.bridge.paint(Strip(F, 0))
+        let peak = h.units[F]!.meters[0]!.1
+        #expect(peak != 0 && peak.nonzeroBitCount == 1)
+        h.bridge.meterInputs[obj(1)] = [.left: 0x20]                    // quieter: the dot stays
+        t = 2; h.bridge.paint(Strip(F, 0))
+        #expect(h.units[F]!.meters[0]!.1 == peak)
+        t = 2 + peakHoldS + 0.1; h.bridge.paint(Strip(F, 0))             // held long enough: follows the level
+        #expect(h.units[F]!.meters[0]!.1 < peak)
     }
 }

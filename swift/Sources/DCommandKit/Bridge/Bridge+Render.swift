@@ -71,6 +71,19 @@ extension Bridge {
 
     /// The two meter columns by preference. Defaults: stereo L/R; mono level left, gain reduction right (manual
     /// p.89/130). Where level and GR share a column (lr_gr) both light, as on a real meter.
+    /// The peak bit per column: the top lit level segment, held peakHoldS unless a higher one comes (clip excluded).
+    private func holdPeaks(_ strip: Strip, _ levels: [UInt32]) -> [UInt32] {
+        let t = now()
+        var held = peaks[strip] ?? Array(repeating: (0, 0), count: levels.count)
+        for (i, word) in levels.enumerated() {
+            let bars = word & ~(1 << UInt32(meterClipBit))
+            let top: UInt32 = bars == 0 ? 0 : 1 << UInt32(31 - bars.leadingZeroBitCount)
+            if top >= held[i].bit || t - held[i].at > peakHoldS { held[i] = (top, t) }
+        }
+        peaks[strip] = held
+        return held.map(\.bit)
+    }
+
     func paintMeter(_ strip: Strip, _ obj: UInt32?) {
         var words: MeterWords = (0, 0, 0, 0)
         if let obj {
@@ -79,21 +92,22 @@ extension Bridge {
             func level(_ raw: Int) -> UInt32 { levelBits(raw, clip: clip, compact: compact) }
             let left = level(inputs[.left] ?? 0), right = level(inputs[.right] ?? 0)
             let gr = grBits(inputs[.gr] ?? grUnity, compact: compact)
-            let columns: (UInt32, UInt32)
+            let columns: (UInt32, UInt32), levels: (UInt32, UInt32)   // levels: what the peak dots follow (0 = GR column)
             if let r = inputs[.right] {
                 switch prefs.meterStereo {
-                case "lr_gr": columns = (left | gr, right | gr)
-                case "sum_gr": columns = (level(max(inputs[.left] ?? 0, r)), gr)
-                default: columns = (left, right)
+                case "lr_gr": (columns, levels) = ((left | gr, right | gr), (left, right))
+                case "sum_gr": let both = level(max(inputs[.left] ?? 0, r)); (columns, levels) = ((both, gr), (both, 0))
+                default: (columns, levels) = ((left, right), (left, right))
                 }
             } else {
                 switch prefs.meterMono {
-                case "level": columns = (left, left)
-                case "gr": columns = (gr, gr)
-                default: columns = (left, gr)
+                case "level": (columns, levels) = ((left, left), (left, left))
+                case "gr": (columns, levels) = ((gr, gr), (0, 0))
+                default: (columns, levels) = ((left, gr), (left, 0))
                 }
             }
-            words = (columns.0, 0, columns.1, 0)
+            let held = holdPeaks(strip, [levels.0, levels.1])
+            words = (columns.0, held[0], columns.1, held[1])
         }
         let frame = words
         command(strip.unit) { $0.setMeter(strip.index, frame) }

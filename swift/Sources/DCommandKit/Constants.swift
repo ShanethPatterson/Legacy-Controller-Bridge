@@ -47,6 +47,7 @@ public let textFlagOn: UInt8 = 0x01
 // MARK: - Meters (type 0x02 to a 16-strip unit)
 public let meterHeader = Bytes(hex: "06047d00")   // constant in every capture; meaning unknown
 public let meterStrips = 16
+public let peakHoldS = 4.0                    // a strip meter's peak bit stays this long (PT, S11)
 public let faderMaxPosition = 1023           // D-Command fader travel (10 bits)
 public let meterSlotLen = 16                 // [left bar][left peak][right bar][right peak], u32 BE each
 

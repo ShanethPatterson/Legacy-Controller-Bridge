@@ -37,7 +37,9 @@ public final class Bridge: @unchecked Sendable {
     var renumberPending = false
     var channelPage: UInt8?                             // Channel mode: the knob page on the main unit's upper encoders
     var channelTouched = Set<Int>()
-    var layoutMenuPage: Int?                            // Layouts menu on the Func soft keys: its page, nil = off
+    var layoutMenuPage: Int?
+    var peaks: [Strip: [(bit: UInt32, at: Double)]] = [:]   // per strip, left / right column: held peak bit
+    var now: () -> Double = monotonic                   // injectable for tests                            // Layouts menu on the Func soft keys: its page, nil = off
     let sections = Sections()
     let encoders = StripEncoders()
     lazy var gestures = Gestures<Address>(schedule: schedule) { [unowned self] in fireGesture($0, $1) }
