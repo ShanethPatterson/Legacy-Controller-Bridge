@@ -108,6 +108,7 @@ func title(_ action: Action?) -> String {
     case .layout(let n): return "Layout \(n)"
     case .layoutStore(let n): return "Store layout \(n)"
     case .softkeyPage(let n): return "Soft key page \(n)"
+    case .layoutMenu: return "Layouts on the soft keys"
     default:
         return action.name.split(separator: ".").last.map { $0.replacingOccurrences(of: "_", with: " ").capitalized } ?? action.name
     }

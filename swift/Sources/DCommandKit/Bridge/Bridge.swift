@@ -35,6 +35,7 @@ public final class Bridge: @unchecked Sendable {
     var blinkOn = true
     var ticks = 0
     var renumberPending = false
+    var layoutMenuPage: Int?                            // Layouts menu on the Func soft keys: its page, nil = off
     let sections = Sections()
     let encoders = StripEncoders()
     lazy var gestures = Gestures<Address>(schedule: schedule) { [unowned self] in fireGesture($0, $1) }

@@ -114,6 +114,11 @@ extension Bridge {
 
     /// A main-unit switch with a binding; false if it has none (then it is a strip switch).
     private func mainSwitch(_ address: Address, pressed: Bool) -> Bool {
+        if let page = layoutMenuPage, address.a == softkeyPanel, let i = consoleFuncKeys.firstIndex(of: address.b) {
+            let n = page * consoleFuncKeys.count + i + 1
+            if pressed && profile.layouts.indices.contains(n - 1) { recallLayout(activeLayout == n ? nil : n) }
+            return true
+        }
         guard let binding = profile.main[address] else { return false }
         if binding.usesGestures {
             gestures.feed(address, pressed: pressed, binding: binding)
@@ -151,6 +156,12 @@ extension Bridge {
             storeLayout(n)
         case .softkeyPage(let n):
             surface.selectSoftkeyPage(UInt32(n - 1))
+        case .layoutMenu:                                        // on, next six layouts, …, off
+            let pages = (profile.layouts.count + consoleFuncKeys.count - 1) / consoleFuncKeys.count
+            layoutMenuPage = layoutMenuPage.map { $0 + 1 < pages ? $0 + 1 : nil } ?? (pages > 0 ? 0 : nil)
+            mainLED(address, layoutMenuPage != nil)
+            if layoutMenuPage == nil { consoleFuncKeys.forEach { mainLED(Address(softkeyPanel, $0), false) } }
+            softkeyDisplays()
         case _ where !surface.ready:
             break
         case .transport(let button):
@@ -184,12 +195,21 @@ extension Bridge {
     /// The soft key display's bottom row names what each Func soft key below it does: the EuControl key's label
     /// (Mem Loc names, commands), else the action's name.
     func softkeyDisplays() {
+        if let page = layoutMenuPage { return layoutMenuDisplays(page) }
         let cells = consoleFuncKeys.map { b -> String in
             guard let action = profile.main[Address(softkeyPanel, b)]?.actions[.press] else { return "" }
             if let key = softkeyFor(action) { return abbreviate(surface.softkeys.labels[key] ?? "") }
             return ""
         }
         command(hw.main) { st in zip(softkeyDisplayBottom, cells).forEach { st.setText($0.a, $0.b, $1) } }
+    }
+
+    /// Layouts menu: each Func key's display names its layout, lit while that layout is shown.
+    private func layoutMenuDisplays(_ page: Int) {
+        let slots = consoleFuncKeys.indices.map { page * consoleFuncKeys.count + $0 }
+        let cells = slots.map { profile.layouts.indices.contains($0) ? abbreviate(profile.layouts[$0].name) : "" }
+        command(hw.main) { st in zip(softkeyDisplayBottom, cells).forEach { st.setText($0.a, $0.b, $1) } }
+        for (b, n) in zip(consoleFuncKeys, slots) { mainLED(Address(softkeyPanel, b), activeLayout == n + 1) }
     }
 
     func softkeyLEDs() {

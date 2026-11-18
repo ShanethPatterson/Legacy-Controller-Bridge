@@ -68,6 +68,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
 - ✅ (offline, Swift) Custom fader layouts: tracks by name, blanks, pages; `layout.N` recall/toggle, `layout.store.N` (map to a hold); app page with drag and drop
 - ✅ (offline, Swift) Layout pages: Bank steps through a layout longer than the surface
+- 🔶 Layouts menu on the D-Command soft keys (`layout.menu`): the six Func keys recall layouts, their displays name
+  them, the shown one lit; pressing the switch again pages by six, then back to soft keys
 - 🔶 Auto layouts from track colours and types: "One per track colour" / "All tracks of a type" in the app; they follow
   recolouring live (params 27 / 50 from L1, HYPOTHESIS until a recolour is captured)
 - ✅ Closed-folder members leave their strips (empty track number), their solo still counts for Solo Clear

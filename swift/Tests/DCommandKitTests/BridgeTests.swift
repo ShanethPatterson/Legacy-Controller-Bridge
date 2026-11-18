@@ -485,3 +485,23 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(try Profile.load(path).layouts == profile.layouts)
     }
 }
+
+@Suite struct LayoutMenu {
+    @Test func funcKeysRecallLayoutsWhileTheMenuIsOn() {
+        var profile = Profile()
+        profile.layouts = (1...8).map { FaderLayout(name: "Lay \($0)", tracks: ["T\($0)"]) }
+        let menu = Address(softkeyPanel, 0x00)
+        profile.main[menu] = SwitchBinding([.press: .layoutMenu])
+        let h = Harness(profile: profile)
+        for t in 1...tracks { h.name(obj(t), "T\(t)") }
+        let func2 = Address(softkeyPanel, consoleFuncKeys[1])
+        h.press(M, menu.a, menu.b)
+        #expect(h.units[M]!.texts[softkeyDisplayBottom[1]] == "Lay 2" && h.led(M, menu.a, menu.b) == 1)
+        h.press(M, func2.a, func2.b)
+        #expect(h.bridge.objectFor(Strip(F, 0)) == obj(2) && h.led(M, func2.a, func2.b) == 1)
+        h.press(M, menu.a, menu.b)                                          // page 2: layouts 7–8
+        #expect(h.units[M]!.texts[softkeyDisplayBottom[0]] == "Lay 7" && h.units[M]!.texts[softkeyDisplayBottom[2]] == "")
+        h.press(M, menu.a, menu.b)                                          // off: Func keys are soft keys again
+        #expect(h.led(M, menu.a, menu.b) == 0 && h.led(M, func2.a, func2.b) == 0 && h.bridge.layoutMenuPage == nil)
+    }
+}

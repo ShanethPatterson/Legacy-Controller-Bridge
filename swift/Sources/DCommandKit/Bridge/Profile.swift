@@ -11,7 +11,7 @@ public enum TrackAction: String, CaseIterable, Sendable {
 }
 
 public enum Action: Hashable, Sendable {
-    case transport(UInt8), transportHold(UInt8), automation(Int), automationTrim, soloClear
+    case transport(UInt8), transportHold(UInt8), automation(Int), automationTrim, soloClear, layoutMenu
     case held(String), bank(Int), nudge(Int), track(TrackAction)
     case softkey(SoftKey), softkeyLabel(String)
     case layout(Int), layoutStore(Int)                // custom fader layout N (1-based): recall/toggle, store
@@ -24,7 +24,7 @@ public enum Action: Hashable, Sendable {
             "automation.touch": .automation(autoTouch), "automation.read": .automation(autoRead),
             "automation.latch": .automation(autoLatch), "automation.off": .automation(autoOff),
             "automation.trim": .automationTrim, "solo_clear": .soloClear, "bank.left": .bank(-1), "bank.right": .bank(1),
-            "nudge.left": .nudge(-1), "nudge.right": .nudge(1)]
+            "nudge.left": .nudge(-1), "nudge.right": .nudge(1), "layout.menu": .layoutMenu]
         for name in heldActions { out[name] = .held(name) }
         for t in TrackAction.allCases { out["track." + t.rawValue] = .track(t) }
         return out
