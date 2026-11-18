@@ -14,7 +14,7 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 - ✅ `bank_align` preference: left or right (small sessions sit next to the main unit)
 
 ## Soft keys
-- 🔨 Soft keys by **label**: the bridge learns EuControl's soft keys (labels, lights) and maps a console switch to one
+- ✅ Soft keys by **label** (offline-tested; press needs a live check): the bridge learns EuControl's soft keys (labels, lights) and maps a console switch to one
   by name, e.g. `"1e/05": "softkey:Save"`; the switch LED mirrors the key's light (no per-key logic)
 - 🔨 Grid paging: reach a labelled key on any of EuControl's grid pages (`00 13 a2`, icon registration `88`) —
   verify with EuControl pointed at the bridge

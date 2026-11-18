@@ -251,7 +251,7 @@ Soft-key grid paging (S2, 24-key 4×6 grid = bank `02`, keys `00`–`17` row by 
 |-----------|---------|---------|--------|
 | surface → EC | `00 13 a2 00 [u32 page]` | Select grid page (0-based) after a navigation key press (`00 02 00 00 1/0` "MENU" → page 5; `00 02 17 …` → page 0) | CONFIRMED shape (S2 11:12:36, 11:12:38); whether the surface or EuControl decides the target page is open: the iPad sent it 20 ms after the press |
 | EC → surface | `00 02 1f 00 00000096`, `00 02 1b 00 [page]`, `00 02 1a 00 [page]` | Page count (150) and the current page | CONFIRMED (S2) |
-| EC → surface | `8f 02 [key] [field] 00000000 [u32 page] … [u32 len @20] [u32 strlen @24] [text @28]` | Grid key text for that page: field `00` label ("MENU", "CLIP\r\nGAIN", "FILE", "Cancel", "OK", "HOME"…), `01` icon name (`PT10_-_WIN_View_Clip_List_gif`), `03` font ("Arial Bold") | CONFIRMED (S2; the bridge's connection receives these too: 18,938 in dump 66) |
+| EC → surface | `8f 02 [key] [field] [u32 page] 00000000 … [u32 len @20] [u32 strlen @24] [text @28]` | Grid key text for that page: field `00` label ("MENU", "CLIP\r\nGAIN", "FILE", "Cancel", "OK", "HOME"…), `01` icon name (`PT10_-_WIN_View_Clip_List_gif`), `03` font ("Arial Bold") | CONFIRMED (S2; the bridge's connection receives these too: 18,938 in dump 66) |
 | EC → surface | `90 02 [key] …` (52 B) | Per-key record sent with each page; HYPOTHESIS: key state/colour (the grid's lights) | HYPOTHESIS |
 | surface → EC | `88 [id 3B] [u32 len] 00000002 [u32 page] [u32 slot] [u32 strlen] [icon name]` | After each page change the surface registers the page's 24 slots with the icon names EuControl just sent (empty name for blank keys) | CONFIRMED shape (S2); HYPOTHESIS: required before presses on that page work |
 

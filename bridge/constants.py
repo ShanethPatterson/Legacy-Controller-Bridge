@@ -188,6 +188,11 @@ TRANSPORT_FF, TRANSPORT_REWIND = 0x03, 0x04          # hold: value 1 on press, 0
 # Memory Locations (keys 00-04 = 1-5). Key = position on the EuControl soft key page. CONFIRMED (21:04:15-21:05:28).
 SOFTKEY_LEAD, SOFTKEY_SUB = 0x00, 0x00
 SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC = 0x02, 0x03
+# Soft key labels and lights (docs/protocol-eucon.md S1/S2): 80 [bank] [key] 00 … text; grid labels 8f 02 [key] 00 …
+# [u32 page @4] text @28; light 00 [bank] [key] 07 [u32] inverted (0 = lit); grid page 00 02 1a 00 [page].
+SOFTKEY_BANKS = (SOFTKEY_BANK_COMMANDS, SOFTKEY_BANK_MEMLOC)
+SOFTKEY_LABEL_FIELD, SOFTKEY_LIGHT_SUB = 0x00, 0x07
+GRID_LABEL_LEAD, GRID_PAGE_KEY = 0x8F, 0x1A
 CONSOLE_SOFTKEYS = 24                  # 1f/00-1f/17 (labelled Management/Edit/Mem-MIDI/Prefs/Automation categories)
 CONSOLE_FUNC_KEYS = range(0x18, 0x1E)  # 1f/18-1f/1d, the six Func soft keys
 SOFTKEY_PANEL = 0x1F

@@ -27,7 +27,7 @@ from bridge.encoders import StripEncoders
 from bridge.hardware import Hardware
 from bridge.eucon.server import Surface
 from bridge.mapping import (
-    AUTOMATION_ACTIONS, DEFAULT_MAPPING, DEFAULT_PREFS, HELD_ACTIONS, parse_softkey, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
+    AUTOMATION_ACTIONS, DEFAULT_MAPPING, DEFAULT_PREFS, HELD_ACTIONS, parse_softkey, softkey_label, TRANSPORT_ACTIONS, TRANSPORT_HOLD_ACTIONS, Address,
 )
 from bridge.meters import section_gr_bits, section_output_bits
 from bridge.mutes import MuteSolo
@@ -79,6 +79,7 @@ class Bridge:
         surface.on_meter = self.meter_from_eucon
         surface.on_session_start = self.forget_objects
         surface.on_tracks_removed = self.tracks_removed
+        surface.on_softkeys = self.softkey_leds
         surface.on_transport = self.transport_from_eucon
         surface.on_counter = self.counter_from_eucon
         surface.on_app = self.app_from_eucon
@@ -216,7 +217,7 @@ class Bridge:
             return False
         if action in HELD_ACTIONS:
             (self.held.add if event.pressed else self.held.discard)(action)
-        elif (softkey := parse_softkey(action)) is not None:        # EuControl soft key: press and release
+        elif (softkey := self.softkey_for(action)) is not None:     # EuControl soft key: press and release
             if self.surface.ready.is_set():
                 await self.surface.send_softkey(*softkey, event.pressed)
         elif action in TRANSPORT_HOLD_ACTIONS:                      # Rewind / FF run while held
@@ -237,6 +238,17 @@ class Bridge:
             for obj in sorted(self.mutes.soloed):
                 await self.surface.send_control(obj, PARAM_SOLO, 1, CONTROL_FLAGS_TAP[PARAM_SOLO])
         return True
+
+    # --- EuControl soft keys by label: press the key showing that label, light the switch while the key is lit ---
+    def softkey_for(self, action: str) -> tuple[int, int] | None:
+        label = softkey_label(action)
+        return self.surface.softkeys.find(label) if label else parse_softkey(action)
+
+    def softkey_leds(self) -> None:
+        keys = self.surface.softkeys
+        for (a, b), action in self.mapping.items():
+            if label := softkey_label(action):
+                self.command(self.hw.main, lambda st, a=a, b=b, on=keys.lit(label): st.set_led(a, b, on))
 
     # --- strip <-> track mapping, Bank / Nudge (the bridge scrolls its map; EuControl streams every track) ---
     def object_for(self, unit: str, strip: int) -> int | None:

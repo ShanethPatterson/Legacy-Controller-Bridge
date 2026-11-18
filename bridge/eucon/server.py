@@ -23,11 +23,13 @@ from collections.abc import Callable
 from bridge.constants import (
     APP_NAME_KIND, BRIDGE_LMAC, SOFTKEY_LEAD, SOFTKEY_SUB, COUNTER_KIND, COUNTER_LEAD, CONTROL_FLAGS_ACTIVATE, CONTROL_FLAGS_SUBSCRIBE, CONTROL_FLAGS_SURFACE, PARAM_TRACK_ACTIVATE, PARAM_TRACK_SUBSCRIBE, EUCON_HEARTBEAT, EUCON_HEARTBEAT_S, EUCON_PORT, EUCON_SERVICE,
     EUCON_VERSION_TXT, INIT_DELAY_S, LEVEL_STREAM_LEAD, METER_CONTAINER_LEAD, METER_CONTAINER_SUB, PARAM_FADER, PARAM_FADER_TOUCH, PARAM_TRACK_NUMBER, TEXT_LEAD,
+    GRID_LABEL_LEAD, GRID_PAGE_KEY, SOFTKEY_BANK_COMMANDS, SOFTKEY_BANKS, SOFTKEY_LABEL_FIELD, SOFTKEY_LIGHT_SUB,
     TRACK_LIST_HEADER, TRACK_LIST_KIND, TRACK_LIST_LEAD, TRACK_MAP_TIMEOUT_S, TRANSPORT_COMMAND, TRANSPORT_KIND, TRANSPORT_LEAD, TRANSPORT_STATE,
 )
 from bridge.eucon import script as surface_script
 from bridge.eucon.framing import is_known_lead, message_length
 from bridge.meters import parse_clips, parse_container
+from bridge.softkeys import SoftKeys
 
 log = logging.getLogger(__name__)
 CLIENT_HELLO_LEAD = 0x0A
@@ -71,6 +73,8 @@ class Surface:
         self.on_app: AppHandler = lambda *_: None
         self.on_session_start: Callable[[], None] = lambda: None   # new data connection: object ids reset
         self.on_tracks_removed: Callable[[list[int]], None] = lambda objs: None   # deleted or made inactive
+        self.softkeys = SoftKeys()
+        self.on_softkeys: Callable[[], None] = lambda: None   # a soft key's label or light changed
         self.data_writer: asyncio.StreamWriter | None = None
         self.ready = asyncio.Event()                  # init burst sent
         self.received: Counter = Counter()
@@ -112,6 +116,7 @@ class Surface:
         self.ready.clear()                            # same Event object: waiters keep working
         self.track_objects.clear()
         self.subscribed.clear()
+        self.softkeys = SoftKeys()
         self.on_session_start()
         writer.write(script.greeting)
         await writer.drain()
@@ -129,6 +134,29 @@ class Surface:
                 i = len(buffer)
             buffer = buffer[i:]
         log.warning("EuControl closed the data connection")
+
+    def softkey_message(self, msg: bytes) -> None:
+        keys, key = self.softkeys, (msg[1], msg[2])
+        if msg[0] == SOFTKEY_LEAD:
+            value = struct.unpack_from("!I", msg, 4)[0]
+            if msg[1:3] == bytes((SOFTKEY_BANK_COMMANDS, GRID_PAGE_KEY)):
+                keys.grid_page = value
+            elif msg[3] == SOFTKEY_LIGHT_SUB and keys.unlit.get(key) != bool(value):
+                keys.unlit[key] = bool(value)
+                self.on_softkeys()
+            return
+        if msg[3] != SOFTKEY_LABEL_FIELD:
+            return
+        if msg[0] == GRID_LABEL_LEAD:
+            if struct.unpack_from("!I", msg, 4)[0] != keys.grid_page:
+                return
+            text_at = 28
+        else:
+            text_at = 12
+        text = msg[text_at:text_at + struct.unpack_from("!I", msg, text_at - 4)[0]].decode("latin1")
+        if keys.labels.get(key) != text:
+            keys.labels[key] = text
+            self.on_softkeys()
 
     def write_dump(self, chunk: bytes) -> None:
         """A failing dump (disk full, 2026-11-17 12:52) must not take the EuControl connection down with it."""
@@ -215,6 +243,8 @@ class Surface:
         elif msg[0] == COUNTER_LEAD and msg[1] == COUNTER_KIND:
             strlen = struct.unpack_from("!I", msg, 8)[0]
             self.on_counter(msg[2], msg[12:12 + strlen].decode("latin1"))
+        elif msg[0] in (COUNTER_LEAD, GRID_LABEL_LEAD, SOFTKEY_LEAD) and msg[1] in SOFTKEY_BANKS:
+            self.softkey_message(msg)
         elif msg[0] == TRANSPORT_LEAD and msg[1] == TRANSPORT_KIND and msg[3] == TRANSPORT_STATE:
             _, _, button, _, state = TRANSPORT.unpack(msg)
             self.on_transport(button, state)

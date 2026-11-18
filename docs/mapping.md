@@ -28,6 +28,7 @@ write.
 | `do_to_all`, `do_to_selected` | held: the next strip Mute/Solo/Rec/Input or automation action applies to all / selected tracks |
 | `modifier.shift/ctrl/option/cmd` | held modifiers: Option = all, Option+Shift = selected, Option + fader touch = 0 dB, Shift + strip auto = backward |
 | `bank.left/right`, `nudge.left/right` | move the strip→track map by 24 / 1 |
+| `softkey:<label>` | press/release the EuControl soft key currently showing that label (case and spacing ignored), on the 12-key set or the grid page shown; the switch's LED follows that key's light (e.g. `"1e/05": "softkey:Save"` lights while the session is unsaved). Keys on other grid pages are not reachable yet |
 | `softkey.<bank>.<key>` (hex) | press/release EuControl soft key `key` of `bank`: bank `02` = your command soft keys (Save = `01`, Loop Play `0e`, Loop Record `0f`), bank `03` = Memory Locations (`00` = 1). Key = position on EuControl's soft key page, so what it does is whatever you assigned in EuControl |
 
 Default soft keys: the 24 category keys `1f/00`–`1f/17` fire bank `02` keys `00`–`17` in address order (their printed

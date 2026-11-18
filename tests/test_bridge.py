@@ -24,6 +24,7 @@ from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
 from bridge.eucon.server import Surface
 from bridge.hardware import Hardware
+from bridge.softkeys import SoftKeys as SoftKeyStore
 from bridge.taper import dcmd_to_eucon, eucon_to_dcmd
 
 F, M = "D-CMD-F", "D-CMD-M"
@@ -41,6 +42,7 @@ class FakeSurface:
         self.ready.set()
         self.track_objects = {t: obj(t) for t in range(1, TRACKS + 1)}
         self.sent: list[tuple] = []
+        self.softkeys = SoftKeyStore()
 
     renumber = Surface.renumber
     keep_tracks = Surface.keep_tracks
@@ -204,6 +206,31 @@ class Renumbering(BridgeCase):
         self.insert_track(6)
         self.assertEqual((self.led(F, 9, SWITCH_MUTE), self.led(F, 10, SWITCH_MUTE)), (0, 1))
         self.assertEqual(self.worker.units[F].texts[(10, NAME_CELL)], "Snare")
+
+
+class SoftKeysByLabel(BridgeCase):
+    SAVE_SWITCH = (0x1E, 0x05)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bridge.mapping = {self.SAVE_SWITCH: "softkey:Save"}
+        self.surface.softkeys.labels[(0x03, 0x0B)] = "Save"
+
+    def test_press_follows_the_label_wherever_it_is(self):
+        self.press(M, *self.SAVE_SWITCH)
+        self.surface.softkeys.labels = {(0x02, 0x05): "SAVE"}                 # moved; case and spacing ignored
+        self.press(M, *self.SAVE_SWITCH)
+        self.assertEqual([s for s in self.surface.sent if s[0] == "softkey"],
+                         [("softkey", 3, 0x0B, True), ("softkey", 3, 0x0B, False),
+                          ("softkey", 2, 0x05, True), ("softkey", 2, 0x05, False)])
+
+    def test_led_mirrors_the_keys_light(self):
+        self.surface.softkeys.unlit[(0x03, 0x0B)] = False                     # 07 = 0: lit (session unsaved)
+        self.bridge.softkey_leds()
+        self.assertEqual(self.led(M, *self.SAVE_SWITCH), 1)
+        self.surface.softkeys.unlit[(0x03, 0x0B)] = True
+        self.bridge.softkey_leds()
+        self.assertEqual(self.led(M, *self.SAVE_SWITCH), 0)
 
 
 class Units(BridgeCase):

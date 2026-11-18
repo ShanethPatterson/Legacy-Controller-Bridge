@@ -28,6 +28,7 @@ TRANSPORT_HOLD_ACTIONS = {"transport.rewind": TRANSPORT_REWIND, "transport.ff": 
 AUTOMATION_ACTIONS = {"automation.write": AUTO_WRITE, "automation.touch": AUTO_TOUCH, "automation.read": AUTO_READ,
                       "automation.latch": AUTO_LATCH, "automation.off": AUTO_OFF}
 SOFTKEY_PREFIX = "softkey."               # "softkey.<bank>.<key>", hex, e.g. "softkey.02.01" = EuControl Save
+SOFTKEY_LABEL_PREFIX = "softkey:"         # "softkey:<label>", the EuControl soft key with that label, e.g. "softkey:Save"
 HELD_ACTIONS = ("do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd")
 BANK_ACTIONS = ("bank.left", "bank.right", "nudge.left", "nudge.right")
 ACTIONS = (*TRANSPORT_ACTIONS, *TRANSPORT_HOLD_ACTIONS, *AUTOMATION_ACTIONS, "automation.trim", "solo_clear",
@@ -63,8 +64,12 @@ def parse_softkey(action: str) -> tuple[int, int] | None:
     return (bank, key) if 0 <= bank <= 0xFF and 0 <= key <= 0xFF else None
 
 
+def softkey_label(action: str) -> str | None:
+    return action[len(SOFTKEY_LABEL_PREFIX):] if action.startswith(SOFTKEY_LABEL_PREFIX) else None
+
+
 def is_action(action: str) -> bool:
-    return action in ACTIONS or parse_softkey(action) is not None
+    return action in ACTIONS or parse_softkey(action) is not None or bool(softkey_label(action))
 
 
 DEFAULT_MAPPING: dict[Address, str] = _defaults()
@@ -96,7 +101,7 @@ def load(path: str | Path | None) -> dict[Address, str]:
             mapping[address] = action
         else:
             raise ValueError(f"{path}: unknown action {action!r} for {key}; known: {', '.join(ACTIONS)}, "
-                             f"or {SOFTKEY_PREFIX}<bank>.<key> (hex)")
+                             f"{SOFTKEY_LABEL_PREFIX}<label> or {SOFTKEY_PREFIX}<bank>.<key> (hex)")
     return mapping
 
 
