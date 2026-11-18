@@ -18,7 +18,7 @@ from bridge.constants import (
     DO_TO_ALL, FADER_TOUCH_B, MOD_OPTION, MOD_SHIFT, PARAM_RESET, GLOBAL_AUTO_MODES, GLOBAL_LED_MIRROR, NAME_CELL, NUDGE_LEFT, PARAM_AUTOMATION,
     PARAM_FADER, PARAM_FADER_TOUCH, PARAM_FOCUS_TRACK, PARAM_MUTE, PARAM_PAN, PARAM_PAN_RIGHT, PARAM_PAN_RIGHT_TOUCH, PARAM_PAN_TEXT,
     PARAM_INPUT_MONITOR, PARAM_PAN_TOUCH, PARAM_REC_ENABLE, PARAM_SELECT, PARAM_SOLO, PARAM_TRACK_NAME, PARAM_TRACK_NUMBER, RENUMBER_REPAINT_S, SOLO_CLEAR, STRIP_KNOB_CELL,
-    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_INPUT_MONITOR, SWITCH_REC_ENABLE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_PLAY, TRANSPORT_REWIND,
+    STRIP_KNOB_LOWER, STRIP_KNOB_UPPER, SWITCH_AUTO_MODE, SWITCH_INPUT_MONITOR, SWITCH_REC_ENABLE, SWITCH_MUTE, SWITCH_SOLO, TRANSPORT_LOOP, TRANSPORT_PLAY, TRANSPORT_REWIND, TRANSPORT_STOP,
 )
 from bridge.dcmd.state import UnitState
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch
@@ -206,6 +206,40 @@ class Renumbering(BridgeCase):
         self.insert_track(6)
         self.assertEqual((self.led(F, 9, SWITCH_MUTE), self.led(F, 10, SWITCH_MUTE)), (0, 1))
         self.assertEqual(self.worker.units[F].texts[(10, NAME_CELL)], "Snare")
+
+
+class GestureSwitches(BridgeCase):
+    PLAY = (0x18, 0x06)
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bridge.gesture_map = {self.PLAY: {"double": "transport.stop", "hold": "transport.loop"}}
+        self.bridge.gestures.double_s, self.bridge.gestures.hold_s = 0.02, 0.05
+
+    def wait(self, seconds: float) -> None:
+        self.run_async(asyncio.sleep(seconds))
+
+    def transports(self) -> list[int]:
+        return [s[1] for s in self.surface.sent if s[0] == "transport"]
+
+    def test_single_press_fires_after_the_double_window(self):
+        self.press(M, *self.PLAY)
+        self.assertEqual(self.transports(), [])
+        self.wait(0.04)
+        self.assertEqual(self.transports(), [TRANSPORT_PLAY])
+
+    def test_double_press(self):
+        self.press(M, *self.PLAY)
+        self.press(M, *self.PLAY)
+        self.wait(0.04)
+        self.assertEqual(self.transports(), [TRANSPORT_STOP])
+
+    def test_hold_fires_once_and_release_adds_nothing(self):
+        self.console(Switch(M, *self.PLAY, True))
+        self.wait(0.07)
+        self.console(Switch(M, *self.PLAY, False))
+        self.wait(0.04)
+        self.assertEqual(self.transports(), [TRANSPORT_LOOP])
 
 
 class SoftKeysByLabel(BridgeCase):

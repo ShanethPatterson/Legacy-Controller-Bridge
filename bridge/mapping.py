@@ -31,6 +31,7 @@ SOFTKEY_PREFIX = "softkey."               # "softkey.<bank>.<key>", hex, e.g. "s
 SOFTKEY_LABEL_PREFIX = "softkey:"         # "softkey:<label>", the EuControl soft key with that label, e.g. "softkey:Save"
 HELD_ACTIONS = ("do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd")
 BANK_ACTIONS = ("bank.left", "bank.right", "nudge.left", "nudge.right")
+GESTURES = ("press", "double", "hold")
 ACTIONS = (*TRANSPORT_ACTIONS, *TRANSPORT_HOLD_ACTIONS, *AUTOMATION_ACTIONS, "automation.trim", "solo_clear",
            *HELD_ACTIONS, *BANK_ACTIONS)
 
@@ -84,25 +85,41 @@ def format_address(address: Address) -> str:
     return f"{address[0]:02x}/{address[1]:02x}"
 
 
-def load(path: str | Path | None) -> dict[Address, str]:
-    """Defaults, overridden by the user's file. Raises ValueError naming any unknown action or bad address."""
-    mapping = dict(DEFAULT_MAPPING)
-    if path is None:
-        return mapping
-    entries = json.loads(Path(path).read_text()).get("main_unit", {})
-    for key, action in entries.items():
+def _entries(path: str | Path) -> dict[Address, dict[str, str]]:
+    """The file's switches as {gesture: action}; a plain string is the press action."""
+    out = {}
+    for key, value in json.loads(Path(path).read_text()).get("main_unit", {}).items():
         try:
             address = parse_address(key)
         except ValueError:
             raise ValueError(f"{path}: bad switch address {key!r} (expected 'a/b' hex, e.g. '18/06')") from None
-        if action == NONE:
+        binding = value if isinstance(value, dict) else {"press": value}
+        for gesture, action in binding.items():
+            if gesture not in GESTURES:
+                raise ValueError(f"{path}: unknown gesture {gesture!r} for {key}; known: {', '.join(GESTURES)}")
+            if not (action == NONE or is_action(action)):
+                raise ValueError(f"{path}: unknown action {action!r} for {key}; known: {', '.join(ACTIONS)}, "
+                                 f"{SOFTKEY_LABEL_PREFIX}<label> or {SOFTKEY_PREFIX}<bank>.<key> (hex)")
+        out[address] = binding
+    return out
+
+
+def load(path: str | Path | None) -> dict[Address, str]:
+    """Press actions: the defaults, overridden by the user's file. Raises ValueError naming any bad entry."""
+    mapping = dict(DEFAULT_MAPPING)
+    for address, binding in (_entries(path) if path else {}).items():
+        if binding.get("press", NONE) == NONE:
             mapping.pop(address, None)
-        elif is_action(action):
-            mapping[address] = action
         else:
-            raise ValueError(f"{path}: unknown action {action!r} for {key}; known: {', '.join(ACTIONS)}, "
-                             f"{SOFTKEY_LABEL_PREFIX}<label> or {SOFTKEY_PREFIX}<bank>.<key> (hex)")
+            mapping[address] = binding["press"]
     return mapping
+
+
+def load_gestures(path: str | Path | None) -> dict[Address, dict[str, str]]:
+    """Double-press and hold actions from the user's file (none by default)."""
+    return {address: {g: a for g, a in binding.items() if g != "press" and a != NONE}
+            for address, binding in (_entries(path) if path else {}).items()
+            if any(g != "press" and a != NONE for g, a in binding.items())}
 
 
 DEFAULT_PREFS = {"bank_align": "left", "units": list(DEFAULT_UNITS)}

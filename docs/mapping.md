@@ -13,6 +13,9 @@ write.
 {"main_unit": {"18/06": "transport.play", "1f/00": "transport.stop", "10/2e": "none"}}
 ```
 
+- **Gestures:** a value may be an object instead of an action: `{"press": "transport.play", "double":
+  "transport.stop", "hold": "transport.loop"}`. Switches without `double` or `hold` act on the press itself; with
+  `double` the single press waits `DOUBLE_PRESS_S` (0.3 s) for a second one; `hold` fires after `HOLD_S` (0.6 s).
 - **Keys** are switch addresses `"a/b"` in hex. The console's switch test mode shows the same address as `rgn`/`id` in
   decimal, and `docs/dcommand-switch-map.md` lists every surveyed switch with its printed label.
 - **Values** are action names. `"none"` unassigns a default. An unknown action or a malformed address stops the bridge

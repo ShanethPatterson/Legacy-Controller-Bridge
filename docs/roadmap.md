@@ -57,7 +57,8 @@ bridge adds or changes. Status: ✅ done · 🔨 next · ⬜ planned · ⛔ bloc
 ## GUI app (SwiftUI, `docs/gui-app-plan.md`)
 - ⬜ One self-contained Swift app: UI and console engine in one (Python bridge = reference until ported)
 - ⬜ Console skeleton editor: zoom into sections, real printed labels, click a control to program it
-- ⬜ Per-control commands for single press, double press, press and hold; light commands; configurable metering
+- ✅ Per-control single press, double press, press and hold (main-unit switches, `bridge/gestures.py`)
+- ⬜ Light commands; configurable metering; gestures on strip-template switches
 - ⬜ Default profile = stock D-Command behavior + quality-of-life additions on top
 - ⬜ Custom fader layouts: any order, blank faders anywhere
 - ⬜ Layout pages: a layout spans several pages of strips; the console's page/bank buttons step through them

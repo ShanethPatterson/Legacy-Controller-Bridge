@@ -197,7 +197,7 @@ GRID_LABEL_LEAD, GRID_PAGE_KEY = 0x8F, 0x1A
 CONSOLE_SOFTKEYS = 24                  # 1f/00-1f/17 (labelled Management/Edit/Mem-MIDI/Prefs/Automation categories)
 CONSOLE_FUNC_KEYS = range(0x18, 0x1E)  # 1f/18-1f/1d, the six Func soft keys
 SOFTKEY_PANEL = 0x1F
-TRANSPORT_LOOP = 0x06                 # iPad loop button (E11 15:09:22-30); loop PLAYBACK vs record is HYPOTHESIS
+TRANSPORT_LOOP = 0x06                 # Loop Playback: iPad loop button (E11) and Options > Loop Playback state (P2)
 SELECT_TAP_VALUE = {PARAM_SELECT: 0}                              # iPad sent select with value 0
 # Surface messages that are user actions, stripped from replayed captures (fader, touch, mute, solo,
 # select, pan, pan touch, reset) and 0x8d knob kinds (touch, push, value, select, in).
@@ -251,6 +251,8 @@ STATUS_REFRESH_S = 1.0
 READOUT_HOLD_S = 0.5                   # keep a value readout this long after release, then the name
 EXPLICIT_MUTE_WINDOW_S = 1.0           # a mute change this soon after a console mute press counts as explicit
 SYNC_REFRESH_S = 1.0                  # full repaint of every strip from EuControl's state (bridge/strips.py)
+DOUBLE_PRESS_S = 0.3                  # second press within this = double press (switches that map one)
+HOLD_S = 0.6                          # held this long = press and hold (switches that map one)
 RENUMBER_REPAINT_S = 0.2              # one repaint after a burst of track renumbers (a track inserted or moved in PT)
 REPAINT_AFTER_CLAIM_S = 1.0            # repaint everything this long after a claim (displays may clear post-claim)
 

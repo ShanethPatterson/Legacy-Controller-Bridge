@@ -24,6 +24,7 @@ from bridge.constants import (
 from bridge.dcmd.surface import EncoderTurn, FaderMove, Switch, is_fader_touch, is_knob
 from bridge.dcmd.worker import ConsoleWorker
 from bridge.encoders import StripEncoders
+from bridge.gestures import Gestures
 from bridge.hardware import Hardware
 from bridge.eucon.server import Surface
 from bridge.mapping import (
@@ -46,11 +47,14 @@ SYNC_EVERY_TICKS = max(1, round(SYNC_REFRESH_S / BLINK_HALF_PERIOD_S))
 
 class Bridge:
     def __init__(self, loop: asyncio.AbstractEventLoop, surface: Surface, mapping: dict[Address, str] | None = None,
-                 prefs: dict[str, str] | None = None, hardware: Hardware | None = None):
+                 prefs: dict[str, str] | None = None, hardware: Hardware | None = None,
+                 gestures: dict[Address, dict[str, str]] | None = None):
         self.loop = loop
         self.hw = hardware or Hardware()
         self.surface = surface
         self.mapping = DEFAULT_MAPPING if mapping is None else mapping   # main-unit switch -> action (bridge/mapping.py)
+        self.gesture_map = gestures or {}                                # switch -> {"double" | "hold": action}
+        self.gestures = Gestures(loop, self.fire_gesture)
         self.prefs = DEFAULT_PREFS if prefs is None else prefs
         self.transport_leds = {TRANSPORT_ACTIONS.get(act, TRANSPORT_HOLD_ACTIONS.get(act)): address
                                for address, act in self.mapping.items() if act.startswith("transport.")}
@@ -212,21 +216,37 @@ class Bridge:
 
     async def main_switch(self, event: Switch) -> bool:
         """A main-unit switch with an action in the mapping (transport, automation, Solo Clear, bank, held keys)."""
-        action = self.mapping.get((event.a, event.b))
-        if action is None:
+        address = (event.a, event.b)
+        if extra := self.gesture_map.get(address):
+            self.gestures.feed(address, event.pressed, set(extra))
+            return True
+        if (action := self.mapping.get(address)) is None:
             return False
+        await self.run_action(action, event.pressed, address)
+        return True
+
+    def fire_gesture(self, address: Address, gesture: str) -> None:
+        action = self.mapping.get(address) if gesture == "press" else self.gesture_map[address].get(gesture)
+        if action:
+            self.loop.create_task(self.tap(action, address))
+
+    async def tap(self, action: str, address: Address) -> None:
+        await self.run_action(action, True, address)
+        await self.run_action(action, False, address)
+
+    async def run_action(self, action: str, pressed: bool, address: Address) -> None:
         if action in HELD_ACTIONS:
-            (self.held.add if event.pressed else self.held.discard)(action)
+            (self.held.add if pressed else self.held.discard)(action)
         elif (softkey := self.softkey_for(action)) is not None:     # EuControl soft key: press and release
             if self.surface.ready.is_set():
-                await self.surface.send_softkey(*softkey, event.pressed)
+                await self.surface.send_softkey(*softkey, pressed)
         elif action in TRANSPORT_HOLD_ACTIONS:                      # Rewind / FF run while held
             if self.surface.ready.is_set():
-                await self.surface.send_transport(TRANSPORT_HOLD_ACTIONS[action], int(event.pressed))
-        elif not event.pressed:
+                await self.surface.send_transport(TRANSPORT_HOLD_ACTIONS[action], int(pressed))
+        elif not pressed:
             pass
         elif action in BANK_STEPS or action in NUDGE_STEPS:
-            self.flash(event.unit, (event.a, event.b))
+            self.flash(self.hw.main, address)
             self.bank(BANK_STEPS[action] * len(self.hw.strips) if action in BANK_STEPS else NUDGE_STEPS[action])
         elif not self.surface.ready.is_set():
             pass
@@ -237,7 +257,6 @@ class Bridge:
         elif action == "solo_clear":
             for obj in sorted(self.mutes.soloed):
                 await self.surface.send_control(obj, PARAM_SOLO, 1, CONTROL_FLAGS_TAP[PARAM_SOLO])
-        return True
 
     # --- EuControl soft keys by label: press the key showing that label, light the switch while the key is lit ---
     def softkey_for(self, action: str) -> tuple[int, int] | None:

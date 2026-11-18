@@ -34,6 +34,14 @@ class Mapping(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bad switch address 'x'"):
             mapping.load(write({"x": "transport.play"}))
 
+    def test_gestures(self):
+        path = write({"18/06": {"press": "transport.play", "double": "transport.stop", "hold": "none"},
+                      "1f/00": "solo_clear"})
+        self.assertEqual(mapping.load(path)[(0x18, 0x06)], "transport.play")
+        self.assertEqual(mapping.load_gestures(path), {(0x18, 0x06): {"double": "transport.stop"}})
+        with self.assertRaisesRegex(ValueError, "unknown gesture 'triple'"):
+            mapping.load(write({"18/06": {"triple": "transport.play"}}))
+
     def test_softkey_actions(self):
         self.assertEqual(mapping.parse_softkey("softkey.02.0e"), (2, 0x0E))
         self.assertIsNone(mapping.parse_softkey("softkey.zz"))
