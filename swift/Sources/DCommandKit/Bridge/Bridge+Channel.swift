@@ -40,6 +40,13 @@ extension Bridge {
         }
     }
 
+    /// The upper encoder's Sel pushes the knob (opens an insert, steps into a send), B/M/P taps In (bypass, mute).
+    func channelSwitch(_ slot: Int, _ b: UInt8) {
+        onChannelPage { [unowned self] in sections.tap(b == encoderSelUpper ? knobKindPush : knobKindIn, knobGroup, UInt8(slot)) }
+    }
+
+    func channelBack() { onChannelPage { [unowned self] in sections.tap(knobKindBack, knobGroup, 0) } }
+
     /// Repaint one channel knob while its page is the one shown (another page's labels are not this knob's).
     func channelUpdated(_ slot: Int) {
         let strips = channelStrips()

@@ -378,6 +378,25 @@ struct Live {
         rig.on { $0.surface.sendTransport(0) }
     }
 
+    /// Channel mode navigation: Sel on the IVORY5 strip opens it, Back returns to the slot list. Read-only.
+    @Test func channelModeOpensInsert() {
+        focus("Audio 16")
+        rig.on { $0.toggleChannel(pageInserts) }
+        Thread.sleep(forTimeInterval: 1)
+        func cells() -> [String] { rig.on { b in b.channelStrips().map { rig.units[$0.unit]!.texts[Address(UInt8($0.index), stripKnobCell[stripKnobUpper]!)] ?? "" } } }
+        guard let strip = rig.on({ $0.channelStrips() }).dropFirst(5).first else { Issue.record("no main unit"); return }
+        rig.press(strip.unit, UInt8(strip.index), encoderSelUpper)
+        Thread.sleep(forTimeInterval: 1)
+        let opened = cells()
+        rig.on { $0.channelBack() }
+        Thread.sleep(forTimeInterval: 1)
+        let back = cells()
+        Log.write(.info, "live", "opened: \(opened) back: \(back)")
+        #expect(opened.contains("Lo_gai") || opened.contains { $0.lowercased().contains("lo") })
+        #expect(back.first?.hasPrefix("a") == true)
+        rig.on { $0.toggleChannel(pageInserts) }
+    }
+
     /// Puts Audio 1's fader back at unity (an earlier run's restore went without touch and did not stick).
     @Test func restoreAudio1Unity() {
         let obj = rig.on { b in b.names.first { $0.value == "Audio 1" }!.key }

@@ -47,6 +47,10 @@ extension Bridge {
     private func stripSwitch(_ event: Event) {
         guard case .switch(let unit, let a, let b, let pressed) = event else { return }
         let strip = Strip(unit, Int(a))
+        if [encoderSelUpper, encoderBMPUpper].contains(b), let slot = channelSlot(strip, stripKnobUpper) {
+            if pressed { channelSwitch(slot, b) }
+            return
+        }
         if b == faderTouchB && Int(a) < hw.stripsOn(unit) {
             if pressed { touched.insert(strip) } else { touched.remove(strip) }
             if let slot = sendsSlot(strip) { return sendsTouch(slot, pressed) }
@@ -163,6 +167,8 @@ extension Bridge {
         case .channel(let page):
             toggleChannel(page)
             mainLED(address, channelPage == page)
+        case .channelBack:
+            channelBack()
         case .layoutMenu:                                        // on, next six layouts, …, off
             let pages = (profile.layouts.count + consoleFuncKeys.count - 1) / consoleFuncKeys.count
             layoutMenuPage = layoutMenuPage.map { $0 + 1 < pages ? $0 + 1 : nil } ?? (pages > 0 ? 0 : nil)
