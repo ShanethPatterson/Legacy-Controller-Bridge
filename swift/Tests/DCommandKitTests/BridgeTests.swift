@@ -348,7 +348,8 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         for unit in [F, M] {
             let st = h.units[unit]!, py = python[unit]!
             #expect(Dictionary(uniqueKeysWithValues: st.faders.map { (String($0.key), $0.value) }) == py["faders"] as! [String: Int], "\(unit) faders")
-            let leds = st.leds.filter { !doToNames.values.contains($0.key) }                // Do To LEDs: Swift only
+            let swiftOnlyLEDs = Set(doToNames.values).union([0x07, 0x0E].map { Address(transportPanel, $0) })   // Do To, Record, RTZ
+            let leds = st.leds.filter { !swiftOnlyLEDs.contains($0.key) }
             #expect(Dictionary(uniqueKeysWithValues: leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
             let texts = st.texts.filter { !swiftOnlyCells.contains($0.key) }              // Python froze before these
             #expect(Dictionary(uniqueKeysWithValues: texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
@@ -664,5 +665,24 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(h.controls(paramFader).isEmpty)
         h.bridge.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: false))
         #expect(h.units[F]!.faders[0] == euconToDcmd(750))
+    }
+}
+
+@Suite struct TransportRecord {
+    @Test func recordSendsButtonZeroAndItsLEDFollowsEuControlsFlash() {   // iPad capture 2026-12-01 12:50:05
+        let h = Harness()
+        let record = Address(transportPanel, 0x07)
+        h.press(M, record.a, record.b)
+        #expect(h.sent.contains([transportLead, transportKind, transportRecord, transportCommand, 0, 0, 0, 1]))
+        for (value, lit) in [(1, 1), (0, 0)] {                             // EuControl flashes it while armed
+            h.surface.feed([transportLead, transportKind, transportRecord, transportState, 0, 0, 0, UInt8(value)])
+            #expect(h.led(M, record.a, record.b) == lit)
+        }
+    }
+
+    @Test func rtzSendsGoToStart() {                                       // iPad 12:50:21, "go to start"
+        let h = Harness()
+        h.press(M, transportPanel, 0x0E)
+        #expect(h.sent.contains([transportLead, transportKind, transportGoToStart, transportCommand, 0, 0, 0, 1]))
     }
 }

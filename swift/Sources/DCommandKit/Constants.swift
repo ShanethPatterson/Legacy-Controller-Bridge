@@ -178,6 +178,8 @@ public let selectAddValue: Int32 = 1, selectRangeValue: Int32 = 2   // add/remov
 public let autoOff = 0x00, autoRead = 0x01, autoTouch = 0x02, autoLatch = 0x04, autoWrite = 0x0C   // E11
 public let autoTouchLatch = 0x08, autoTrimBit = 0x20
 public let autoCycle = [autoRead, autoTouch, autoLatch, autoWrite, autoOff]   // the strip auto switch steps these
+public let transportGoToStart: UInt8 = 0x05       // RTZ; one-shot, no state reply (iPad 2026-12-01)
+public let transportRecord: UInt8 = 0x00         // armed: EuControl flashes its state 1/0 (iPad 2026-12-01)
 public let transportPlay: UInt8 = 0x01, transportStop: UInt8 = 0x02, transportFF: UInt8 = 0x03
 public let transportRewind: UInt8 = 0x04, transportLoop: UInt8 = 0x06   // 06 = Loop Playback (E11, P2)
 
@@ -196,7 +198,9 @@ public let ledOff = 0, ledOn = 1
 
 // MARK: - D-Command main-unit switches (LED at the same address)
 public let consoleTransport: [Address: UInt8] = [Address(0x18, 0x06): transportPlay, Address(0x18, 0x05): transportStop,
-                                                 Address(0x18, 0x1D): transportLoop]
+                                                 Address(0x18, 0x1D): transportLoop,
+                                                 Address(0x18, 0x07): transportRecord,
+                                                 Address(0x18, 0x0E): transportGoToStart]
 public let consoleTransportHold: [Address: UInt8] = [Address(0x18, 0x03): transportRewind, Address(0x18, 0x04): transportFF]
 public let globalAutoModes: [Address: Int] = [Address(0x10, 0x3B): autoWrite, Address(0x10, 0x3D): autoTouch,
                                               Address(0x10, 0x3E): autoRead, Address(0x10, 0x3F): autoLatch,

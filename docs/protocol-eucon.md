@@ -229,6 +229,8 @@ Replaying a recorded subscription names the recording's object ids. They matched
 | Play | `00 06 01 00 00000001` | CONFIRMED (15:09:13.9) |
 | Stop | `00 06 02 00 00000001` | CONFIRMED (15:09:17.9) |
 | Loop button | `00 06 06 00 00000001`, one per press | CONFIRMED that the loop presses send it (15:09:22–30). EuControl's state `00 06 06 01 [0/1]` follows Options > Loop Playback (P2, both toggles), so 06 = **Loop Playback** CONFIRMED |
+| Record button | `00 06 00 00 00000001`, one per press; EuControl's state `00 06 00 01 [0/1]` alternates about every 0.27–0.5 s while armed (EuControl does the flashing) | CONFIRMED (`ipadctl_2026-12-01.pcap`, press 12:50:05.603) |
+| Go to Start (RTZ) | `00 06 05 00 00000001`, one per press, no state reply | CONFIRMED (iPad 12:50:21 ×2, user: "go to start") |
 | Record enable (track) | `82 000002 [obj] 0000000f 00000001` (tap) | CONFIRMED (obj 0x37 = track 2, 15:09:42 and 15:09:47) |
 | Input monitor | `82 000003 [obj] 00000013 00000001` (tap) | CONFIRMED (15:09:49 on, 15:09:52 off) |
 | Automation mode | `82 110110 [obj] 00000014 [mode]`: Off 0x00, Read 0x01, Touch 0x02, Latch 0x04, Touch/Latch 0x08, Write 0x0c, Trim bit 0x20 (Read+Trim 0x21) | CONFIRMED order (15:10:03–15:10:22). The first send used flags `000110`; Write = 0x0c by sequence position only |
