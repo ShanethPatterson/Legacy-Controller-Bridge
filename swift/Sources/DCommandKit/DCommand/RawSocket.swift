@@ -81,9 +81,16 @@ public final class RawSocket: FrameIO {
     }
 
     private static func ioctl<T>(_ fd: Int32, _ request: UInt, _ value: inout T) throws {
-        guard withUnsafeMutablePointer(to: &value, { Darwin.ioctl(fd, request, $0) }) == 0 else {
-            throw SystemError(call: "ioctl \(String(request, radix: 16))", code: errno)
-        }
+        try check(withUnsafeMutablePointer(to: &value) { Darwin.ioctl(fd, request, $0) }, request)
+    }
+
+    // An Array must pass its element storage: the generic version would hand the kernel the Array struct itself.
+    private static func ioctl(_ fd: Int32, _ request: UInt, _ bytes: inout Bytes) throws {
+        try check(bytes.withUnsafeMutableBytes { Darwin.ioctl(fd, request, $0.baseAddress!) }, request)
+    }
+
+    private static func check(_ result: Int32, _ request: UInt) throws {
+        guard result == 0 else { throw SystemError(call: "ioctl \(String(request, radix: 16))", code: errno) }
     }
 }
 
