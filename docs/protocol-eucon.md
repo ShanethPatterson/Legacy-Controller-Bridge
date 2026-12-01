@@ -200,6 +200,7 @@ confirmed D-Command fader 1 → PT and PT → motor).
 | Make Active | the track returns under a **new** object id (0x22 → 0x23) | CONFIRMED (P2) |
 | Folder open/closed | param **80** on the folder track: state 1 open / 0 closed; the surface taps it (`82 … [folder] 00000050 00000001`) to toggle | CONFIRMED (I2: PT close 11:37:31; iPad open 11:37:58, close 11:38:05) |
 | Closed folder's members | their param 30 becomes **empty** text, tracks below renumber up; members also change p81 2 → 3 and p31 0 → 1 (meaning HYPOTHESIS: hidden/in closed folder). They stay in the track list. Opening restores the numbers | CONFIRMED (I2) |
+| p81 on every track | **1** top-level, **2** member of an open folder, **3** member of a closed folder. A folder's members are the tracks right after it with p81 ≠ 1 (not "tracks that carry p81": every track does) | CONFIRMED (2026-12-01 dump74: Audio 1–24, folder, Aux, Master, VCA, MIDI, Inst = 1; folder members = 3 while closed) |
 | p62 | 2 on the folder and its two stereo members, 1 on most tracks, 0 on two objects; HYPOTHESIS: channel width (stereo = 2) | HYPOTHESIS |
 | Rename from the surface | the surface sends `86 00 00 04 [obj] 00000008 [len] [strlen] [name]` (track name text, param 8) | CONFIRMED shape (I2 11:37:19.8, user renamed the folder on the iPad) |
 | `83 00 [p] 00 [obj] [u32]` | per-object state; p 07 went 0 → 1 for the new track and to 0 at delete/inactive, p 0b to 0 | shape CONFIRMED, meaning HYPOTHESIS |

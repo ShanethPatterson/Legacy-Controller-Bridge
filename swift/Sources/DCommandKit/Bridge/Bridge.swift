@@ -23,10 +23,14 @@ public final class Bridge: @unchecked Sendable {
 
     // Local state
     var touched = Set<Strip>()
-    var held = Set<String>()                            // held actions: modifiers, Do to All/Selected
+    var resetStrips = Set<Strip>()                      // Option + touch reset: console moves ignored until release
+    var held = Set<String>()                            // held modifiers
+    var doTo: [String: DoToMode] = [:]                  // Do to All / Selected (Bridge+DoTo)
+    var doToSwallowRelease = Set<String>()
     var bankOffset = 0                                  // tracks scrolled off the left edge
     var layout: [UInt32?]?                              // explicit strip -> object (nil = blank): a layout or folder spill
     var activeLayout: Int?                              // the recalled custom layout (1-based), if any
+    var spillOpenedFolder: UInt32?                      // closed folder a spill opened: closed again on return
     var layoutPage = 0                                  // its page while longer than the surface
     /// The bridge changed its own profile (a layout stored from the console): the app keeps its copy current.
     public var onProfileChange: (Profile) -> Void = { _ in }

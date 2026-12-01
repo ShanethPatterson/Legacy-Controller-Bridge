@@ -165,7 +165,8 @@ public let paramTrackType: UInt32 = 50        // L1 2026-11-18, HYPOTHESIS stron
 public let trackTypes: [String: Int] = ["audio": 1, "midi": 2, "instrument": 3, "master": 5, "aux": 6, "vca": 8, "folder": 13]
 public let paramGroupColor: UInt32 = 29       // the track's group colour (L1 16:37, CONFIRMED with the user)
 public let noGroupColor = Int(Int32(bitPattern: 0xFF6C6C6C))   // param 29 of a track in no group
-public let paramFolderMember: UInt32 = 81     // only folder members carry it (I2); HYPOTHESIS: run after the folder
+public let paramFolderMember: UInt32 = 81     // every track: 1 top level, 2 in an open folder, 3 in a closed one
+public let folderTopLevel: Int32 = 1           //   (2026-12-01 dump74 + I2); members run right after their folder
 public let paramReset: UInt32 = 89            // reset the touched control to its default (E5: fader -> 750)
 public let controlFlagsTap: [UInt32: Bytes] = [paramMute: Bytes(hex: "000001"), paramSolo: Bytes(hex: "000000"),
                                                paramSelect: Bytes(hex: "000003"), paramRecEnable: Bytes(hex: "000002"),

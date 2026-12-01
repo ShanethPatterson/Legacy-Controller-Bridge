@@ -11,6 +11,7 @@ extension Bridge {
         case .fader(let unit, let index, let position):
             // The motor returns to its last target on release, so follow the hand like PT does (S7 echo).
             let strip = Strip(unit, index)
+            if resetStrips.contains(strip) { return }               // the hand would undo an Option + touch reset
             command(unit) { $0.setFader(index, position) }
             if let slot = sendsSlot(strip) { return sendsMove(slot, position) }
             guard let obj = objectFor(strip), surface.ready else { return }
@@ -55,11 +56,14 @@ extension Bridge {
             if pressed { touched.insert(strip) } else { touched.remove(strip) }
             if let slot = sendsSlot(strip) { return sendsTouch(slot, pressed) }
             guard let obj = objectFor(strip) else { return }
+            if !pressed && resetStrips.remove(strip) != nil { update(obj, paintFader) }   // motor to the reset value
             if pressed { update(obj, paintName) } else { after(readoutHoldS) { [unowned self] in update(obj, paintName) } }
             guard surface.ready else { return }
             surface.sendControl(obj, paramFaderTouch, pressed ? 1 : 0)
             if pressed && held.contains("modifier.option") {        // Option + touch: fader to 0 dB (E5 reset)
                 surface.sendControl(obj, paramReset, 0, flags: controlFlagsZero)
+                resetStrips.insert(strip)
+                Log.write(.info, "bridge", "Option + touch: reset \(names[obj] ?? "?") to 0 dB")
             }
         } else if Int(a) < hw.stripsOn(unit), let binding = profile.strip[b] {
             if binding.usesGestures {
@@ -78,7 +82,7 @@ extension Bridge {
     func stripAction(_ action: Action, _ strip: Strip) {
         guard case .track(let track) = action else { return tap(action, Address(UInt8(strip.index), 0)) }
         if track == .sendsOnFaders, let current = sendsObj { return toggleSends(current) }   // from any strip: back
-        if [.folderSpill, .groupSpill].contains(track), layout != nil, activeLayout == nil { return setLayout(nil) }   // end the spill
+        if [.folderSpill, .groupSpill].contains(track), layout != nil, activeLayout == nil { return endSpill() }
         guard let obj = objectFor(strip), surface.ready else { return }
         switch track {
         case .sendsOnFaders: toggleSends(obj)
@@ -96,7 +100,7 @@ extension Bridge {
     /// Tap one track's switch, or with Do to All/Selected (Option, Option+Shift) set every target track to the state
     /// the pressed track is toggling to.
     private func tapStripSwitch(_ obj: UInt32, _ param: UInt32) {
-        let scope = gangParams.contains(param) ? self.scope() : nil
+        let scope = gangParams.contains(param) ? takeScope() : nil
         let wanted = (controls[obj]?[param] ?? 0) == 0
         for o in scope.map(scopeObjects) ?? [obj] where o == obj || ((controls[o]?[param] ?? 0) != 0) != wanted {
             surface.sendControl(o, param, param == paramSelect ? selectValue() : 1, flags: controlFlagsTap[param]!)
@@ -111,9 +115,16 @@ extension Bridge {
     /// "all", "selected" or nil, from Do to All/Selected or the Pro Tools Option / Option+Shift convention.
     func scope() -> String? {
         let option = held.contains("modifier.option"), shift = held.contains("modifier.shift")
-        if held.contains("do_to_all") || (option && !shift) { return "all" }
-        if held.contains("do_to_selected") || (option && shift) { return "selected" }
+        if doTo["do_to_all"] != nil || (option && !shift) { return "all" }
+        if doTo["do_to_selected"] != nil || (option && shift) { return "selected" }
         return nil
+    }
+
+    /// The scope for an operation about to run: spends a single-pressed Do To.
+    func takeScope() -> String? {
+        let scope = scope()
+        if scope != nil { doToUsed() }
+        return scope
     }
 
     func scopeObjects(_ scope: String) -> [UInt32] {
@@ -148,6 +159,8 @@ extension Bridge {
 
     func runAction(_ action: Action, pressed: Bool, address: Address) {
         switch action {
+        case .held(let name) where doToNames[name] != nil:
+            doToSwitch(name, pressed: pressed)
         case .held(let name):
             if pressed { held.insert(name) } else { held.remove(name) }
         case .softkey, .softkeyLabel:                            // EuControl soft key: press and release
@@ -262,7 +275,7 @@ extension Bridge {
 
     /// A global auto-mode switch (mode) or the Trim switch (nil): the selected tracks, or all with Do to All/Option.
     private func globalAutoMode(_ mode: Int?) {
-        for obj in scopeObjects(scope() == "all" ? "all" : "selected") {
+        for obj in scopeObjects(takeScope() == "all" ? "all" : "selected") {
             let current = autoMode(obj)
             setAuto(obj, mode.map { $0 | (current & autoTrimBit) } ?? current ^ autoTrimBit)
         }

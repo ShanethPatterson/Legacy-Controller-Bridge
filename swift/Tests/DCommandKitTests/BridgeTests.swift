@@ -268,6 +268,28 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         h.press(M, 0, switchSelect)
         #expect(h.bridge.objectFor(Strip(F, 9)) == obj(10))
     }
+
+    @Test func spillStopsAtTheFirstTopLevelTrack() {                     // every track carries p81: 1 = top level
+        let h = Harness()
+        for t in 1...tracks { h.eucon(obj(t), paramFolderMember, folderTopLevel) }
+        h.eucon(obj(10), paramFolderOpen, 1)
+        for t in [11, 12] { h.eucon(obj(t), paramFolderMember, 2) }
+        h.press(F, 9, switchSelect)
+        h.press(F, 9, switchSelect)
+        #expect((4...7).map { h.bridge.objectFor(Strip(M, $0)) } == [nil, obj(10), obj(11), obj(12)])
+    }
+
+    @Test func aFolderTheSpillOpenedClosesOnReturn() {
+        let h = Harness()
+        h.press(F, 9, switchSelect)
+        h.press(F, 9, switchSelect)                                        // closed folder: the spill opens it
+        #expect(h.controls(paramFolderOpen) == [[obj(10), 1]])
+        for t in [11, 12] { h.eucon(obj(t), paramFolderMember, 2) }
+        h.clock.advance(1)
+        h.press(M, 0, switchSelect)
+        h.press(M, 0, switchSelect)
+        #expect(h.controls(paramFolderOpen) == [[obj(10), 1], [obj(10), 1]])   // a second tap closes it
+    }
 }
 
 @Suite struct SoftKeysByLabel {
@@ -326,7 +348,8 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         for unit in [F, M] {
             let st = h.units[unit]!, py = python[unit]!
             #expect(Dictionary(uniqueKeysWithValues: st.faders.map { (String($0.key), $0.value) }) == py["faders"] as! [String: Int], "\(unit) faders")
-            #expect(Dictionary(uniqueKeysWithValues: st.leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
+            let leds = st.leds.filter { !doToNames.values.contains($0.key) }                // Do To LEDs: Swift only
+            #expect(Dictionary(uniqueKeysWithValues: leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
             let texts = st.texts.filter { !swiftOnlyCells.contains($0.key) }              // Python froze before these
             #expect(Dictionary(uniqueKeysWithValues: texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
             let meters = Dictionary(uniqueKeysWithValues: st.meters.map { (String($0.key), [$0.value.0, 0, $0.value.2, 0].map(Int.init)) })   // peak hold: Swift only
@@ -564,5 +587,82 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         #expect(shown == [obj(19), obj(17), obj(18), obj(20)])
         h.press(M, 2, switchSolo)                                          // again: back
         #expect(h.bridge.layout == nil)
+    }
+}
+
+/// D-Command Guide p.46: a single press applies to the next operation, held to every one while held, a double press
+/// latches (flashing) until pressed again.
+@Suite struct DoToAll {
+    private func muteCount(_ h: Harness) -> Int {
+        h.sent.removeAll()
+        h.press(F, 0, switchMute)
+        return h.controls(paramMute).count
+    }
+    private func hold(_ h: Harness, _ pressed: Bool) {
+        h.bridge.fromConsole(.switch(unit: M, a: doToAll.a, b: doToAll.b, pressed: pressed))
+    }
+
+    @Test func singlePressAppliesToTheNextOperationOnly() {
+        let h = Harness()
+        h.press(M, doToAll.a, doToAll.b)
+        #expect(h.led(M, doToAll.a, doToAll.b) == 1)
+        #expect(muteCount(h) == tracks)
+        #expect(h.led(M, doToAll.a, doToAll.b) == 0)
+        #expect(muteCount(h) == 1)
+    }
+
+    @Test func heldAppliesWhileHeldAndNothingAfter() {
+        let h = Harness()
+        hold(h, true)
+        #expect(muteCount(h) == tracks && muteCount(h) == tracks)
+        hold(h, false)
+        #expect(muteCount(h) == 1)
+    }
+
+    @Test func doublePressLatchesAndFlashesUntilPressedAgain() {
+        let h = Harness()
+        nonisolated(unsafe) var t = 0.0
+        h.bridge.now = { t }
+        h.press(M, doToAll.a, doToAll.b)
+        t = doublePressS / 2
+        h.press(M, doToAll.a, doToAll.b)
+        #expect(muteCount(h) == tracks && muteCount(h) == tracks)
+        let lit = [h.led(M, doToAll.a, doToAll.b)]
+        h.bridge.tick()
+        #expect(lit + [h.led(M, doToAll.a, doToAll.b)] == [1, 0] || lit + [h.led(M, doToAll.a, doToAll.b)] == [0, 1])
+        t = 5
+        h.press(M, doToAll.a, doToAll.b)
+        #expect(muteCount(h) == 1 && h.led(M, doToAll.a, doToAll.b) == 0)
+    }
+
+    @Test func aSlowSecondPressCancelsTheSinglePress() {
+        let h = Harness()
+        nonisolated(unsafe) var t = 0.0
+        h.bridge.now = { t }
+        h.press(M, doToAll.a, doToAll.b)
+        t = doublePressS * 2
+        h.press(M, doToAll.a, doToAll.b)
+        #expect(muteCount(h) == 1)
+    }
+}
+
+@Suite struct OptionTouch {
+    @Test func optionHeldThenTouchResetsTheFader() {       // D-Command Guide p.47: Option + touch = 0 dB
+        let h = Harness()
+        h.bridge.fromConsole(.switch(unit: M, a: modOption.a, b: modOption.b, pressed: true))
+        h.bridge.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: true))
+        #expect(h.controls(paramReset) == [[obj(1), 0]])
+    }
+
+    @Test func theHeldFaderDoesNotUndoTheResetAndDrivesToItOnRelease() {
+        let h = Harness()
+        h.eucon(obj(1), paramFader, 401)
+        h.bridge.fromConsole(.switch(unit: M, a: modOption.a, b: modOption.b, pressed: true))
+        h.bridge.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: true))
+        h.eucon(obj(1), paramFader, 750)                                   // EuControl applies the reset
+        h.bridge.fromConsole(.fader(unit: F, strip: 0, position: euconToDcmd(401)))   // the hand still holds it at 401
+        #expect(h.controls(paramFader).isEmpty)
+        h.bridge.fromConsole(.switch(unit: F, a: 0, b: faderTouchB, pressed: false))
+        #expect(h.units[F]!.faders[0] == euconToDcmd(750))
     }
 }

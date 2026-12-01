@@ -65,13 +65,25 @@ extension Bridge {
         guard (controls[folder]?[paramFolderOpen] ?? 0) != 0 else {
             surface.sendControl(folder, paramFolderOpen, 1, flags: controlFlagsZero)
             controls[folder, default: [:]][paramFolderOpen] = 1
+            spillOpenedFolder = folder
             return after(folderOpenWaitS) { [unowned self] in folderSpill(folder) }
         }
         guard let track = trackFor(folder) else { return }
         var members: [UInt32] = []
-        while let o = surface.trackObjects[track + members.count + 1], controls[o]?[paramFolderMember] != nil { members.append(o) }
+        while let o = surface.trackObjects[track + members.count + 1], let level = controls[o]?[paramFolderMember], level != Int(folderTopLevel) {
+            members.append(o)
+        }
         guard !members.isEmpty else { return Log.write(.info, "bridge", "folder spill: track \(track) has no folder members") }
         spill(folder, members)
+    }
+
+    /// Back from a spill to the bank; a folder the spill had to open is closed again (param 80 taps toggle).
+    func endSpill() {
+        if let folder = spillOpenedFolder, (controls[folder]?[paramFolderOpen] ?? 0) != 0 {
+            surface.sendControl(folder, paramFolderOpen, 1, flags: controlFlagsZero)
+        }
+        spillOpenedFolder = nil
+        setLayout(nil)
     }
 
     /// A VCA and the tracks it controls: EuControl's Mix page lists them by name while the VCA is focused (L1).

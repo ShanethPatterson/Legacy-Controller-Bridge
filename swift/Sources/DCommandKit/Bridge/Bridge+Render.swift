@@ -116,6 +116,7 @@ extension Bridge {
     func mainLEDs() {
         let anySolo = !mutes.soloed.isEmpty                    // Solo Clear lights while anything is soloed
         mainLED(soloClear, anySolo)
+        doToLEDs()
         let faderLEDsTaken = status != nil || sendsObj != nil  // idle and sends-on-faders light the Custom Fader LEDs
         for (address, binding) in profile.main where !(faderLEDsTaken && customFaderLEDs.contains(address)) {
             if case .layout(let n)? = binding.actions[.press] { mainLED(address, activeLayout == n) }   // lit while shown
@@ -145,7 +146,7 @@ extension Bridge {
     /// full repaint every syncRefreshS.
     public func tick() {
         ticks += 1
-        let blinking = !mutes.soloed.isEmpty || writing()
+        let blinking = !mutes.soloed.isEmpty || writing() || doToLatched
         blinkOn = blinking ? !blinkOn : true
         if ticks % syncEveryTicks == 0 && status == nil {
             paintAll()
