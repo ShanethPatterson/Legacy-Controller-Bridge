@@ -6,3 +6,10 @@ captures/*
 !captures/README.md
 docs/*.pdf
 .build/
+
+# Photos stay local (webcam evidence is cited by description in the docs)
+*.jpg
+*.jpeg
+*.png
+*.heic
+docs/img/

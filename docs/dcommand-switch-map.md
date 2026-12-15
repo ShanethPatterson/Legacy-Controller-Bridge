@@ -376,7 +376,7 @@ plug-in Sel/Link/Bypass mode switch: `1a/14` CONFIRMED (test mode rgn 26 id 20).
 ## LED = switch address, webcam check 2026-11-16 ~16:38
 
 The main unit was claimed with all LEDs off, then each panel's swept switch addresses were lit as one group (one-off probe,
-photos in `docs/img/led_groups_*.jpg`). In every panel in camera view, the LEDs at those addresses lit on that panel:
+webcam photos). In every panel in camera view, the LEDs at those addresses lit on that panel:
 global upper, global lower (Custom Faders + Auto Mode, red mode LEDs), Assign, DYN and EQ switch grids (plus the yellow In
 LEDs), transport/Audition (red Master Record) and soft keys. **CONFIRMED for those panels: a switch's LED is at the switch's
 address.** Out of view, so inconclusive: main-unit strip mode buttons (top edge), Management/Window, Timeline/Zoom/Modifiers.

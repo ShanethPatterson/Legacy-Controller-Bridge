@@ -65,8 +65,9 @@ with `--dump`, then:
   follow the focused track.
 - **Global:** Play/Stop, Rew/FF (hold), main counter (bars|beats), automation mode switches (+ Do To All held), Solo Clear.
 
-Full status: `docs/feature-checklist.md`. Not done yet: Sends/Inserts encoder modes, modifiers, transport Record/RTZ/End/Loop,
-Flip, Automation Enable/Suspend, soft keys, folders; the monitor section is XMON-driven and out of scope.
+That list is the Python bridge on 2026-11-16; the Swift engine has moved on (Do To All / Selected, modifiers, Record/RTZ,
+soft keys, folder / group / VCA spill). Status per manual feature: `docs/feature-checklist.md`; per console switch in
+the Swift engine: `docs/switch-audit.md`. The monitor section is XMON-driven and out of scope.
 
 ## Swift port (`swift/`)
 
@@ -75,7 +76,7 @@ same profile JSON and behaves like `python -m bridge`; replaying the recorded 20
 the identical state in both (`tools/state_dump.py` + the `ParityWithPython` test).
 
 ```sh
-cd swift && swift test                      # 57 tests incl. byte-level codec vectors and the Python parity replay
+cd swift && swift test                      # offline tests incl. byte-level codec vectors and the Python parity replay
 swift run dcommand --mapping ../captures/my-mapping.json [--dump ../captures/run/dumpN.bin]
 ```
 
@@ -129,3 +130,11 @@ Wireshark: copy `dissectors/*.lua` into your personal Lua plugins folder
 - `docs/gui-app-plan.md`: the SwiftUI app and its design principles.
 - `docs/dcommand-switch-map.md`: main-unit switch address → printed label.
 - `docs/capture-requests.md`: captures and console checks for the next session.
+- `docs/switch-audit.md`: every console switch against the Swift engine's defaults (bound, doable, blocked).
+
+Captures (`captures/`) and the D-Command Guide PDF are not in the repo; tests that replay them skip without them.
+
+## License
+
+GPL-3.0, see `LICENSE`. Not affiliated with or endorsed by Avid Technology. Avid, Pro Tools, EUCON, EuControl,
+D-Command and ICON are trademarks of their respective owners, used here only to describe compatibility.

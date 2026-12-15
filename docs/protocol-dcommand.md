@@ -178,11 +178,11 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 |----------|------|---------|--------|
 | 0 | u32 BE | **Bar**: thermometer bitmask, segments fill from bit 0 upward; the peak dot is ORed in while held | CONFIRMED (S9–S11: fill 0x3→0x7→0xf…; popcount tracks the level) |
 | 4 | u32 BE | **Peak hold**: single bit at the held peak. PT clears it about 4 s after the level drops | CONFIRMED (S11: bit 22 held until t=19.93) |
-| 8 | u32 BE | **Right-column bar** (second meter) | CONFIRMED (Phase 3 webcam, `docs/img/phase3_right_column_from_spare_bytes.jpg`: writing `000003ff` lit 10 right-column LEDs) |
+| 8 | u32 BE | **Right-column bar** (second meter) | CONFIRMED (Phase 3 webcam: writing `000003ff` lit 10 right-column LEDs) |
 | 12 | u32 BE | **Right-column peak**, ORed into the display like the left peak | CONFIRMED (same test: `000003ff` here also lit 10 LEDs) |
 
 - Messages are sent **only on change**, about every 30–60 ms while the level moves, and are **never acked**. CONFIRMED (S9).
-- **Column geometry: 32 LEDs per column, bit 0 = bottom (−60), bit 31 = red Clip LED**; bits ≈29–30 amber near the top. CONFIRMED (Phase 3 webcam, single bits 31/30/29/25/24/23: `docs/img/phase3_single_bits_31_30_29_25_24_23.jpg`). The driver controls every LED independently, so a top-down gain-reduction display = bits 30 downward.
+- **Column geometry: 32 LEDs per column, bit 0 = bottom (−60), bit 31 = red Clip LED**; bits ≈29–30 amber near the top. CONFIRMED (Phase 3 webcam, single bits 31/30/29/25/24/23). The driver controls every LED independently, so a top-down gain-reduction display = bits 30 downward.
 - Steady sine level → segments lit: −40 dB → 3, −20 → 10, −16 → 13, −6 → 23. That is non-linear, about 2.9 dB/segment at the low end and about 1.1 dB/segment near the top. Top-of-scale segment count and the clip indicator are unknown.
 - M receives 260 B and 68 B variants. M has 8 faders, so its slot use and the 68 B variant are unresolved (HYPOTHESIS: 68 B = 4 slots, e.g. master/center meters).
 
@@ -202,9 +202,9 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 | Unit | addr_a | addr_b | What | Status |
 |------|--------|--------|------|--------|
 | F | 0x00–0x0B | 0x07 | Strip text: track name (`Audio1`…`Audi12` for the 12 new tracks) | HYPOTHESIS (strong) |
-| F | 0x00–0x0B | 0x06 | Strip text: parameter (`Pan LR`). Physically the display **beside the first knob** of the strip | CONFIRMED on hardware (`docs/img/phase3_scribble_cells_06_top_07_bot.jpg`) |
+| F | 0x00–0x0B | 0x06 | Strip text: parameter (`Pan LR`). Physically the display **beside the first knob** of the strip | CONFIRMED on hardware (webcam) |
 | F | strip | 0x07 location | The `0x07` name cell is the display **next to the fader's button group** | CONFIRMED on hardware (same photo) |
-| F | strip | 0x05 | **Top-row display** (beside the second knob). Strips have three 6-char cells: 0x05 top, 0x06 middle, 0x07 bottom | CONFIRMED on hardware (`docs/img/phase3_scribble_cell_05_top_row.jpg`). Displays are blank again after a release/reclaim: the console clears them, so the host must redraw |
+| F | strip | 0x05 | **Top-row display** (beside the second knob). Strips have three 6-char cells: 0x05 top, 0x06 middle, 0x07 bottom | CONFIRMED on hardware (webcam). Displays are blank again after a release/reclaim: the console clears them, so the host must redraw |
 | F, M | strip | 0x43 | **Select** switch + LED. Pressing it makes PT light the LED and show the track name at M `10/45` and the plugin state on the EQ/Dyn displays | CONFIRMED (S8: F `01/43` = fader 2 Select) |
 | F, M | strip | 0x45 | **Mute** switch + LED. The unit reports raw press/release; PT latches the state and drives the LED (2 ms after the press) | CONFIRMED (S8: F `00/45` = fader 1 Mute) |
 | M | 0x10 | 0x45 | Text cell showing the selected track's name | CONFIRMED (S8) |
