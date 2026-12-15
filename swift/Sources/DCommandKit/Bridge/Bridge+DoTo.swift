@@ -1,5 +1,6 @@
-/// Do To All / Do To Selected as in the D-Command Guide p.46: a single press applies to the next operation only, held
-/// applies to every operation while held, a double press latches on and flashes until pressed a second time.
+/// Do To All / Do To Selected (D-Command Guide p.46) and Set to Default (p.47) share one behaviour: a single press
+/// applies to the next operation only, held applies to every operation while held, a double press latches on and
+/// flashes until pressed a second time.
 
 enum DoToMode: Equatable {
     case holding(used: Bool)    // used: an operation ran while held, so the release leaves nothing armed
@@ -7,7 +8,8 @@ enum DoToMode: Equatable {
     case latched
 }
 
-let doToNames: [String: Address] = ["do_to_all": doToAll, "do_to_selected": doToSelected]
+let doToNames: [String: Address] = ["do_to_all": doToAll, "do_to_selected": doToSelected, "set_to_default": setToDefault]
+let scopeNames = ["do_to_all", "do_to_selected"]
 
 extension Bridge {
     func doToSwitch(_ name: String, pressed: Bool) {
@@ -28,13 +30,13 @@ extension Bridge {
         mainLEDs()
     }
 
-    /// An operation took the Do To scope: a single press is spent, a held one no longer arms on release.
-    func doToUsed() {
-        for (name, mode) in doTo {
-            switch mode {
-            case .holding: doTo[name] = .holding(used: true)
-            case .armed: doTo[name] = nil
-            case .latched: break
+    /// An operation used these modes: a single press is spent, a held one no longer arms on release.
+    func doToUsed(_ names: [String]) {
+        for name in names {
+            switch doTo[name] {
+            case .holding?: doTo[name] = .holding(used: true)
+            case .armed?: doTo[name] = nil
+            default: break
             }
         }
         mainLEDs()
@@ -46,5 +48,17 @@ extension Bridge {
         for (name, address) in doToNames {
             mainLED(address, doTo[name] == .latched ? blinkOn : doTo[name] != nil)
         }
+    }
+
+    /// Set to Default + Select: volume to 0 dB (p.47) on the track, or every Do To All / Selected track. EuControl's
+    /// reset (param 89) acts on the touched control, so each fader is touched around it, as Option + touch does.
+    func resetVolume(_ obj: UInt32) {
+        for o in takeScope().map(scopeObjects) ?? [obj] {
+            surface.sendControl(o, paramFaderTouch, 1)
+            surface.sendControl(o, paramReset, 0, flags: controlFlagsZero)
+            surface.sendControl(o, paramFaderTouch, 0)
+        }
+        doToUsed(["set_to_default"])
+        Log.write(.info, "bridge", "Set to Default: \(names[obj] ?? "?") to 0 dB")
     }
 }

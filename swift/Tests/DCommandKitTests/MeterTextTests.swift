@@ -14,7 +14,7 @@ private func segments(_ bits: UInt32) -> Int { (bits & 0x7FFF_FFFF).nonzeroBitCo
     @Test func compactKeepsLevelGreenAndGRYellow() {
         #expect(32 - levelBits(0xFF, compact: true).leadingZeroBitCount == meterGreenSegments)
         #expect(levelBits(0xFF, clip: true, compact: true) >> UInt32(meterClipBit) == 1)
-        let deepest = grBits(grUnity - Int(40 * grUnitsPerDB), compact: true)
+        let deepest = grBits(0, compact: true)                              // the most GR EuControl can report
         #expect(deepest.nonzeroBitCount == meterYellowSegments)
     }
 }
@@ -23,7 +23,8 @@ private func segments(_ bits: UInt32) -> Int { (bits & 0x7FFF_FFFF).nonzeroBitCo
     @Test func drawsTopDown() {
         #expect(grBits(255) == 0)
         #expect(grBits(242) == 0x7000_0000)
-        #expect(grBits(152) == 0x7FFF_F800)
+        #expect(grBits(152) == 0x7FFF_FC00)                                // 20 dB: down to where -20 dBFS ends
+        #expect(grBits(203) == 0x7FF8_0000)                                // 10 dB reads -10 on the printed scale
     }
 }
 
@@ -50,9 +51,10 @@ private func segments(_ bits: UInt32) -> Int { (bits & 0x7FFF_FFFF).nonzeroBitCo
                                         MeterSample(kind: .right, object: 8, value: 0x66),
                                         MeterSample(kind: .gr, object: 7, value: 152)])
     }
-    @Test func clipFlagFromLevelStream() {                                   // E6: ch1 -20 dB -> 0x55; bit 7 = clip
+    @Test func clipFlagAndLevelFromLevelStream() {                           // E6: ch1 -20 dB -> 0x55 (x2 = 9a's 171); bit 7 = clip
         let msg = Bytes(hex: "95000000 00000014 00000002 55010000 d5020000")
-        #expect(parseClips(msg) == [MeterSample(kind: .clip, object: 1, value: 0), MeterSample(kind: .clip, object: 2, value: 1)])
+        #expect(parseLevelStream(msg) == [MeterSample(kind: .clip, object: 1, value: 0), MeterSample(kind: .stream, object: 1, value: 0xAA),
+                                          MeterSample(kind: .clip, object: 2, value: 1), MeterSample(kind: .stream, object: 2, value: 0xAA)])
     }
 }
 

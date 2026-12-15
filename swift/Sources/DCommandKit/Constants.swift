@@ -111,6 +111,7 @@ public let levelStreamLead: UInt8 = 0x95
 public let levelCountOffset = 8
 public let levelEntriesOffset = 12
 public let levelEntryLen = 4
+public let levelStreamScale = 2              // 0x95 level x 2 = 9a 01 level byte (E6, dump80)
 public let levelClipFlag: UInt8 = 0x80       // CONFIRMED: drives the Clip LED correctly (hardware 2026-11-16)
 
 // MARK: - Console session
@@ -208,6 +209,9 @@ public let globalAutoModes: [Address: Int] = [Address(0x10, 0x3B): autoWrite, Ad
 public let globalAutoTrim = Address(0x10, 0x3C)
 public let globalLEDMirror: UInt8 = 0x11      // PT lit each global-section LED at 10/xx and 11/xx together
 public let doToAll = Address(0x10, 0x20), doToSelected = Address(0x10, 0x1F)
+public let escape = Address(0x10, 0x2C)          // HYPOTHESIS (strong): LED flashed after a PT error
+public let sessionSave = Address(0x1E, 0x05)
+public let setToDefault = Address(0x10, 0x21)    // HYPOTHESIS: switch map order 7/9 (manual p.46 panel)
 public let modShift = Address(0x21, 0x00), modCtrl = Address(0x21, 0x01), modOption = Address(0x21, 0x02)
 public let modCmd = Address(0x21, 0x03)
 public let soloClear = Address(0x10, 0x2E)

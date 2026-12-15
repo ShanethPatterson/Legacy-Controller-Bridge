@@ -18,6 +18,7 @@ public final class Bridge: @unchecked Sendable {
     var faderTexts: [UInt32: String] = [:]
     var controls: [UInt32: [UInt32: Int]] = [:]         // object -> param -> last value
     var meterInputs: [UInt32: [MeterKind: Int]] = [:]
+    var containerMetered = Set<UInt32>()                // objects with 9a 01 level records (all but Master)
     var mutes = MuteSolo()
     var focusObj: UInt32?                               // track shown in the EQ/DYN sections (param 17)
 
@@ -253,6 +254,16 @@ public final class Bridge: @unchecked Sendable {
     }
 
     func meterFromEucon(_ sample: MeterSample) {
+        switch sample.kind {
+        case .left, .right: containerMetered.insert(sample.object)
+        case .stream:                              // only for tracks EuControl sends no 9a records for (Master)
+            guard !containerMetered.contains(sample.object) else { return }
+            if meterInputs[sample.object]?[.left] == sample.value { return }
+            meterInputs[sample.object, default: [:]][.left] = sample.value
+            meterInputs[sample.object, default: [:]][.right] = sample.value
+            return update(sample.object, paintMeter)
+        default: break
+        }
         meterInputs[sample.object, default: [:]][sample.kind] = sample.value
         if sample.object == focusObj { pushSectionMeters() }
         update(sample.object, paintMeter)

@@ -84,6 +84,7 @@ extension Bridge {
         if track == .sendsOnFaders, let current = sendsObj { return toggleSends(current) }   // from any strip: back
         if [.folderSpill, .groupSpill].contains(track), layout != nil, activeLayout == nil { return endSpill() }
         guard let obj = objectFor(strip), surface.ready else { return }
+        if track == .select && doTo["set_to_default"] != nil { return resetVolume(obj) }
         switch track {
         case .sendsOnFaders: toggleSends(obj)
         case .folderSpill: folderSpill(obj)
@@ -123,7 +124,7 @@ extension Bridge {
     /// The scope for an operation about to run: spends a single-pressed Do To.
     func takeScope() -> String? {
         let scope = scope()
-        if scope != nil { doToUsed() }
+        if scope != nil { doToUsed(scopeNames) }
         return scope
     }
 

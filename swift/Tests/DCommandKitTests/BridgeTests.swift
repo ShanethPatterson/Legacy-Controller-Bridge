@@ -294,14 +294,19 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
 
 @Suite struct SoftKeysByLabel {
     @Test func pressFollowsTheLabelAndTheLEDItsLight() {
-        let save = Address(0x1E, 0x05)
-        var profile = Profile()
-        profile.main[save] = SwitchBinding([.press: .softkeyLabel("Save")])
-        let h = Harness(profile: profile)
+        let save = Address(0x1E, 0x05)                                     // a default binding
+        let h = Harness()
         h.surface.feed(Bytes(hex: "80030b00000000100000000453617665") + Bytes(hex: "00030b0700000000"))   // S1
         #expect(h.led(M, save.a, save.b) == 1)
         h.press(M, save.a, save.b)
         #expect(h.sent.filter { $0.first == softkeyLead && $0[1] == 3 }.map { $0[2] } == [0x0B, 0x0B])
+    }
+
+    @Test func escPressesEuControlsCancel() {                              // manual p.46: Esc cancels dialogs
+        let h = Harness()
+        h.surface.feed(Bytes(hex: "80030a00000000120000000643616e63656c"))  // bank 03 key 0a "Cancel"
+        h.press(M, escape.a, escape.b)
+        #expect(h.sent.filter { $0.first == softkeyLead && $0[1] == 3 }.map { $0[2] } == [0x0A, 0x0A])
     }
 }
 
@@ -348,9 +353,9 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         for unit in [F, M] {
             let st = h.units[unit]!, py = python[unit]!
             #expect(Dictionary(uniqueKeysWithValues: st.faders.map { (String($0.key), $0.value) }) == py["faders"] as! [String: Int], "\(unit) faders")
-            let swiftOnlyLEDs = Set(doToNames.values).union([0x07, 0x0E].map { Address(transportPanel, $0) })   // Do To, Record, RTZ
-            let leds = st.leds.filter { !swiftOnlyLEDs.contains($0.key) }
-            #expect(Dictionary(uniqueKeysWithValues: leds.map { (key($0.key), $0.value) }) == py["leds"] as! [String: Int], "\(unit) leds")
+            let pyLEDs = py["leds"] as! [String: Int]                       // Swift-only LEDs (Do To, Record…) aside
+            let leds = st.leds.filter { pyLEDs[key($0.key)] != nil }
+            #expect(Dictionary(uniqueKeysWithValues: leds.map { (key($0.key), $0.value) }) == pyLEDs, "\(unit) leds")
             let texts = st.texts.filter { !swiftOnlyCells.contains($0.key) }              // Python froze before these
             #expect(Dictionary(uniqueKeysWithValues: texts.map { (key($0.key), $0.value) }) == py["texts"] as! [String: String], "\(unit) texts")
             let meters = Dictionary(uniqueKeysWithValues: st.meters.map { (String($0.key), [$0.value.0, 0, $0.value.2, 0].map(Int.init)) })   // peak hold: Swift only
@@ -684,5 +689,48 @@ private func textMsg(_ o: UInt32, _ param: UInt32, _ s: String) -> Bytes {
         let h = Harness()
         h.press(M, transportPanel, 0x0E)
         #expect(h.sent.contains([transportLead, transportKind, transportGoToStart, transportCommand, 0, 0, 0, 1]))
+    }
+}
+
+/// D-Command Guide p.47: Set to Default + a channel's Select resets its volume to 0 dB; tap / hold / latch as Do To All.
+@Suite struct SetToDefault {
+    @Test func tapThenSelectResetsThatFaderOnceAndDoesNotSelect() {
+        let h = Harness()
+        h.press(M, setToDefault.a, setToDefault.b)
+        #expect(h.led(M, setToDefault.a, setToDefault.b) == 1)
+        h.press(F, 0, switchSelect)
+        #expect(h.controls(paramReset) == [[obj(1), 0]] && h.controls(paramSelect).isEmpty)
+        #expect(h.controls(paramFaderTouch) == [[obj(1), 1], [obj(1), 0]])   // reset applies to the touched control
+        h.clock.advance(1)
+        h.sent.removeAll()
+        h.press(F, 0, switchSelect)                                        // spent: a plain select again
+        #expect(h.controls(paramReset).isEmpty && h.controls(paramSelect).count == 1)
+    }
+
+    @Test func withDoToAllEveryTrackResets() {
+        let h = Harness()
+        h.press(M, setToDefault.a, setToDefault.b)
+        h.press(M, doToAll.a, doToAll.b)
+        h.press(F, 0, switchSelect)
+        #expect(h.controls(paramReset).count == tracks)
+    }
+}
+
+/// EuControl sends no 9a 01 meter records for the Master track (dump80), only the 0x95 level stream.
+@Suite struct MasterMeters {
+    private func stream(_ o: UInt32, _ byte: UInt8) -> Bytes { Bytes(hex: "95000000 00000010 00000001") + [byte, UInt8(o), 0, 0] }
+
+    @Test func aTrackWithoutMeterRecordsMetersFromTheLevelStream() {
+        let h = Harness()
+        h.surface.feed(stream(obj(1), 0x55))                               // -20 dB
+        let words = h.units[F]!.meters[0]!
+        #expect(words.0 == levelBits(0xAA) && words.2 == levelBits(0xAA))  // both columns: one value for a stereo bus
+    }
+
+    @Test func meterRecordsWinOverTheStream() {
+        let h = Harness()
+        h.bridge.meterFromEucon(MeterSample(kind: .left, object: obj(1), value: 0xFF))
+        h.surface.feed(stream(obj(1), 0x55))
+        #expect(h.units[F]!.meters[0]!.0 == levelBits(0xFF))
     }
 }

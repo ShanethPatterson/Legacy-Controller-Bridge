@@ -36,7 +36,7 @@ public enum Action: Hashable, Sendable {
         return out
     }()
     public static let names = named.keys.sorted()
-    static let heldActions = ["do_to_all", "do_to_selected", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd"]
+    static let heldActions = ["do_to_all", "do_to_selected", "set_to_default", "modifier.shift", "modifier.ctrl", "modifier.option", "modifier.cmd"]
 
     /// "transport.play", "softkey:Save" (the EuControl soft key with that label) or "softkey.02.01" (bank.key, hex).
     public init?(_ name: String) {
@@ -123,7 +123,9 @@ public struct Profile: Sendable {
         for (n, a) in consoleFuncKeys.enumerated() { set(Address(softkeyPanel, a), .softkey(SoftKey(softkeyBankMemLoc, UInt8(n)))) }
         set(globalAutoTrim, .automationTrim)
         set(soloClear, .soloClear)
-        for (a, name) in [(doToAll, "do_to_all"), (doToSelected, "do_to_selected"), (modShift, "modifier.shift"),
+        set(escape, .softkeyLabel("Cancel"))                // EuControl's dialog keys, LEDs follow their lights
+        set(sessionSave, .softkeyLabel("Save"))
+        for (a, name) in [(doToAll, "do_to_all"), (doToSelected, "do_to_selected"), (setToDefault, "set_to_default"), (modShift, "modifier.shift"),
                           (modCtrl, "modifier.ctrl"), (modOption, "modifier.option"), (modCmd, "modifier.cmd")] {
             set(a, .held(name))
         }

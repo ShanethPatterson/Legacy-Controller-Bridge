@@ -25,7 +25,8 @@ class GainReduction(unittest.TestCase):
     def test_draws_top_down(self):
         self.assertEqual(gr_bits(255), 0)
         self.assertEqual(gr_bits(242), 0x7000_0000)
-        self.assertEqual(gr_bits(152), 0x7FFF_F800)
+        self.assertEqual(gr_bits(152), 0x7FFF_FC00)   # 20 dB: down to where -20 dBFS ends
+        self.assertEqual(gr_bits(203), 0x7FF8_0000)   # 10 dB reads -10 on the printed scale
 
 
 class SectionMeters(unittest.TestCase):                 # PT-driven capture 16:11-16:14

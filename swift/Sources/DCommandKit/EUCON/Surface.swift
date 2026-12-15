@@ -120,7 +120,7 @@ public final class EuconSurface: @unchecked Sendable {
         case labelLead:
             onLabel(msg[1], msg[2], msg[3], msg.string(at: 20))
         case levelStreamLead:
-            parseClips(msg).forEach(onMeter)
+            parseLevelStream(msg).forEach(onMeter)
         case meterContainerLead where msg[1] == meterContainerSub:
             parseContainer(msg).forEach(onMeter)
         case counterLead where msg[1] == appNameKind && msg[2] == 0:

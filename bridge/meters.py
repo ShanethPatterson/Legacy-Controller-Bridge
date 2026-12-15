@@ -44,17 +44,23 @@ def level_db(level: int) -> float | None:
     return d0 + (level - b0) * (d1 - d0) / (b1 - b0)
 
 
+def segments_lit(db: float) -> int:
+    """Channel-meter segments a level of `db` dBFS lights (steady-tone anchors, interpolated)."""
+    if db >= 0:
+        return METER_SEGMENT_ANCHORS[-1][1]
+    for (d0, s0), (d1, s1) in zip(METER_SEGMENT_ANCHORS, METER_SEGMENT_ANCHORS[1:]):
+        if d0 <= db <= d1:
+            return round(s0 + (s1 - s0) * (db - d0) / (d1 - d0))
+    return 0
+
+
 def level_bits(level: int, clip: bool = False, compact: bool = False) -> int:
     """Thermometer bitmask for a level byte, plus the Clip LED; compact squeezes the scale into the green zone."""
     bits = (1 << METER_CLIP_BIT) if clip else 0
     db = level_db(level)
     if db is None:
         return bits
-    segments = METER_SEGMENT_ANCHORS[-1][1] if db >= 0 else 0
-    for (d0, s0), (d1, s1) in zip(METER_SEGMENT_ANCHORS, METER_SEGMENT_ANCHORS[1:]):
-        if d0 <= db <= d1:
-            segments = round(s0 + (s1 - s0) * (db - d0) / (d1 - d0))
-            break
+    segments = segments_lit(db)
     if compact:
         segments = round(segments * METER_GREEN_SEGMENTS / METER_CLIP_BIT)
     return (1 << segments) - 1 | bits
@@ -78,7 +84,9 @@ def section_gr_bits(raw: int | None) -> int:
 
 def gr_bits(raw: int, compact: bool = False) -> int:
     """Gain reduction drawn top-down from just below the Clip LED (manual p.130); compact: within the yellow zone."""
-    leds = min(GR_TOP_BIT + 1, round(max(0, GR_UNITY - raw) / GR_UNITS_PER_DB))
+    # On the printed scale: X dB of reduction lights down to where a -X dBFS level ends (console 2026-12-01).
+    reduction = max(0, GR_UNITY - raw) / GR_UNITS_PER_DB
+    leds = GR_TOP_BIT + 1 - segments_lit(-reduction) if reduction > 0 else 0
     if compact:
-        leds = round(leds * METER_YELLOW_SEGMENTS / (GR_TOP_BIT + 1))
+        leds = round(leds * METER_YELLOW_SEGMENTS / (GR_TOP_BIT + 1 - segments_lit(-GR_UNITY / GR_UNITS_PER_DB)))
     return sum(1 << (GR_TOP_BIT - k) for k in range(leds))
