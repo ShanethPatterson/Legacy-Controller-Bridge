@@ -59,7 +59,8 @@ Wireshark dissectors: copy `dissectors/*.lua` to your personal Lua plugins folde
 
 - `protocol-dcommand.md`, `protocol-eucon.md`: field tables, each tagged CONFIRMED (with source) or HYPOTHESIS.
 - `switch-audit.md`: every console switch vs the Swift engine (bound, doable, blocked).
-- `feature-checklist.md`: manual features and status. `roadmap.md`: features beyond the manual.
+- `feature-matrix.md`: bridge status per feature vs the D-Command and EUCON surfaces, and what to build next.
+- `feature-checklist.md`: every manual feature, by priority.
 - `dcommand-switch-map.md`: switch address → printed label. `dcommand-manual-notes.md`: the Guide, summarized.
 - `capture-requests.md`, `console-test-plan.md`: what the next console session should capture and check.
 - `gui-app-plan.md`: the app's design principles. `mapping.md`: the profile's switch bindings.

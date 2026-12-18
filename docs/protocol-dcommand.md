@@ -32,7 +32,7 @@ Status tags:
 | `02:00:00:00:00:0a` | Host (also 192.0.2.126); sends all non-ack data | CONFIRMED (S1) |
 | `00:a0:7e:00:00:01` | Unit announcing name `D-CMD-M` | CONFIRMED (S1) |
 | `00:a0:7e:00:00:02` | Unit announcing name `D-CMD-F` | CONFIRMED (S1) |
-| `M` = main unit, `F` = fader expansion | Role naming | HYPOTHESIS (from name strings only). Resolve: R1 |
+| `M` = main unit, `F` = fader expansion | Role naming | CONFIRMED (the main-unit surveys below: transport, EQ and DYN switches arrive from `D-CMD-M`) |
 
 ## Transport
 
@@ -55,7 +55,7 @@ Status tags:
 Sequence spaces:
 - Host→unit seq restarts at 1 per unit per session. CONFIRMED (S1).
 - Each unit has a single seq counter shared by announces and its broadcast data (e.g. M: 0x1ef announce → 0x1f0..0x1f4 SysEx → 0x1f5 announce). CONFIRMED (S1).
-- Type 0x02 messages have a separate seq (1, 2, 3… per unit) and no acks for them appear in S1. CONFIRMED observation. HYPOTHESIS: unreliable stream (meters?). Resolve: R6.
+- Type 0x02 messages have a separate seq (1, 2, 3… per unit) and no acks for them appear in S1. CONFIRMED observation: type 0x02 is the meter stream (S9–S12, Meters section).
 
 ## Message types (byte 14)
 
@@ -103,7 +103,7 @@ All records in S1 also match `[kind][len][addr_a][addr_b][value…]`. The field 
 
 Each kind had a single length in S1. HYPOTHESIS: kind determines length.
 
-`addr_a` ranges: F 0x00–0x0F (16 values), M 0x00–0x22 (21 values). HYPOTHESIS: strip/section index. Resolve: R3, R5.
+`addr_a` ranges: F 0x00–0x0F (16 values), M 0x00–0x22 (21 values). Strip index on F; section on M (EQ `1a`, DYN `1b`, transport `18`): CONFIRMED by the 2026-11-16 surveys below.
 
 Non-blank text (all to M, addr_a 0x1F, flag 0x01), by addr_b:
 `1e "Open /"  1f "Sessio"  20 "241025"  21 "Open  "  22 "New   "  23 "Open  "  24 "Create"  25 "n     "  26 "Thrwwy"  27 "Recent"`
@@ -214,7 +214,7 @@ Body (to F, 260 B) = 4-byte header `06 04 7d 00` (meaning unknown, constant) + *
 | M | 0x1B | 0x00 | Dynamics section display | HYPOTHESIS (strong) |
 | M | 0x1B | 0x1f, 0x22, 0x25–0x27, 0x2a | Dyn encoders and rings (inputs seen on 0x22, 0x26, 0x2a) | HYPOTHESIS (strong) |
 | M | 0x10 | 0x39 | Switch toggling EQ+Dyn state (also drives `1d 0b`, `1a 10`, `1b 10` LEDs). Possibly plugin bypass/in | HYPOTHESIS |
-| M | 0x18 | 0x05 / 0x06 | Switches; after `18 05` the 7-segment display counts up, so likely Play / Stop | HYPOTHESIS. Resolve: R8 |
+| M | 0x18 | 0x05 / 0x06 | Switches: `18 05` Stop, `18 06` Play | CONFIRMED (main-unit survey below) |
 | M | 0x1F | 0x1e–0x29 | Session info text (`Bit:`, `Sampl:`, ` 48000`, `File:`, `   WAV`, `DlyCmp`…) | HYPOTHESIS |
 
 `MHChnS` matches the abbreviated name of the plugin you assigned. Each unit's address space is separate: F `00 43` and M `07 43` are different controls.

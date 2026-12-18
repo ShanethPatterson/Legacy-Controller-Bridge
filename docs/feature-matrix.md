@@ -1,6 +1,6 @@
 # Feature matrix: D-Command (ICON) vs EUCON surfaces vs dcommand-bridge
 
-Compiled 2026-11-18 from public Avid documentation and this repo's docs and code. Source keys like [DC 41] = document +
+Compiled 2026-11-18 from public Avid documentation and this repo's docs and code; bridge status current to 2026-12-15. Source keys like [DC 41] = document +
 printed page (list at the end). "n/f" = not found in the sources read (not proof of absence).
 
 **Legend**
@@ -25,7 +25,8 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 |---|---|---|---|---|
 | Motorized touch fader ↔ track volume | ✅ [DC 41] | ✅ all [S1 37] | ✅ | dB-matched taper |
 | Fader value on display while touched | ✅ [DC 40, 47] | ✅ S1 0.1 dB [S1 38]; timed modes [UES 160] | ✅ | timed modes — |
-| Reset to 0 dB (Option + touch) | ✅ [DC 47] | ✅ Option / SHIFT + touch [UES 63][DK 23] | ✅ | live-tested |
+| Reset to 0 dB (Option + touch) | ✅ [DC 47] | ✅ Option / SHIFT + touch [UES 63][DK 23] | ✅ | verified on the console 2026-12-01 |
+| Set to Default + Select (volume to 0 dB) | ✅ tap / hold / latch [DC 47] | n/f | 🔶 | honours Do To All / Selected; switch address `10/21` HYPOTHESIS |
 | Mute / Solo / Select + LEDs, implied-mute blink | ✅ [DC 40] | ✅ [S1 36–37] | ✅ | blink in software |
 | Solo Clear (lit while any solo) | ✅ [DC 48] | ✅ S6 Clear Solo [S6 97] | ✅ | |
 | Rec enable, Input monitor | ✅ [DC 39] | ✅ Rec/A configurable pairs [S1 37][UES 70–71] | ✅ | |
@@ -52,7 +53,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Recall banked position with layout | — | ✅ [UES 163] | — | |
 | Layouts saved with the session; import/export | ✅ in session [DC 126] | ✅ session + Titles [UES 91, 163] | 🔶 | in the bridge profile, not the session |
 | Folder open/close from the surface | — | ✅ soft keys, nested [UES 49–57] | 🔶 | `track.folder_open` |
-| Folder spill (double-press Sel) | — | ✅ [UES 51–54] | 🔶 | at one edge; nested folders HYPOTHESIS |
+| Folder spill (double-press Sel) | — | ✅ [UES 51–54] | 🔶 | at one edge; members by param 81 (fixed after the 2026-12-01 console session) |
 | Recall last spilled (Nudge + Nudge) | — | ✅ [UES 52] | — | |
 | Sync PT folder state with spill | — | ✅ [UES 54] | — | |
 | VCA spill | ✅ Bypass/Spill → Custom Faders [DC 129] | ✅ S1/S3 [UES 117–121]; S6 [S6 156] | ✅ | double-press Select on a VCA: members from the Mix page (live: VCA 1 → Audio 17–20) |
@@ -69,7 +70,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Attention follows DAW clicks | n/f | ✅ EC settings per area [UES 42–43] | 🔶 | inherited from EuControl, not tested per trigger |
 | Auto-bank to selected / attentioned track | — | ✅ [UES 44, 149][S6 47] | 🔶 | `follow_focus` pref, off by default |
 | Dedicated attention fader | ✅ FCStrp duplicate [DC 90, 110] | ✅ Dock fader [DK 23]; S6 Automation Module [S6 2] | 🔶 | pref `focus_strip`: last strip, kept out of banking |
-| Do to All / Do to Selected | ✅ tap / hold / latch [DC 46] | ✅ Option / Option+Shift [S6 111][UES 109] | 🔶 | held only; DTA + Mute live-tested |
+| Do to All / Do to Selected | ✅ tap / hold / latch [DC 46] | ✅ Option / Option+Shift [S6 111][UES 109] | 🔶 | tap / hold / latch (fixed after the 2026-12-01 console session) |
 | Modifier keys on the surface | ✅ [DC 42] | ✅ S1 Track Color modifiers [S1 46] | 🔶 | |
 
 ## 4. Knob sets and encoder modes
@@ -116,7 +117,7 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 | Macros (multi-command, delays, keystrokes) | — | ✅ [UES 185–192] | 🔶 | built in EuControl, triggered by label |
 | Single / double / hold per switch | 🔶 a few doubles [DC 50] | 🔶 hold-mode + Select, double-press Sel [S6 63][UES 51] | 🔶 | gesture engine |
 | Remap strip switches | — | ✅ S6 Channel Keys [S6-22.12 7]; S1 Rec/A [UES 70] | 🔶 | strip template |
-| Dialog OK / Cancel from the surface | ✅ Escape / Enter [DC 85] | ✅ S6 [S6 111]; Dock [DK 22] | ⬜ | |
+| Dialog OK / Cancel from the surface | ✅ Escape / Enter [DC 85] | ✅ S6 [S6 111]; Dock [DK 22] | 🔶 | Esc presses EuControl's "Cancel" key (Esc address HYPOTHESIS); Enter not mapped |
 | Footswitch | ✅ [DC 19, 139] | ✅ [UES 70, 159] | ⬜ | |
 | MIDI CC on faders | — | ✅ [UES 164] | — | |
 
@@ -140,8 +141,9 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 |---|---|---|---|---|
 | Play / Stop / Rew / FF | ✅ [DC 75] | ✅ [DK 23] | ✅ | |
 | Loop Playback | ✅ [DC 78] | ✅ [DK 23] | ✅ | live-tested; console untested |
-| Record | ✅ [DC 75] | ✅ [DK 23] | ⬜ | EUCON code not captured |
-| RTZ / End / Back+Play / Pre-Post roll / rec mode | ✅ [DC 78–79] | ✅ Dock SHIFT layer [DK 23] | ⬜ | |
+| Record | ✅ [DC 75] | ✅ [DK 23] | 🔶 | transport `00`; LED flashes with EuControl's armed state (iPad capture 2026-12-01) |
+| RTZ | ✅ [DC 78] | ✅ Dock SHIFT layer [DK 23] | 🔶 | transport `05` (Go to Start) |
+| End / Back+Play / Pre-Post roll / rec mode | ✅ [DC 78–79] | ✅ Dock SHIFT layer [DK 23] | ⬜ | |
 | Jog / Shuttle / Scrub wheel | ✅ [DC 76–77] | ✅ [UES 77–78][S6 108] | ⬜ | EUCON wheel messages not decoded |
 | Wheel zoom / scroll, Mark In/Out, Move Sel | ✅ [DC 76, 79] | ✅ [UES 78] | ⬜ | |
 | Main counter | ✅ 7-seg, formats [DC 103] | ✅ App main/sub [AC 40] | 🔶 | bars\|beats only |
@@ -152,8 +154,8 @@ It does **not** get an S1's per-strip knob sets, and EuControl's Layouts and VCA
 
 | Feature | D-Command | EUCON | Bridge | Notes |
 |---|---|---|---|---|
-| Strip level meters + clip | ✅ 2 × 32-seg [DC 30, 103] | ✅ S1 OLED [S1 38] | ✅ | stereo L/R, mono level |
-| Gain reduction on strip meters | ✅ GrChan [DC 89, 130] | ✅ App mixer GR [AC 26] | ✅ | mono; stereo L/R+GR 🔶 |
+| Strip level meters + clip | ✅ 2 × 32-seg [DC 30, 103] | ✅ S1 OLED [S1 38] | ✅ | stereo L/R, mono level, peak hold; Master from the `95` level stream 🔶 |
+| Gain reduction on strip meters | ✅ GrChan [DC 89, 130] | ✅ App mixer GR [AC 26] | ✅ | mono, on the printed scale (10 dB GR reads −10); stereo L/R+GR 🔶 |
 | Meter display options (compact range, overlays) | 🔶 RefLvl, pre/post [DC 89] | ✅ App Meter Strip Designer [AC 43] | 🔶 | `meter_range`, `meter_stereo` |
 | EQ/DYN output + GR meters | ✅ [DC 67, 73] | — | ✅ | |
 | Main-unit meter bridge (outputs / focused track) | ✅ CtrMtr [DC 89, 103] | ✅ S6 Master Meter Modules [S6 124] | ⬜ | |
@@ -194,7 +196,7 @@ what's needed from EuControl.
 | # | Gap | EUCON reference | Hardware fit | Data |
 |---|---|---|---|---|
 | 1 | **Channel mode on the main-unit encoders**: the attentioned track's 8-knob page (Inserts, Sends, Dyn, EQ, Pan, Group, Mix) across the 8 main-unit strips' upper encoders, names and values on their 6-char displays, B/M/P = In, encoder Select = Sel | S1 Channel mode [S1 40–43] | Good: 8 strips × encoder + display + B/M/P matches the S1's 8 knobs + In/Sel. Gives Sends and Inserts on knobs (focused track) without waiting for N0 | Have (one 8-knob page, I1/S2). Conflicts with the EQ/DYN sections sharing that page |
-| 2 | **Transport and automation keys via soft keys by label**: Record, RTZ / End, Back+Play, pre/post roll, Write To *, Suspend, Preview / Punch / Capture / Join, OK / Cancel | Dock Transport and Left Control [DK 21–23] | Good: the D-Command has dedicated switches for all of these [DC 43–44, 48, 75–79, 85] | Partly: needs those keys on a reachable soft-key page; Record code not captured |
+| 2 | **Transport and automation keys via soft keys by label**: Record, RTZ / End, Back+Play, pre/post roll, Write To *, Suspend, Preview / Punch / Capture / Join, OK / Cancel | Dock Transport and Left Control [DK 21–23] | Good: the D-Command has dedicated switches for all of these [DC 43–44, 48, 75–79, 85] | Partly: Record and RTZ built (2026-12-01), Esc / Save bound to soft keys; the rest need a reachable soft-key page |
 | 3 | **EQ / Dyn Cycle switch** steps to the next EQ or Dyn plug-in | [UES 105][S1 42] | Exact: D-Command Cycle switches [DC 66, 73] | Likely have: re-pressing the EQ/Dyn page button (unverified) |
 | 4 | **Auto-bank to the attentioned track** (bank only when it is off the surface) | [UES 44, 149] | Good | Have (param 17) |
 | 5 | **Attention fader**: one strip (or a layout slot) always shows the attentioned track | Dock fader [DK 23]; ATT. TRACK [UES 86] | Good: matches D-Command FCStrp [DC 90, 110] | Have |
@@ -207,6 +209,16 @@ what's needed from EuControl.
 | 12 | **Per-strip Sends / Inserts / Flip** (send A on every strip, B/M/P mute/pre, ring meters) | S1 Aux / Inserts / Flip [S1 41–43] | Exact: the D-Command's core strip modes [DC 36–39, 43] | ⛔ N0: needs S1 emulation or a knob-slot experiment |
 | 13 | ~~VCA spill~~ built: Mix page lists a focused VCA's tracks (L1) | [UES 117–121] | Exact | Have |
 | 14 | **Workstation switching** through EuControl's external workstations | [UES 145–146] | Fair: map the Machine switch [DC 81] to a soft key | Untested |
+
+Also planned (bridge and app, beyond the tables above):
+- A default soft-key assignment set, and an importable EuControl soft-key page holding every key the defaults use
+  (needs an EuControl export file to learn the format).
+- Per-plug-in "main control" on the strip encoder when encoders show inserts (Threshold on a compressor, …).
+- Sends I–J (EuControl's Sends page shows A–H); stereo GR per side, if EuControl ever reports it.
+- App: learn mode (press a switch to select it), light commands, per-strip meter modes and hold times, the global
+  sections drawn and mirrored on the on-screen console.
+- Ideas from high-end consoles (S6, DiGiCo, RIVAGE, dLive): `docs/console-research.md`.
+- Console checks for built features: `docs/console-test-plan.md`.
 
 Out of reach on this hardware: track colours on the surface, waveforms and Universe views, touch-screen editing,
 graphical Atmos panning.
@@ -226,6 +238,6 @@ Avid public documentation (downloaded from resources.avid.com; printed page numb
 - **[S6-22.12]** What's New in Avid S4/S6 v2022.12 (Channel Keys) —
   https://resources.avid.com/SupportFiles/ProMixing/Whats_New_in_S4_S6_v2022.12.pdf
 
-Project status: `docs/roadmap.md`, `docs/console-test-plan.md`, `docs/feature-checklist.md`, `docs/protocol-eucon.md`,
+Project status: `docs/console-test-plan.md`, `docs/switch-audit.md`, `docs/feature-checklist.md`, `docs/protocol-eucon.md`,
 `docs/capture-requests.md` (N0), `swift/Sources/DCommandKit/Bridge/*.swift`, `swift/Sources/DCommandApp/*.swift`.
 More S6 / DiGiCo / Yamaha / A&H detail: `docs/console-research.md`.
