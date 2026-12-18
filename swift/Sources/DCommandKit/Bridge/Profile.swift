@@ -22,7 +22,8 @@ public enum Action: Hashable, Sendable {
 
     static let named: [String: Action] = {
         var out: [String: Action] = ["transport.play": .transport(transportPlay), "transport.stop": .transport(transportStop),
-            "transport.loop": .transport(transportLoop), "transport.rewind": .transportHold(transportRewind),
+            "transport.loop": .transport(transportLoop), "transport.record": .transport(transportRecord),
+            "transport.rtz": .transport(transportGoToStart), "transport.rewind": .transportHold(transportRewind),
             "transport.ff": .transportHold(transportFF), "automation.write": .automation(autoWrite),
             "automation.touch": .automation(autoTouch), "automation.read": .automation(autoRead),
             "automation.latch": .automation(autoLatch), "automation.off": .automation(autoOff),

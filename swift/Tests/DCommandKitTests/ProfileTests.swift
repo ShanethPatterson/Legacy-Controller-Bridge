@@ -28,6 +28,16 @@ import Testing
         #expect(Action("layout.0") == nil && Action("softkey.page.x") == nil)
     }
 
+    @Test func everyDefaultBindingHasAName() {                         // the app labels controls with Action.name
+        let actions = (Profile.defaultMain.values.map(\.actions) + Profile.defaultStrip.values.map(\.actions)).flatMap(\.values)
+        for action in actions where !Action.names.contains(where: { Action($0) == action }) {
+            switch action {
+            case .softkey, .softkeyLabel, .layout, .layoutStore, .softkeyPage: continue   // named by format
+            default: Issue.record("\(action) has no name")
+            }
+        }
+    }
+
     @Test func pythonStyleFileLoads() throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("py-\(UUID()).json").path
         let file = #"{"main_unit": {"18/06": {"press": "transport.play", "double": "transport.stop"}, "10/2e": "none"}, "#
